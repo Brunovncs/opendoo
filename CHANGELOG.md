@@ -1,6 +1,6 @@
 # Changelog
 
-## Não lançado
+## 0.5.1
 
 - As versões novas e as atualizações automáticas passam a vir do repositório principal do OpenDoo no GitHub, junto com o código.
 
