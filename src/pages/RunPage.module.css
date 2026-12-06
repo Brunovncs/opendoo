@@ -41,8 +41,10 @@
   scroll-margin-bottom: 160px;
 }
 
-/* O pedido na conversa já mostra que o agente espera: o aviso fica só para o leitor de tela. */
-.waiting {
+/* O pedido na conversa já mostra que o agente espera, e a onda em cima do campo mostra que trabalha: os avisos ficam só
+   para o leitor de tela. */
+.waiting,
+.srOnly {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -76,6 +78,19 @@
 }
 
 /* Aparece quando a pessoa rolou para cima: volta para o fim da conversa. */
+/* Centrada um pouco acima do compositor, fora do fluxo: aparecer e sumir não mexe na conversa. */
+.wave {
+  position: absolute;
+  top: -20px;
+  left: 50%;
+  translate: -50% 0;
+}
+
+/* Com a onda à mostra, o botão de voltar ao fim sobe para não ficar em cima dela. */
+.composer[data-working] .jump {
+  bottom: calc(100% + var(--space-8));
+}
+
 .jump {
   position: absolute;
   bottom: calc(100% + var(--space-3));

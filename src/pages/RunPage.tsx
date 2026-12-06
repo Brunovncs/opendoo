@@ -6,7 +6,7 @@ import { Transcript } from "@/components/Transcript";
 import { Button } from "@/components/arc/button/button";
 import { ChatComposer } from "@/components/arc/chat-thread/chat-thread";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
-import { WorkingLine } from "@/components/brand/Brand";
+import { LoadingWave } from "@/components/brand/Brand";
 import { texts } from "@/i18n";
 import { formatUsd } from "@/lib/format";
 import { href, navigate } from "@/lib/router";
@@ -193,7 +193,7 @@ export function RunPage({ id }: { id: string }) {
       <Transcript run={run} />
 
       <div ref={end} className={styles.status} aria-live="polite">
-        {run.status === "running" && <WorkingLine label={s.working} />}
+        {run.status === "running" && <span className={styles.srOnly}>{s.working}</span>}
         {run.status === "waiting" && (
           <span className={styles.waiting}>{run.wait?.kind === "input" ? s.waitingInput : s.waitingApproval}</span>
         )}
@@ -201,7 +201,7 @@ export function RunPage({ id }: { id: string }) {
         {run.status === "interrupted" && <span className={styles.muted}>{s.interrupted}</span>}
       </div>
 
-      <div className={styles.composer}>
+      <div className={styles.composer} data-working={run.status === "running" || undefined}>
         <button
           type="button"
           className={styles.jump}
@@ -213,6 +213,7 @@ export function RunPage({ id }: { id: string }) {
         >
           <ArrowDown size={16} strokeWidth={1.75} aria-hidden="true" />
         </button>
+        {run.status === "running" && <LoadingWave className={styles.wave} />}
         <ChatComposer
           placeholder={run.status === "waiting" ? s.answerAbove : active ? s.waitAi : run.status === "blocked" ? s.notStarted : s.askMore}
           allowAttachments={false}

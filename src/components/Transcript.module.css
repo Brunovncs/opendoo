@@ -494,3 +494,55 @@
   overflow-wrap: anywhere;
 }
 
+
+.approvalTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.approvalItemText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding-block: var(--space-2);
+}
+
+.approvalEffect {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.approvalTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.approvalTech {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.searchList {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0 0 0 calc(2px + 16px + var(--space-2));
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.searchList li[data-status="error"] {
+  color: var(--text-muted);
+}

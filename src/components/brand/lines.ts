@@ -48,6 +48,4 @@ export function parallelPaths(points: readonly Point[], count: number, gap: numb
 export const curves = {
   top: [[-40, 150], [90, 136], [170, 104], [222, 52], [250, -30]],
   bottom: [[-40, 300], [120, 312], [270, 346], [410, 346], [520, 318], [650, 300]],
-  /** A linha que corre e vira o visto depois de permitir (cena de 420 x 64). */
-  check: [[10, 42], [110, 38], [210, 26], [292, 32], [342, 44], [368, 56], [410, 14]],
 } satisfies Record<string, Point[]>;

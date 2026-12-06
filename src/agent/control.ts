@@ -162,6 +162,8 @@ export interface ApprovalExtra {
   items?: { label: string; meta?: string }[];
   allowAll?: boolean;
   same?: ApprovalScope;
+  readOnly?: boolean;
+  tech?: string;
 }
 
 /**

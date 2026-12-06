@@ -1,8 +1,8 @@
 import { agentById, agentName, type AgentInfo } from "@/data/agents";
 import { actionById, mcpById } from "@/data/catalog";
-import { agentPrompt, installLine, parseProposal, proposalHeading } from "@/data/prompt";
+import { agentPrompt, firstSentence, installLine, parseProposal, proposalHeading } from "@/data/prompt";
 import type { Action, Mcp } from "@/data/types";
-import { texts } from "@/i18n";
+import { lang, texts } from "@/i18n";
 import { uid } from "@/lib/uid";
 import { isActive } from "@/state/runMachine";
 import { store } from "@/state/storeRef";
@@ -10,17 +10,20 @@ import type { AgentRunState, ApprovalScope } from "@/state/types";
 import { friendlyError } from "./errors";
 import { agentRun, answerAgentPermission, type AgentEvent, type AgentOutcome, type AgentToolKind } from "./bridge";
 import { alive, append, askApproval, askInput, askText, begin, end, runOf, save, trackStats, trust, trustOf, update, type Control } from "./control";
+import { cleanSearch, isInternalRead, isTechnicalError } from "./agentSteps";
 import { mcpSpec } from "./mcps";
 
 const t = texts({
   en: {
-    chatRules: (heading: string) => `(Reply in English, simple and short. Don't change anything on the computer on your own: if needed, list what you would do in a "${heading}" section and stop.)`,
+    chatRules: (heading: string) =>
+      `(Reply in English, simple and short. Use a table when several items share the same data, and "- [Status] Title — explanation" for what needs attention; no commands or paths. Don't change anything on the computer on your own: if needed, list what you would do in a "${heading}" section and stop.)`,
     noAgent: "This AI is no longer in OpenDoo.",
     noAction: "This action no longer exists in OpenDoo.",
     failed: (name: string) => `${name} couldn't continue`,
     aiFailed: "The AI couldn't continue",
-    communityTitle: (name: string) => `Use ${name}, a tool made by the community?`,
-    communityDetail: (line: string) => `OpenDoo hasn't reviewed this code. It will run on your computer with this action's permissions (${line}).`,
+    communityTitle: (names: string[]) => (names.length === 1 ? `Use ${names[0]}, a tool made by the community?` : `Use ${names.length} tools made by the community?`),
+    communityDetail: (n: number): string =>
+      n === 1 ? "OpenDoo hasn't reviewed its code yet. It runs on your computer with this action's permissions." : "OpenDoo hasn't reviewed their code yet. They run on your computer with this action's permissions.",
     notUsed: (name: string) => `${name} wasn't used`,
     noPassword: "All right, I didn't check any password. Whenever you want, just run it again.",
     hibpFailed: (error: string | undefined) => `The Have I Been Pwned check failed: ${error ?? "no response"}.`,
@@ -40,9 +43,13 @@ const t = texts({
     verbMove: "move a file",
     verbFetch: "open a page",
     verbTool: "use a tool",
+    verbRead: "read a file",
+    verbSearch: "search the web",
+    noAnswer: "didn't respond",
+    failedPlain: "didn't work",
     changesTitle: (n: number) => (n === 1 ? "Make this change?" : `Make these ${n} changes?`),
     needsPermission: (name: string) => `${name} needs your permission to continue`,
-    ifAllowed: (name: string, listed: boolean) => `If you allow it, ${name} will do ${listed ? "exactly what's on the list" : "this"} on your computer and then tell you what it did.`,
+    ifAllowed: (name: string, listed: boolean) => `${name} does only ${listed ? "what's on the list" : "this"} and then tells you how it went.`,
     nothingChanged: "All right, I didn't change anything. If you want something else, just ask.",
     confirmed: (list: string) => `The person confirmed in OpenDoo. You may do it now, exactly this and nothing more:\n${list}\n\nThen say in a few sentences what was done and whether everything went well.`,
     blocked: "Blocked: needs your permission",
@@ -60,13 +67,16 @@ const t = texts({
   },
   "pt-BR": {
     chatRules: (heading: string) =>
-      `(Responda em português do Brasil, simples e curto. Não mude nada no computador por conta própria: se precisar, liste o que faria numa seção "${heading}" e pare.)`,
+      `(Responda em português do Brasil, simples e curto. Use uma tabela quando vários itens têm os mesmos dados, e "- [Situação] Título — explicação" para o que pede atenção; nada de comandos ou caminhos. Não mude nada no computador por conta própria: se precisar, liste o que faria numa seção "${heading}" e pare.)`,
     noAgent: "Esta IA não está mais no OpenDoo.",
     noAction: "Esta ação não existe mais no OpenDoo.",
     failed: (name: string) => `O ${name} não conseguiu continuar`,
     aiFailed: "A IA não conseguiu continuar",
-    communityTitle: (name: string) => `Usar ${name}, uma ferramenta feita pela comunidade?`,
-    communityDetail: (line: string) => `O OpenDoo não revisou este código. Ele vai rodar no seu computador com as permissões desta ação (${line}).`,
+    communityTitle: (names: string[]) => (names.length === 1 ? `Usar ${names[0]}, uma ferramenta feita pela comunidade?` : `Usar ${names.length} ferramentas feitas pela comunidade?`),
+    communityDetail: (n: number): string =>
+      n === 1
+        ? "O OpenDoo ainda não revisou o código dela. Ela roda no seu computador com as permissões desta ação."
+        : "O OpenDoo ainda não revisou o código delas. Elas rodam no seu computador com as permissões desta ação.",
     notUsed: (name: string) => `${name} não foi usado`,
     noPassword: "Tudo bem, não conferi nenhuma senha. Quando quiser, é só rodar de novo.",
     hibpFailed: (error: string | undefined) => `A consulta ao Have I Been Pwned falhou: ${error ?? "sem resposta"}.`,
@@ -86,9 +96,13 @@ const t = texts({
     verbMove: "mover um arquivo",
     verbFetch: "abrir uma página",
     verbTool: "usar uma ferramenta",
+    verbRead: "ler um arquivo",
+    verbSearch: "pesquisar na web",
+    noAnswer: "não respondeu",
+    failedPlain: "não deu certo",
     changesTitle: (n: number) => `Fazer ${n === 1 ? "esta mudança" : `estas ${n} mudanças`}?`,
     needsPermission: (name: string) => `O ${name} precisa da sua permissão para continuar`,
-    ifAllowed: (name: string, listed: boolean) => `Se você permitir, o ${name} faz ${listed ? "exatamente o que está na lista" : "isso"} no seu computador e depois conta o que fez.`,
+    ifAllowed: (name: string, listed: boolean) => `O ${name} faz só ${listed ? "o que está na lista" : "isso"} e depois conta como foi.`,
     nothingChanged: "Tudo bem, não mudei nada. Se quiser outra coisa, é só pedir.",
     confirmed: (list: string) => `A pessoa confirmou no OpenDoo. Pode fazer agora, exatamente isto e nada além:\n${list}\n\nDepois diga em poucas frases o que foi feito e se deu tudo certo.`,
     blocked: "Barrado: precisa da sua permissão",
@@ -106,13 +120,16 @@ const t = texts({
   },
   es: {
     chatRules: (heading: string) =>
-      `(Responde en español, de forma simple y corta. No cambies nada en la computadora por tu cuenta: si hace falta, enumera lo que harías en una sección "${heading}" y detente.)`,
+      `(Responde en español, de forma simple y corta. Usa una tabla cuando varios elementos tienen los mismos datos, y "- [Estado] Título — explicación" para lo que pide atención; nada de comandos ni rutas. No cambies nada en la computadora por tu cuenta: si hace falta, enumera lo que harías en una sección "${heading}" y detente.)`,
     noAgent: "Esta IA ya no está en OpenDoo.",
     noAction: "Esta acción ya no existe en OpenDoo.",
     failed: (name: string) => `${name} no pudo continuar`,
     aiFailed: "La IA no pudo continuar",
-    communityTitle: (name: string) => `¿Usar ${name}, una herramienta hecha por la comunidad?`,
-    communityDetail: (line: string) => `OpenDoo no revisó este código. Se va a ejecutar en tu computadora con los permisos de esta acción (${line}).`,
+    communityTitle: (names: string[]) => (names.length === 1 ? `¿Usar ${names[0]}, una herramienta hecha por la comunidad?` : `¿Usar ${names.length} herramientas hechas por la comunidad?`),
+    communityDetail: (n: number): string =>
+      n === 1
+        ? "OpenDoo todavía no revisó su código. Se ejecuta en tu computadora con los permisos de esta acción."
+        : "OpenDoo todavía no revisó su código. Se ejecutan en tu computadora con los permisos de esta acción.",
     notUsed: (name: string) => `${name} no se usó`,
     noPassword: "Está bien, no revisé ninguna contraseña. Cuando quieras, solo vuelve a ejecutarla.",
     hibpFailed: (error: string | undefined) => `La consulta a Have I Been Pwned falló: ${error ?? "sin respuesta"}.`,
@@ -132,9 +149,13 @@ const t = texts({
     verbMove: "mover un archivo",
     verbFetch: "abrir una página",
     verbTool: "usar una herramienta",
+    verbRead: "leer un archivo",
+    verbSearch: "buscar en la web",
+    noAnswer: "no respondió",
+    failedPlain: "no funcionó",
     changesTitle: (n: number) => (n === 1 ? "¿Hacer este cambio?" : `¿Hacer estos ${n} cambios?`),
     needsPermission: (name: string) => `${name} necesita tu permiso para continuar`,
-    ifAllowed: (name: string, listed: boolean) => `Si lo permites, ${name} hace ${listed ? "exactamente lo que está en la lista" : "eso"} en tu computadora y después cuenta lo que hizo.`,
+    ifAllowed: (name: string, listed: boolean) => `${name} hace solo ${listed ? "lo que está en la lista" : "eso"} y después cuenta cómo le fue.`,
     nothingChanged: "Está bien, no cambié nada. Si quieres otra cosa, solo pídela.",
     confirmed: (list: string) => `La persona confirmó en OpenDoo. Puedes hacerlo ahora, exactamente esto y nada más:\n${list}\n\nDespués di en pocas frases qué se hizo y si todo salió bien.`,
     blocked: "Bloqueado: necesita tu permiso",
@@ -235,26 +256,21 @@ export function providedMcps(action: Action): Mcp[] {
  * Sem o "sim", o agente segue sem ele.
  */
 async function communityConsent(control: Control, provided: Mcp[]): Promise<Mcp[]> {
-  const kept: Mcp[] = [];
-  for (const mcp of provided) {
-    if (mcp.verified || store().get().installedMcps.includes(mcp.id)) {
-      kept.push(mcp);
-      continue;
-    }
-    const approved = await askApproval(
-      control,
-      t().communityTitle(mcp.name),
-      t().communityDetail(installLine(mcp)),
-    );
-    if (!alive(control)) return [];
-    if (approved) {
-      store().dispatch({ type: "mcpInstalled", id: mcp.id });
-      kept.push(mcp);
-    } else {
-      append(control.runId, { id: uid("step"), kind: "step", label: t().notUsed(mcp.name), status: "done" });
-    }
+  const installed = store().get().installedMcps;
+  const unknown = provided.filter(mcp => !mcp.verified && !installed.includes(mcp.id));
+  if (!unknown.length) return provided;
+  // Uma pergunta só para todas: cada uma diz para que serve, e o comando de instalação fica nos detalhes técnicos.
+  const approved = await askApproval(control, t().communityTitle(unknown.map(m => m.name)), t().communityDetail(unknown.length), {
+    items: unknown.map(mcp => ({ label: mcp.name, meta: firstSentence(mcp.description) })),
+    tech: unknown.map(installLine).join("\n"),
+  });
+  if (!alive(control)) return [];
+  if (approved) {
+    for (const mcp of unknown) store().dispatch({ type: "mcpInstalled", id: mcp.id });
+    return provided;
   }
-  return kept;
+  for (const mcp of unknown) append(control.runId, { id: uid("step"), kind: "step", label: t().notUsed(mcp.name), status: "done" });
+  return provided.filter(mcp => !unknown.includes(mcp));
 }
 
 /**
@@ -310,11 +326,11 @@ async function runTurn(control: Control, info: AgentInfo, state: AgentRunState, 
         view.thought(event.text);
         break;
       case "tool":
-        view.tool(event.id, event.title, event.kind, event.status, event.status === "failed" ? friendlyFailure(event.detail) : null);
+        view.tool(event.id, event.title, event.kind, event.status, event.status === "failed" ? friendlyFailure(event.detail, event.kind) : null);
         break;
       case "permission":
         view.pause();
-        pending.push(permission(control, info, event));
+        pending.push(permission(control, info, event, provided));
         break;
       case "denied":
         denied.push({ tool: event.tool, detail: event.detail });
@@ -365,15 +381,50 @@ type PermissionEvent = Extract<AgentEvent, { type: "permission" }>;
  * Um pedido ao vivo de um agente ACP. Passa sem cartão o que bate com um item de uma lista que a pessoa já confirmou
  * e o que ela liberou no próprio cartão ("tudo" ou "os próximos iguais", conferidos em `askApproval`).
  */
-async function permission(control: Control, info: AgentInfo, event: PermissionEvent) {
+async function permission(control: Control, info: AgentInfo, event: PermissionEvent, provided: Mcp[]) {
   const allowed =
     matchesApproved(trustOf(control.runId).approved ?? [], event) ||
-    (await askApproval(control, t().wants(info.name, verbPhrase(event.kind)), event.title, {
-      items: event.detail && event.detail !== event.title ? [{ label: event.detail }] : undefined,
+    (await askApproval(control, t().wants(info.name, verbPhrase(event.kind)), permissionTitle(event, provided), {
+      ...permissionExtra(event),
+      readOnly: readsOnly(event, provided),
       allowAll: true,
       same: sameScope(event),
     }));
   await answerAgentPermission(control.runId, event.request, allowed && alive(control)).catch(() => undefined);
+}
+
+/** A ferramenta de um MCP da ação citada no pedido ("pc_overview", "agenticdisk/pc_overview"), quando dá para saber. */
+function catalogTool(event: PermissionEvent, provided: Mcp[]): { mcp: Mcp; tool: string } | null {
+  const text = `${event.title}\n${event.detail ?? ""}`;
+  for (const mcp of provided) {
+    const tool = mcp.tools.find(name => new RegExp(`(?:^|[^\\w])${name}(?:$|[^\\w])`).test(text));
+    if (tool) return { mcp, tool };
+  }
+  return null;
+}
+
+/** O título do pedido: o rótulo do catálogo, em português, quando o agente mandou o nome de uma ferramenta conhecida. */
+function permissionTitle(event: PermissionEvent, provided: Mcp[]): string {
+  const known = catalogTool(event, provided);
+  const label = known && known.mcp.labels?.[known.tool];
+  return label ?? (event.kind === "search" ? cleanSearch(event.title) : event.title);
+}
+
+/** Só lê: o tipo do pedido diz, ou a ferramenta está na lista de leitura do catálogo. */
+function readsOnly(event: PermissionEvent, provided: Mcp[]): boolean {
+  if (event.kind === "read" || event.kind === "search" || event.kind === "think") return true;
+  const known = catalogTool(event, provided);
+  return Boolean(known && known.mcp.readOnly?.includes(known.tool));
+}
+
+/**
+ * O que vai abaixo do título: o arquivo ou a pasta como item; um comando por trás de uma descrição vai para os
+ * detalhes técnicos. Um comando que é o próprio título continua à vista, porque é o que a pessoa vai liberar.
+ */
+function permissionExtra(event: PermissionEvent): { items?: { label: string }[]; tech?: string } {
+  if (!event.detail || event.detail === event.title) return {};
+  if (event.kind === "execute") return { tech: event.detail };
+  return { items: [{ label: event.detail }] };
 }
 
 /** O que conta como "pedido igual" a este: o mesmo tipo de mudança, o mesmo comando ou a mesma ferramenta. */
@@ -547,6 +598,10 @@ function verbPhrase(kind: AgentToolKind): string {
       return s.verbMove;
     case "fetch":
       return s.verbFetch;
+    case "read":
+      return s.verbRead;
+    case "search":
+      return s.verbSearch;
     default:
       return s.verbTool;
   }
@@ -610,6 +665,7 @@ class TurnView {
   private bubble: { id: string; text: string } | null = null;
   private thinking: { id: string; text: string; at: number } | null = null;
   private steps = new Map<string, { id: string; title: string }>();
+  private hidden = new Set<string>();
   private timer: number | null = null;
   private runId: string;
 
@@ -644,11 +700,18 @@ class TurnView {
   tool(id: string, title: string, kind: AgentToolKind, status: "running" | "done" | "failed", detail: string | null): void {
     this.endThinking();
     this.closeBubble();
+    if (this.hidden.has(id)) return;
+    // Ler as anotações que o próprio agente guardou é bastidor: nem aparece.
+    if (kind === "read" && isInternalRead(title)) {
+      this.hidden.add(id);
+      return;
+    }
     let known = this.steps.get(id);
     if (!known) {
-      known = { id: uid("step"), title };
+      const label = kind === "search" ? cleanSearch(title) : title;
+      known = { id: uid("step"), title: label };
       this.steps.set(id, known);
-      append(this.runId, { id: known.id, kind: "step", label: title, detail: kindLabel(kind), status: "running" });
+      append(this.runId, { id: known.id, kind: "step", label, detail: kindLabel(kind), agentKind: kind, status: "running" });
     }
     if (status === "running") return;
     update(this.runId, known.id, status === "done" ? { type: "stepDone" } : { type: "stepFailed", detail: detail ?? undefined });
@@ -702,11 +765,16 @@ class TurnView {
   }
 }
 
-/** Os agentes explicam em inglês por que uma ferramenta falhou; os casos de permissão viram uma frase simples. */
-function friendlyFailure(detail: string | null): string | null {
+/**
+ * Os agentes explicam em inglês por que uma ferramenta falhou. Os casos de permissão viram uma frase simples; uma busca
+ * ou página que falhou "não respondeu"; fora do inglês, um erro técnico vira "não deu certo".
+ */
+function friendlyFailure(detail: string | null, kind: AgentToolKind): string | null {
   if (!detail) return null;
   if (/haven't granted|requested permissions/i.test(detail)) return t().blocked;
   if (/user denied|declined this tool call|denied permission/i.test(detail)) return t().denied;
+  if (kind === "search" || kind === "fetch") return t().noAnswer;
+  if (lang() !== "en" && isTechnicalError(detail)) return t().failedPlain;
   return detail;
 }
 

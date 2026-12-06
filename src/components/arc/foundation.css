@@ -66,6 +66,11 @@
   /* Keycap travel: the lower edge a neutral key stands on, and how far a pressed key sinks. */
   --key-edge: 4px;
   --key-side: var(--border-strong);
+  /* The edge is drawn as a shadow, not a thick bottom border: a shadow follows the rounded corners, a border tapers into them. */
+  --key-rim: oklch(87% 0 0);
+  --key-shine: inset 0 1px 0 oklch(100% 0 0 / .9);
+  --key-drop: 0 calc(var(--key-edge) + 2px) 8px -2px oklch(0% 0 0 / .1);
+  --key-drop-pressed: 0 2px 3px -1px oklch(0% 0 0 / .08);
   /* Brand lines: the lead line is vanilla (darkened so it reads on white), the parallels graphite. The quiet set is for everyday screens. */
   --line-1: #e3c565;
   --line-2: oklch(87% 0 0);
@@ -137,6 +142,10 @@
   --shadow-floating: 0 22px 55px oklch(0% 0 0 / .34);
   --signature-side: #b8993f;
   --key-side: oklch(13% 0 0);
+  --key-rim: oklch(33% 0 0);
+  --key-shine: inset 0 1px 0 oklch(100% 0 0 / .07);
+  --key-drop: 0 calc(var(--key-edge) + 2px) 10px -2px oklch(0% 0 0 / .45);
+  --key-drop-pressed: 0 2px 3px -1px oklch(0% 0 0 / .35);
   --line-1: var(--signature);
   --line-2: oklch(36% 0 0);
   --line-3: oklch(31% 0 0);

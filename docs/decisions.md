@@ -87,8 +87,9 @@ here, and the old repository only redirects existing installs. See [releasing.md
 - **Black and white** UI with one signature color, vanilla `#ffeaa7`, only on "Start" and "Allow".
 - **Keycaps** for whatever can be pressed: actions, quick access, examples. Text and information never become
   keys.
-- **Parallel lines** as the second brand mark: drawn once on the welcome screen, flowing while the AI works,
-  still and gray on the home screen. They stay behind content and stop under reduced motion.
+- **Parallel lines** as the second brand mark: drawn once on the welcome screen, flowing on a home card while the
+  AI works, still and gray on the home screen. In a conversation, one thin vanilla wave above the input says the AI
+  is working. They stay behind content and stop under reduced motion.
 
 **Revisit if** "Start" doesn't stand out in the light theme. The fix would be a darker vanilla there, not a new rule.
 

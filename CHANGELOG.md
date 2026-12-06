@@ -1,5 +1,15 @@
 # Changelog
 
+## Não lançado
+
+- Respostas mais fáceis de ler: a IA abre com um resumo, põe em tabela o que tem os mesmos dados, e o que pede a sua atenção aparece numa lista com selos coloridos ("Corrigir", "Atualizar", "Pode ignorar"). Links de sites viram botões que abrem o navegador.
+- Os cartões de confirmação mostram cada mudança com um título curto, o efeito e avisos como "Pede reiniciar" ou "Precisa de administrador". Comandos e textos técnicos ficam guardados em "Detalhes técnicos", e a lista de mudanças não se repete mais no texto da resposta.
+- Pedidos que só leem ganham o selo "Só olha". Os botões ficaram mais curtos: "Permitir os próximos iguais" e "Permitir tudo".
+- Ferramentas da comunidade pedem permissão num cartão só, dizendo para que serve cada uma.
+- Nos agentes, as buscas na web viram um grupo ("Pesquisou na web 10 vezes"), sem aspas nem códigos, os passos de bastidor somem e os erros técnicos em inglês viram "não respondeu".
+- Enquanto a IA trabalha numa conversa, uma onda fina baunilha corre acima do campo de texto, no lugar das linhas que corriam embaixo. As linhas que apareciam ao permitir uma mudança saíram.
+- As teclas e os botões ganharam bordas e sombras mais limpas.
+
 ## 0.5.1
 
 - As versões novas e as atualizações automáticas passam a vir do repositório principal do OpenDoo no GitHub, junto com o código.

@@ -19,8 +19,7 @@
 }
 
 .scene path,
-.wave path,
-.check path {
+.wave path {
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -76,20 +75,36 @@
   stroke-width: 4;
 }
 
-.check {
+/* O agente trabalhando: uma senoide curta, uns 3 cm, que se desenha até o fim e some a partir do começo. O traço tem
+   comprimento 1 (pathLength) e o espaço depois dele 2, então nas pontas da volta (±1,05) não sobra nem a tampa redonda.
+   As alturas mudam a cada volta (LoadingWave), no instante em que a linha está toda apagada. */
+.loadingWave {
   display: block;
-  width: 100%;
-  max-width: 20rem;
+  width: 3cm;
   height: auto;
+  overflow: visible;
+  animation: wave-in var(--duration-standard) var(--ease-enter) both;
 }
 
-.check path {
-  stroke-width: 5;
+.loadingWave path {
+  fill: none;
+  stroke: var(--line-1);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1 2;
+  animation: wave-draw 2.6s linear infinite;
 }
 
-.check.draw path {
-  animation-duration: .9s;
-  animation-delay: calc(var(--i) * 80ms);
+@keyframes wave-in {
+  from { opacity: 0; }
+}
+
+@keyframes wave-draw {
+  0% { stroke-dashoffset: 1.05; animation-timing-function: cubic-bezier(.45, 0, .25, 1); }
+  42% { stroke-dashoffset: 0; }
+  50% { stroke-dashoffset: 0; animation-timing-function: cubic-bezier(.45, 0, .25, 1); }
+  92%, 100% { stroke-dashoffset: -1.05; }
 }
 
 .keyboard {
@@ -125,11 +140,14 @@
 @media (prefers-reduced-motion: reduce) {
   .draw path,
   .flow path,
-  .tap {
+  .tap,
+  .loadingWave,
+  .loadingWave path {
     animation: none;
   }
 
-  .flow path {
+  .flow path,
+  .loadingWave path {
     stroke-dasharray: none;
   }
 }

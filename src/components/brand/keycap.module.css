@@ -1,29 +1,29 @@
 /* A tecla neutra: o que se aperta tem a forma do ícone do app, de pé sobre a borda de baixo e afundando ao
-   apertar. Texto, listas e cartões que só levam a outra tela continuam planos. A tecla baunilha é o botão `key`. */
+   apertar. Texto, listas e cartões que só levam a outra tela continuam planos. A tecla baunilha é o botão `key`.
+   A borda de baixo é uma sombra sólida, não uma borda grossa: a sombra acompanha os cantos redondos, a borda afina neles. */
 .key {
   position: relative;
-  border: 1px solid var(--border);
-  border-bottom: var(--key-edge) solid var(--key-side);
+  border: 1px solid var(--key-rim);
   border-radius: var(--radius-panel);
   background: var(--surface-muted);
+  box-shadow: var(--key-shine), 0 var(--key-edge) 0 var(--key-side), var(--key-drop);
   color: var(--foreground);
   font: inherit;
   text-align: left;
   text-decoration: none;
   cursor: pointer;
-  transition: transform var(--duration-instant) var(--ease-standard), border-bottom-width var(--duration-instant) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
+  transition: transform var(--duration-instant) var(--ease-standard), box-shadow var(--duration-instant) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .key:hover {
     border-color: var(--border-strong);
-    border-bottom-color: var(--key-side);
   }
 }
 
 .key:active {
   transform: translateY(calc(var(--key-edge) - 1px));
-  border-bottom-width: 1px;
+  box-shadow: var(--key-shine), 0 1px 0 var(--key-side), var(--key-drop-pressed);
 }
 
 .key:focus-visible {

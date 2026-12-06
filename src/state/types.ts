@@ -25,7 +25,8 @@ export type RunMessage =
   | { id: string; kind: "prompt"; text: string }
   | { id: string; kind: "agent"; text: string; streaming?: boolean }
   | { id: string; kind: "thinking"; text: string; status: "running" | "done"; ms?: number }
-  | { id: string; kind: "step"; label: string; detail?: string; status: StepStatus; tool?: ToolTrace }
+  /** `agentKind`: o tipo de ferramenta que o agente informou (read, search, fetch...), para agrupar e traduzir os passos. */
+  | { id: string; kind: "step"; label: string; detail?: string; status: StepStatus; tool?: ToolTrace; agentKind?: string }
   /**
    * `allowAll` oferece também "Permitir tudo nesta conversa" (pedidos de um agente instalado); `same`, "Permitir os
    * próximos pedidos iguais", valendo só para os pedidos com a mesma chave (a mesma ferramenta ou o mesmo tipo).
@@ -38,6 +39,10 @@ export type RunMessage =
       items?: { label: string; meta?: string }[];
       allowAll?: boolean;
       same?: ApprovalScope;
+      /** O pedido só lê: o cartão mostra o selo "Só olha". */
+      readOnly?: boolean;
+      /** Comandos e nomes técnicos, guardados em "Detalhes técnicos". */
+      tech?: string;
       status: "pending" | "approved" | "denied";
     }
   /** `shown` é o que fica na tela depois de enviar (a senha vira pontos); `outcome`, o resultado da conferência. */

@@ -1,5 +1,5 @@
-import type { CSSProperties } from "react";
-import { curves, parallelPath, parallelPaths } from "./lines";
+import { useState, type CSSProperties } from "react";
+import { curves, parallelPaths } from "./lines";
 import styles from "./brand.module.css";
 
 const cx = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ");
@@ -7,7 +7,6 @@ const order = (i: number) => ({ "--i": i }) as CSSProperties;
 
 const TOP = parallelPaths(curves.top, 3, 22);
 const BOTTOM = parallelPaths(curves.bottom, 2, 24);
-const CHECK = [parallelPath(curves.check, 0), parallelPath(curves.check.slice(0, 5), 10)];
 
 /**
  * As linhas da marca como fundo: três subindo num canto, duas ondulando embaixo. "draw" se desenha uma vez (telas que
@@ -41,11 +40,30 @@ export function WorkingLine({ label }: { label: string }) {
   );
 }
 
-/** Depois de permitir: uma linha desliza e vira o visto em 0,9 s; a paralela acompanha e para antes do visto. */
-export function ApprovedLine() {
+const WAVE = { width: 113, height: 18, period: 36, min: 4, max: 14 };
+
+/** Uma senoide em que cada meia onda (um pico ou um vale) tem a sua altura. */
+function wavePath(heights: number[]): string {
+  const mid = WAVE.height / 2;
+  const points: string[] = [];
+  for (let x = 0; x <= WAVE.width; x += 1.5) {
+    const height = heights[Math.floor(x / (WAVE.period / 2)) % heights.length];
+    points.push(`${x.toFixed(1)} ${(mid - (height / 2) * Math.sin((2 * Math.PI * x) / WAVE.period)).toFixed(2)}`);
+  }
+  return "M" + points.join(" L");
+}
+
+const randomWave = () => wavePath(Array.from({ length: Math.ceil(WAVE.width / (WAVE.period / 2)) }, () => WAVE.min + Math.random() * (WAVE.max - WAVE.min)));
+
+/**
+ * O agente trabalhando, em cima do campo de texto: uma senoide baunilha fina e curta que se desenha e some. A cada volta
+ * os picos e vales ganham alturas novas, sorteadas quando a linha está toda apagada.
+ */
+export function LoadingWave({ className }: { className?: string }) {
+  const [d, setD] = useState(randomWave);
   return (
-    <svg className={cx(styles.check, styles.draw)} viewBox="0 0 420 64" aria-hidden="true" focusable="false">
-      {CHECK.map((d, i) => <path key={i} d={d} pathLength={1} className={styles[`l${i + 1}`]} style={order(i)} />)}
+    <svg className={cx(styles.loadingWave, className)} viewBox={`0 0 ${WAVE.width} ${WAVE.height}`} aria-hidden="true" focusable="false">
+      <path d={d} pathLength={1} onAnimationIteration={() => setD(randomWave())} />
     </svg>
   );
 }

@@ -1,6 +1,6 @@
 import { actionById, mcpById, passwordField } from "@/data/catalog";
 import { localById } from "@/data/local";
-import { buildPrompt, installLine } from "@/data/prompt";
+import { buildPrompt, firstSentence, installLine } from "@/data/prompt";
 import type { Action, Visual } from "@/data/types";
 import type { CloudProvider } from "@/data/connections";
 import { locale, texts } from "@/i18n";
@@ -55,12 +55,13 @@ const t = texts({
     incomplete: (shown: string, total: string) =>
       `INCOMPLETE result. You only received the first ${shown} of ${total} characters; the rest didn't reach you. Don't add up, count or calculate anything from this excerpt. Totals only count if they come ready-made from the tool, in the \`totais\` field (or another total it reported). Without that, tell the person the list is longer than what you saw.`,
     agenticdiskTitle: "Allow agenticdisk to make this change on your computer?",
-    agenticdiskDescribed: (confirm: string) => `agenticdisk described the change like this:\n${confirm}`,
+    agenticdiskDescribed: "agenticdisk only described the change in English. Its text is in the technical details.",
     noList: "The preview didn't include the list of what changes.",
     undoTitle: "Undo a change made earlier?",
     undoDetail: "The Windows settings that change altered go back to how they were. Deleted caches don't come back, but they rebuild on their own.",
     allowChange: (name: string | undefined) => `Allow ${name ?? "the program"} to make a change on your computer?`,
-    toolWith: (name: string, args: string) => `Tool ${name} with ${args}.`,
+    toolWith: (label: string) => `${label}. What exactly it receives is in the technical details.`,
+    toolGeneric: "What exactly the tool receives is in the technical details.",
     noPreview:
       "This token didn't come from a preview made in this conversation. Nothing was changed. Call pc_preview again with the chosen actions and then pc_apply with the new token; OpenDoo shows the preview to the person.",
     noPreviewLabel: (label: string) => `${label} (no preview)`,
@@ -80,7 +81,7 @@ const t = texts({
     unknownMcp: (options: string) => `Unknown MCP. Options: ${options}`,
     alreadyReady: (name: string) => `${name} was already ready`,
     communityTitle: (name: string) => `Use ${name}, a tool made by the community?`,
-    communityDetail: (line: string) => `OpenDoo hasn't reviewed this code. It will run on your computer with this action's permissions (${line}).`,
+    communityDetail: "OpenDoo hasn't reviewed its code yet. It runs on your computer with this action's permissions.",
     installDenied: "The user didn't allow installing this MCP.",
     notUsed: (name: string) => `${name} wasn't used`,
     nextRound: "The tools become available on the next round.",
@@ -125,12 +126,13 @@ const t = texts({
     incomplete: (shown: string, total: string) =>
       `resultado INCOMPLETO. Você recebeu só os primeiros ${shown} de ${total} caracteres; o resto não chegou até você. Não some, conte nem calcule nada a partir deste trecho. Totais só valem se vierem prontos da ferramenta, no campo \`totais\` (ou outro total que ela informou). Sem isso, diga à pessoa que a lista é maior do que o que você viu.`,
     agenticdiskTitle: "Permitir que o agenticdisk faça esta mudança no seu computador?",
-    agenticdiskDescribed: (confirm: string) => `O agenticdisk descreveu a mudança assim (em inglês):\n${confirm}`,
+    agenticdiskDescribed: "O agenticdisk descreveu a mudança só em inglês. O texto dele está nos detalhes técnicos.",
     noList: "A prévia não trouxe a lista do que muda.",
     undoTitle: "Desfazer uma mudança feita antes?",
     undoDetail: "Os ajustes do Windows que aquela mudança alterou voltam ao que eram. Caches apagados não voltam, mas se refazem sozinhos.",
     allowChange: (name: string | undefined) => `Permitir que o ${name ?? "programa"} faça uma mudança no seu computador?`,
-    toolWith: (name: string, args: string) => `Ferramenta ${name} com ${args}.`,
+    toolWith: (label: string) => `${label}. O que ela recebe exatamente está nos detalhes técnicos.`,
+    toolGeneric: "O que a ferramenta recebe exatamente está nos detalhes técnicos.",
     noPreview:
       "Este token não veio de uma prévia feita nesta conversa. Nada foi alterado. Chame pc_preview de novo com as ações escolhidas e então pc_apply com o token novo; o OpenDoo mostra a prévia à pessoa.",
     noPreviewLabel: (label: string) => `${label} (sem prévia)`,
@@ -150,7 +152,7 @@ const t = texts({
     unknownMcp: (options: string) => `MCP desconhecido. Opções: ${options}`,
     alreadyReady: (name: string) => `${name} já estava pronto`,
     communityTitle: (name: string) => `Usar ${name}, uma ferramenta feita pela comunidade?`,
-    communityDetail: (line: string) => `O OpenDoo não revisou este código. Ele vai rodar no seu computador com as permissões desta ação (${line}).`,
+    communityDetail: "O OpenDoo ainda não revisou o código dela. Ela roda no seu computador com as permissões desta ação.",
     installDenied: "O usuário não permitiu instalar este MCP.",
     notUsed: (name: string) => `${name} não foi usado`,
     nextRound: "As ferramentas ficam disponíveis na próxima volta.",
@@ -195,12 +197,13 @@ const t = texts({
     incomplete: (shown: string, total: string) =>
       `resultado INCOMPLETO. Solo recibiste los primeros ${shown} de ${total} caracteres; el resto no te llegó. No sumes, cuentes ni calcules nada a partir de este fragmento. Los totales solo valen si vienen listos de la herramienta, en el campo \`totais\` (u otro total que haya informado). Sin eso, dile a la persona que la lista es más larga de lo que viste.`,
     agenticdiskTitle: "¿Permitir que agenticdisk haga este cambio en tu computadora?",
-    agenticdiskDescribed: (confirm: string) => `agenticdisk describió el cambio así (en inglés):\n${confirm}`,
+    agenticdiskDescribed: "agenticdisk describió el cambio solo en inglés. Su texto está en los detalles técnicos.",
     noList: "La vista previa no trajo la lista de lo que cambia.",
     undoTitle: "¿Deshacer un cambio hecho antes?",
     undoDetail: "Los ajustes de Windows que modificó ese cambio vuelven a como estaban. Las cachés borradas no vuelven, pero se rehacen solas.",
     allowChange: (name: string | undefined) => `¿Permitir que ${name ?? "el programa"} haga un cambio en tu computadora?`,
-    toolWith: (name: string, args: string) => `Herramienta ${name} con ${args}.`,
+    toolWith: (label: string) => `${label}. Lo que recibe exactamente está en los detalles técnicos.`,
+    toolGeneric: "Lo que recibe la herramienta exactamente está en los detalles técnicos.",
     noPreview:
       "Este token no vino de una vista previa hecha en esta conversación. No se cambió nada. Llama a pc_preview de nuevo con las acciones elegidas y luego a pc_apply con el token nuevo; OpenDoo le muestra la vista previa a la persona.",
     noPreviewLabel: (label: string) => `${label} (sin vista previa)`,
@@ -220,7 +223,7 @@ const t = texts({
     unknownMcp: (options: string) => `MCP desconocido. Opciones: ${options}`,
     alreadyReady: (name: string) => `${name} ya estaba listo`,
     communityTitle: (name: string) => `¿Usar ${name}, una herramienta hecha por la comunidad?`,
-    communityDetail: (line: string) => `OpenDoo no revisó este código. Se va a ejecutar en tu computadora con los permisos de esta acción (${line}).`,
+    communityDetail: "OpenDoo todavía no revisó su código. Se ejecuta en tu computadora con los permisos de esta acción.",
     installDenied: "El usuario no permitió instalar este MCP.",
     notUsed: (name: string) => `${name} no se usó`,
     nextRound: "Las herramientas quedan disponibles en la próxima vuelta.",
@@ -799,7 +802,7 @@ const clipToolText = (out: string) =>
     ? `${out.slice(0, MAX_TOOL_TEXT)}\n${t().note(t().incomplete(MAX_TOOL_TEXT.toLocaleString(locale()), out.length.toLocaleString(locale())))}`
     : out;
 
-type Approval = { title: string; detail: string; items?: { label: string; meta?: string }[] };
+type Approval = { title: string; detail: string; items?: { label: string; meta?: string }[]; tech?: string };
 
 /**
  * O pedido de confirmação de uma mudança: o do pc_apply sai da prévia daquele token; o resto, dos argumentos.
@@ -810,13 +813,22 @@ function approvalOf(runId: string, name: string, args: Record<string, unknown>, 
     const shown = previewFor(runId, String(args.token ?? ""));
     if (!shown) return null;
     const confirm = typeof shown.confirm === "string" ? shown.confirm : "";
-    return previewApproval(shown) ?? { title: t().agenticdiskTitle, detail: confirm ? t().agenticdiskDescribed(confirm) : t().noList };
+    const preview = previewApproval(shown);
+    const tech = confirm || undefined;
+    return preview ? { ...preview, tech } : { title: t().agenticdiskTitle, detail: confirm ? t().agenticdiskDescribed : t().noList, tech };
   }
   if (route.mcpId === "agenticdisk" && name === "pc_undo") {
     return { title: t().undoTitle, detail: t().undoDetail };
   }
   const mcp = mcpById.get(route.mcpId);
-  return approvalFor(name, args, route.mcpId) ?? { title: t().allowChange(mcp?.name), detail: t().toolWith(name, JSON.stringify(args)) };
+  const known = mcp?.labels?.[name];
+  return (
+    approvalFor(name, args, route.mcpId) ?? {
+      title: t().allowChange(mcp?.name),
+      detail: known ? t().toolWith(known) : t().toolGeneric,
+      tech: `${name}\n${JSON.stringify(args, null, 2)}`,
+    }
+  );
 }
 
 /** O resultado traz perguntas para a pessoa (o `questions` de um pc_plan). */
@@ -839,7 +851,7 @@ async function realMcpTool(control: Control, name: string, args: Record<string, 
         t().noPreviewLabel(route.label),
       );
     }
-    const approved = await askApproval(control, described.title, described.detail, { items: described.items, same: (described as ToolApproval).same });
+    const approved = await askApproval(control, described.title, described.detail, { items: described.items, same: (described as ToolApproval).same, tech: described.tech });
     if (!alive(control)) return { ok: false, motivo: t().cancelled };
     if (!approved) return record(runId, name, args, "mcp", { ok: false, motivo: t().deniedByPerson }, "done", t().notAllowedLabel(route.label));
   }
@@ -949,7 +961,8 @@ async function opendooTool(control: Control, action: Action | undefined, name: s
     const approved = await askApproval(
       control,
       t().communityTitle(mcp.name),
-      t().communityDetail(installLine(mcp)),
+      t().communityDetail,
+      { items: [{ label: mcp.name, meta: firstSentence(mcp.description) }], tech: installLine(mcp) },
     );
     if (!alive(control)) return { ok: false, motivo: t().cancelled };
     if (!approved) return record(runId, name, args, "opendoo", { ok: false, motivo: t().installDenied }, "done", t().notUsed(mcp.name));

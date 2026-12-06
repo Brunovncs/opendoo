@@ -1,4 +1,5 @@
 import { actions } from "@/data/catalog";
+import { formatRules } from "@/data/prompt";
 import { locale, texts } from "@/i18n";
 
 const today = () => new Date().toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
@@ -121,6 +122,7 @@ export function actionSystem(name: string, { visual = false, local = false }: Sy
     s.audience,
     ...(visual ? [s.visual] : []),
     s.finalAnswer,
+    ...formatRules(),
     ...(local ? [s.localSelf] : []),
     // Vale para a ação e para o chat: o modelo nunca pede o que só a pessoa deveria saber.
     s.secrets,
@@ -136,5 +138,5 @@ export function chatSystem({ local = false, hidden = new Set<string>() }: { loca
     .filter(a => !hidden.has(a.id))
     .map(a => `- ${a.id}: ${a.name}. ${a.summary}`)
     .join("\n");
-  return [s.chatIntro(local ? s.chatLocal : s.chatCloud, today()), s.chatReply, s.chatSuggest, s.secrets, s.data, s.catalog, catalog].join("\n");
+  return [s.chatIntro(local ? s.chatLocal : s.chatCloud, today()), s.chatReply, ...formatRules(), s.chatSuggest, s.secrets, s.data, s.catalog, catalog].join("\n");
 }
