@@ -11,6 +11,216 @@
   width: min(100%, 360px);
 }
 
+/* A loja começa pela pergunta (D-021). */
+.hero {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.topRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.eyebrow {
+  color: var(--text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.question {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-weight: 400;
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+}
+
+.bigSearch {
+  width: min(100%, 640px);
+}
+
+.problems {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-4);
+}
+
+.problem {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .problem:hover {
+    border-color: var(--border-strong);
+  }
+}
+
+.problem:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.problemTitle {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Populares de um lado, kits do outro. */
+.split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-10);
+}
+
+.popular {
+  display: grid;
+  flex: 3 1 420px;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-3);
+}
+
+.ranking {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rank {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-1);
+}
+
+.rank + .rank {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.rankNumber {
+  width: 2rem;
+  flex: none;
+  color: var(--text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  letter-spacing: -0.04em;
+}
+
+.rankMain {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.rankName {
+  color: var(--foreground);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rankName:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.rankSummary {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.rankAdded {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.kits {
+  display: grid;
+  flex: 2 1 280px;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-3);
+}
+
+.kit {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  color: var(--foreground);
+  text-decoration: none;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kit:hover {
+    border-color: var(--border-strong);
+  }
+}
+
+.kitKeys {
+  display: flex;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.kitName {
+  font-family: var(--font-display);
+  font-weight: 500;
+}
+
+.kitText {
+  margin-top: calc(var(--space-2) * -1);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
 .mcpName {
   display: inline-flex;
   flex-wrap: wrap;

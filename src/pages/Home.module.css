@@ -34,11 +34,206 @@
 .examples {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
+  gap: var(--space-2);
 }
 
+.example {
+  padding: 6px var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* O acesso rápido em teclas grandes, com o número que as aperta. */
 .quickGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  gap: var(--space-3);
+}
+
+.quickKey {
+  display: flex;
+  min-height: 132px;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.quickName {
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.quickNumber {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  color: var(--text-muted);
+  font-family: var(--font-display);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--space-4);
+}
+
+/* A conversa parada: o cartão mais forte da tela quando espera a pessoa. */
+.resume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.resume[data-waiting] {
+  border-color: color-mix(in oklab, var(--warning) 40%, var(--border));
+}
+
+.resumeMain {
+  display: grid;
+  flex: 1 1 380px;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.resumeHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.resumeTitle {
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+
+.waiting {
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--warning) 16%, transparent);
+  color: var(--warning);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.resumeText {
+  max-width: 70ch;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.resumeText strong {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.resumeItems {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-left: var(--space-5);
+  font-size: var(--text-sm);
+}
+
+.resumeMeta {
+  color: var(--text-muted);
+}
+
+.resumeActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Os recentes numa linha do tempo: o ponto tem a cor do estado. */
+.timeline {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0 0 0 var(--space-6);
+  list-style: none;
+}
+
+.timeline::before {
+  content: "";
+  position: absolute;
+  top: var(--space-4);
+  bottom: var(--space-4);
+  left: 7px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--border);
+}
+
+.timelineItem {
+  position: relative;
+}
+
+.timelineItem::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(var(--space-6) * -1 + 2px);
+  width: 13px;
+  height: 13px;
+  box-sizing: border-box;
+  border: 3px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--background);
+  transform: translateY(-50%);
+}
+
+.timelineItem[data-status="waiting"]::before {
+  border-color: var(--warning);
+}
+
+.timelineItem[data-status="running"]::before {
+  border-color: var(--foreground);
+}
+
+.timelineLink {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  color: var(--foreground);
+  text-decoration: none;
+  transition: background-color var(--duration-instant) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .timelineLink:hover {
+    background: var(--surface-muted);
+  }
+}
+
+.timelineTitle {
+  min-width: 0;
+  font-weight: 500;
+}
+
+.timelineWhen {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
 }

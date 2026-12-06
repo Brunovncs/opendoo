@@ -1,19 +1,25 @@
+import { useEffect } from "react";
 import { ActionCard } from "@/components/ActionCard";
-import { ActionTile } from "@/components/ActionTile";
+import { ActionIcon } from "@/components/ActionIcon";
 import { ModelPicker } from "@/components/agents/ModelPicker";
-import { RunList } from "@/components/RunList";
+import { RunStatusBadge } from "@/components/RunStatusBadge";
 import { Button } from "@/components/arc/button/button";
-import { BrandLines } from "@/components/brand/Brand";
+import { BrandLines, WorkingLine } from "@/components/brand/Brand";
+import key from "@/components/brand/keycap.module.css";
 import { ChatComposer } from "@/components/arc/chat-thread/chat-thread";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
+import { answerApproval } from "@/agent/control";
 import { actionById, rankedActions } from "@/data/catalog";
 import type { Action } from "@/data/types";
 import { texts } from "@/i18n";
-import { greeting } from "@/lib/format";
+import { formatWhen, greeting } from "@/lib/format";
 import { useClock } from "@/lib/clock";
+import { playKeySound } from "@/lib/keySound";
 import { href, navigate } from "@/lib/router";
 import { useCommands } from "@/state/commands";
 import { useDispatch, useStoreSelector } from "@/state/context";
+import { store } from "@/state/storeRef";
+import type { ApprovalMessage, Run } from "@/state/types";
 import page from "./page.module.css";
 import styles from "./Home.module.css";
 
@@ -36,6 +42,14 @@ const t = texts({
     recent: "Recent",
     seeHistory: "See history",
     recentEmpty: "Your conversations show up here.",
+    resume: "Pick up where you left off",
+    waitingYou: "Waiting for you",
+    needsInput: "The AI needs some information from you to continue.",
+    viewConversation: "View conversation",
+    answer: "Answer",
+    allow: "Allow",
+    working: "Working",
+    more: (n: number) => `and ${n} more`,
   },
   "pt-BR": {
     example1: "Meu computador está lento",
@@ -55,6 +69,14 @@ const t = texts({
     recent: "Recentes",
     seeHistory: "Ver histórico",
     recentEmpty: "Suas conversas aparecem aqui.",
+    resume: "Continuar de onde parou",
+    waitingYou: "Esperando você",
+    needsInput: "A IA precisa de uma informação sua para seguir.",
+    viewConversation: "Ver conversa",
+    answer: "Responder",
+    allow: "Permitir",
+    working: "Trabalhando",
+    more: (n: number) => `e mais ${n}`,
   },
   es: {
     example1: "Mi computadora está lenta",
@@ -74,8 +96,38 @@ const t = texts({
     recent: "Recientes",
     seeHistory: "Ver historial",
     recentEmpty: "Tus conversaciones aparecen aquí.",
+    resume: "Seguir donde lo dejaste",
+    waitingYou: "Esperándote",
+    needsInput: "La IA necesita un dato tuyo para seguir.",
+    viewConversation: "Ver conversación",
+    answer: "Responder",
+    allow: "Permitir",
+    working: "Trabajando",
+    more: (n: number) => `y ${n} más`,
   },
 });
+
+/** Até quantos itens de uma confirmação cabem no cartão. Com mais, só dá para permitir abrindo a conversa. */
+const MAX_ITEMS = 3;
+
+/** As teclas 1 a 9 rodam as ações do acesso rápido, na ordem, quando ninguém está digitando. */
+function useNumberKeys(quick: Action[], run: (id: string) => void) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable], [role='dialog'], [role='menu']")) return;
+      const n = Number(event.key);
+      if (!Number.isInteger(n) || n < 1 || n > 9) return;
+      const action = quick[n - 1];
+      if (!action) return;
+      event.preventDefault();
+      run(action.id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [quick, run]);
+}
 
 export function Home() {
   const favorites = useStoreSelector(s => s.favorites);
@@ -84,15 +136,17 @@ export function Home() {
   const name = useStoreSelector(s => s.settings.name).trim();
   const external = useStoreSelector(s => (s.connection.mode === "external" ? s.connection.external : null));
   const dispatch = useDispatch();
-  const { askAgent } = useCommands();
+  const { askAgent, runAction } = useCommands();
   const { now, hour } = useClock();
   const s = t();
   const examples = [s.example1, s.example2, s.example3];
 
   const quick = favorites.map(id => actionById.get(id)).filter((a): a is Action => Boolean(a && installed[a.id]?.enabled));
+  useNumberKeys(quick, runAction);
 
   const recommended = rankedActions.filter(a => !installed[a.id]).slice(0, 3);
-  const recent = runs.slice(0, 4);
+  const resume = runs.find(r => r.status === "waiting") ?? runs.find(r => r.status === "running");
+  const recent = runs.filter(r => r !== resume).slice(0, 4);
 
   return (
     <div className={page.stack}>
@@ -124,13 +178,15 @@ export function Home() {
           )}
           <div className={styles.examples} aria-label={s.examples}>
             {examples.map(example => (
-              <Button key={example} variant="ghost" size="sm" onClick={() => askAgent(example)}>
+              <button key={example} type="button" className={`${key.key} ${styles.example}`} onClick={() => askAgent(example)}>
                 {example}
-              </Button>
+              </button>
             ))}
           </div>
         </div>
       </header>
+
+      {resume && <ResumeCard run={resume} />}
 
       <section className={page.section} aria-labelledby="quick">
         <div className={page.sectionHead}>
@@ -143,8 +199,16 @@ export function Home() {
         </div>
         {quick.length ? (
           <div className={styles.quickGrid}>
-            {quick.map(action => (
-              <ActionTile key={action.id} action={action} size="lg" />
+            {quick.map((action, i) => (
+              <button key={action.id} type="button" className={`${key.key} ${styles.quickKey}`} title={action.summary} onClick={() => runAction(action.id)}>
+                <ActionIcon name={action.icon} size={26} />
+                <span className={styles.quickName}>{action.name}</span>
+                {i < 9 && (
+                  <kbd className={styles.quickNumber} aria-hidden="true">
+                    {i + 1}
+                  </kbd>
+                )}
+              </button>
             ))}
           </div>
         ) : (
@@ -170,7 +234,7 @@ export function Home() {
               {s.seeStore}
             </a>
           </div>
-          <div className={page.grid}>
+          <div className={styles.cards}>
             {recommended.map(action => (
               <ActionCard key={action.id} action={action} />
             ))}
@@ -183,18 +247,96 @@ export function Home() {
           <h2 id="recent" className={page.sectionTitle}>
             {s.recent}
           </h2>
-          {recent.length > 0 && (
+          {runs.length > 0 && (
             <a className={page.link} href={href({ name: "history" })}>
               {s.seeHistory}
             </a>
           )}
         </div>
         {recent.length ? (
-          <RunList runs={recent} now={now} />
+          <ol className={styles.timeline}>
+            {recent.map(run => (
+              <li key={run.id} className={styles.timelineItem} data-status={run.status}>
+                <a className={styles.timelineLink} href={href({ name: "run", id: run.id })}>
+                  <span className={styles.timelineTitle}>{run.title}</span>
+                  <RunStatusBadge status={run.status} />
+                  <span className={styles.timelineWhen}>{formatWhen(run.startedAt, now)}</span>
+                </a>
+              </li>
+            ))}
+          </ol>
         ) : (
           <p className={page.sectionHint}>{s.recentEmpty}</p>
         )}
       </section>
     </div>
+  );
+}
+
+/**
+ * A conversa que parou esperando a pessoa (ou, sem nenhuma, a que está rodando). Uma confirmação curta pode ser
+ * permitida dali mesmo, com a lista inteira à vista; uma longa, ou um pedido de informação, abre a conversa.
+ */
+function ResumeCard({ run }: { run: Run }) {
+  const s = t();
+  const open = run.wait ? run.messages.find(m => m.id === run.wait!.messageId) : undefined;
+  const approval = open?.kind === "approval" && open.status === "pending" ? (open as ApprovalMessage) : undefined;
+  const items = approval?.items ?? [];
+  const canAllow = Boolean(approval) && items.length <= MAX_ITEMS;
+  const lastText = run.messages.findLast(m => m.kind === "agent" && m.text.trim());
+  const excerpt = lastText?.kind === "agent" ? lastText.text.replace(/\s+/g, " ").trim() : "";
+
+  return (
+    <section className={page.section} aria-labelledby="resume">
+      <h2 id="resume" className={page.sectionTitle}>
+        {s.resume}
+      </h2>
+      <article className={styles.resume} data-waiting={run.status === "waiting" || undefined}>
+        <div className={styles.resumeMain}>
+          <div className={styles.resumeHead}>
+            <span className={styles.resumeTitle}>{run.title}</span>
+            {run.status === "waiting" ? <span className={styles.waiting}>{s.waitingYou}</span> : <WorkingLine label={s.working} />}
+          </div>
+          {approval ? (
+            <>
+              <p className={styles.resumeText}>
+                <strong>{approval.title}</strong> {approval.detail}
+              </p>
+              {items.length > 0 && (
+                <ul className={styles.resumeItems}>
+                  {items.slice(0, MAX_ITEMS).map(item => (
+                    <li key={item.label}>
+                      {item.label}
+                      {item.meta && <span className={styles.resumeMeta}> · {item.meta}</span>}
+                    </li>
+                  ))}
+                  {items.length > MAX_ITEMS && <li className={styles.resumeMeta}>{s.more(items.length - MAX_ITEMS)}</li>}
+                </ul>
+              )}
+            </>
+          ) : run.wait?.kind === "input" ? (
+            <p className={styles.resumeText}>{s.needsInput}</p>
+          ) : (
+            excerpt && <p className={`${styles.resumeText} ${styles.clamp}`}>{excerpt}</p>
+          )}
+        </div>
+        <div className={styles.resumeActions}>
+          <Button variant="secondary" onClick={() => navigate({ name: "run", id: run.id })}>
+            {run.wait?.kind === "input" ? s.answer : s.viewConversation}
+          </Button>
+          {canAllow && (
+            <Button
+              variant="key"
+              onClick={() => {
+                if (store().get().settings.keySound) playKeySound();
+                answerApproval(run.id, true);
+              }}
+            >
+              {s.allow}
+            </Button>
+          )}
+        </div>
+      </article>
+    </section>
   );
 }

@@ -172,6 +172,20 @@
 - **Contra-argumento registrado:** curvas decorativas tendem a envelhecer rápido e lembram templates de landing page. O que as segura é a disciplina: poucas telas, sempre a mesma família de curvas, e grafite onde a pessoa passa o dia.
 - **Mudaria de ideia se:** as linhas começarem a aparecer em toda tela nova por hábito. Aí elas viram ruído e devem voltar para boas-vindas, espera e instalador.
 
+### D-021 · Telas principais com teclas: Início, Loja e Minhas ações · 06/12/2026
+- **O quê:** as três telas trocam caixas e listas cruas por teclas. As variações foram escolhidas num canvas de design, com ajustes.
+  - **Início:** a saudação com a caixa de conversa e exemplos. Abaixo vem "Continuar de onde parou", que só aparece com uma conversa esperando ou em andamento. Depois, o acesso rápido como teclas numeradas: os números 1–9 iniciam a ação quando o foco não está num campo, menu ou diálogo. Em seguida, três recomendadas e os recentes numa linha do tempo.
+  - **Loja:** começa pelo problema ("O que está acontecendo?"), com uma busca grande e seis problemas comuns, cada um levando às suas ações. Seguem "Populares" (ranking de cinco), "Kits prontos" e "Todas as ações" com filtro por categoria. Coleções e Ferramentas continuam nas abas.
+  - **Minhas ações:** um teclado. A primeira fileira é o acesso rápido, na ordem do Início; as outras são as categorias. Arrastar uma tecla para a primeira fileira a põe no acesso rápido (e a liga, se estava desligada); arrastar para fora a tira. Tecla desligada fica apagada. O painel ao lado liga e desliga, reordena, põe em categorias, inicia e remove.
+  - **Barra lateral:** Configurações desce para junto do botão da IA e do tema. O slogan sai da barra e das boas-vindas, cujo título passa a ser a instrução ("Conecte a IA que você já usa.").
+- **Regras:**
+  - **Tecla neutra** (`src/components/brand/keycap.module.css`) só para o que se aperta: iniciar, escolher, arrastar. Texto e informação não viram tecla.
+  - **Baunilha** continua só em iniciar e permitir (D-019). Os números do ranking e do acesso rápido são apagados.
+  - **Permitir no Início** só quando a lista inteira da mudança cabe ali (até três itens). Com mais, a pessoa abre a conversa para ver tudo antes.
+- **Recusado:** "Só olha, cerca de 1 min" e outras estimativas de tempo nas teclas (prometem o que a IA não garante). Também a contagem de ações da Loja no topo e a frase "quem cai em golpe fácil" no kit de segurança.
+- **Contra-argumento registrado:** teclas em toda parte podem cansar e tirar o peso da tecla baunilha. O limite é a regra acima: só vira tecla o que se aperta.
+- **Mudaria de ideia se:** as pessoas não encontrarem uma ação pela Loja a partir do problema. Aí a lista por categoria volta para o topo.
+
 ---
 
 ## Propostas

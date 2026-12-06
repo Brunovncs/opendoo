@@ -35,22 +35,12 @@
   background: url("/opendoo.svg") center / contain no-repeat;
 }
 
-.brandText {
-  display: grid;
-  min-width: 0;
-}
-
 .brandName {
   font-family: var(--font-display);
   font-size: var(--text-lg);
   font-weight: 500;
   letter-spacing: var(--tracking-display, -0.03em);
   line-height: 1.1;
-}
-
-.tagline {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
 }
 
 .nav {
@@ -105,11 +95,17 @@
   text-align: center;
 }
 
+/* Embaixo: o aviso de atualização, Configurações e o botão da IA com o tema. */
+.bottom {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+
 .footer {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-top: auto;
 }
 
 /* Mesma altura e cantos do botão de tema ao lado. */
@@ -204,9 +200,14 @@ button.agent[data-state="open"] {
     display: none;
   }
 
+  /* Configurações vira o quinto item da barra de baixo. */
+  .bottom {
+    display: contents;
+  }
+
   .nav {
     display: flex;
-    flex: 1;
+    flex: 4 1 0;
     justify-content: space-around;
   }
 
@@ -259,7 +260,7 @@ button.agent[data-state="open"] {
 .update {
   display: grid;
   gap: var(--space-2);
-  margin-top: auto;
+  margin-bottom: var(--space-2);
 }
 
 .storageWarning {
@@ -269,11 +270,6 @@ button.agent[data-state="open"] {
   background: var(--surface);
   color: var(--text-secondary);
   font-size: var(--text-xs);
-}
-
-/* Com o aviso de atualização à mostra, ele empurra o rodapé; sem ele, o rodapé volta a descer sozinho. */
-.update:not(:empty) + .footer {
-  margin-top: calc(var(--space-6) * -1 + var(--space-2));
 }
 
 @media (max-width: 760px) {

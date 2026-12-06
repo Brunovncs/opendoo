@@ -24,7 +24,6 @@ const t = texts({
     history: "History",
     settings: "Settings",
     settingsShort: "Settings",
-    tagline: "The AI that gets things done",
     main: "Main",
     running: (n: number) => `${n} in progress`,
     notConnected: "Not connected",
@@ -38,7 +37,6 @@ const t = texts({
     history: "Histórico",
     settings: "Configurações",
     settingsShort: "Ajustes",
-    tagline: "A IA que resolve de verdade",
     main: "Principal",
     running: (n: number) => `${n} em andamento`,
     notConnected: "Não conectado",
@@ -52,7 +50,6 @@ const t = texts({
     history: "Historial",
     settings: "Configuración",
     settingsShort: "Ajustes",
-    tagline: "La IA que de verdad resuelve",
     main: "Principal",
     running: (n: number) => `${n} en curso`,
     notConnected: "Sin conexión",
@@ -67,8 +64,13 @@ const navItems = () => {
     { route: { name: "marketplace", tab: "acoes" } as Route, label: s.store, short: s.store, icon: Store, match: ["marketplace", "action", "collection"] },
     { route: { name: "library" } as Route, label: s.library, short: s.libraryShort, icon: LayoutGrid, match: ["library"] },
     { route: { name: "history" } as Route, label: s.history, short: s.history, icon: History, match: ["history", "run"] },
-    { route: { name: "settings" } as Route, label: s.settings, short: s.settingsShort, icon: Settings, match: ["settings", "connect"] },
   ];
+};
+
+/** Configurações fica embaixo, junto do botão da IA; no celular volta para a barra de baixo, como as outras. */
+const settingsItem = () => {
+  const s = t();
+  return { route: { name: "settings" } as Route, label: s.settings, short: s.settingsShort, icon: Settings, match: ["settings", "connect"] };
 };
 
 export function Shell({ route, children }: { route: Route; children: ReactNode }) {
@@ -93,66 +95,58 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
       <aside className={styles.sidebar}>
         <a className={styles.brand} href={href({ name: "home" })}>
           <span className={styles.mark} aria-hidden="true" />
-          <span className={styles.brandText}>
-            <span className={styles.brandName}>OpenDoo</span>
-            <span className={styles.tagline}>{s.tagline}</span>
-          </span>
+          <span className={styles.brandName}>OpenDoo</span>
         </a>
 
         <nav className={styles.nav} aria-label={s.main}>
-          {navItems().map(item => {
-            const active = item.match.includes(route.name);
-            const Icon = item.icon;
-            return (
-              <a key={item.label} href={href(item.route)} className={styles.navItem} aria-current={active ? "page" : undefined}>
-                <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
-                <span className={styles.navLabel}>{item.label}</span>
-                <span className={styles.navShort} aria-hidden="true">
-                  {item.short}
+          {navItems().map(item => (
+            <NavLink key={item.label} item={item} active={item.match.includes(route.name)}>
+              {item.route.name === "history" && running > 0 && (
+                <span className={styles.count} aria-label={s.running(running)}>
+                  {running}
                 </span>
-                {item.route.name === "history" && running > 0 && (
-                  <span className={styles.count} aria-label={s.running(running)}>
-                    {running}
-                  </span>
-                )}
-              </a>
-            );
-          })}
+              )}
+            </NavLink>
+          ))}
         </nav>
 
-        <div className={styles.update}>
-          <UpdateNotice />
-          {storageWarning && (
-            <p className={styles.storageWarning} role="status">
-              {storageWarning}
-            </p>
-          )}
-        </div>
+        <div className={styles.bottom}>
+          <div className={styles.update}>
+            <UpdateNotice />
+            {storageWarning && (
+              <p className={styles.storageWarning} role="status">
+                {storageWarning}
+              </p>
+            )}
+          </div>
 
-        <div className={styles.footer}>
-          {agent ? (
-            <UsageMenu key={agent.id} agent={agent} className={styles.agent}>
-              <ViaIcon connection={connection} />
-              <span className={styles.agentName}>{shortVia(connection)}</span>
-            </UsageMenu>
-          ) : (
-            <a
-              className={styles.agent}
-              href={href({ name: "connect" })}
-              aria-current={route.name === "connect" ? "page" : undefined}
-              data-ready={modeStatus(connection) === "ready"}
-              title={modeStatus(connection) === "ready" ? undefined : s.notConnected}
-            >
-              <ViaIcon connection={connection} />
-              <span className={styles.agentName}>{shortVia(connection)}</span>
-            </a>
-          )}
-          <ThemeSwitch
-            theme={theme}
-            iconOnly
-            label={s.toggleTheme}
-            onThemeChange={next => dispatch({ type: "updateSettings", settings: { theme: next } })}
-          />
+          <NavLink item={settingsItem()} active={settingsItem().match.includes(route.name)} />
+
+          <div className={styles.footer}>
+            {agent ? (
+              <UsageMenu key={agent.id} agent={agent} className={styles.agent}>
+                <ViaIcon connection={connection} />
+                <span className={styles.agentName}>{shortVia(connection)}</span>
+              </UsageMenu>
+            ) : (
+              <a
+                className={styles.agent}
+                href={href({ name: "connect" })}
+                aria-current={route.name === "connect" ? "page" : undefined}
+                data-ready={modeStatus(connection) === "ready"}
+                title={modeStatus(connection) === "ready" ? undefined : s.notConnected}
+              >
+                <ViaIcon connection={connection} />
+                <span className={styles.agentName}>{shortVia(connection)}</span>
+              </a>
+            )}
+            <ThemeSwitch
+              theme={theme}
+              iconOnly
+              label={s.toggleTheme}
+              onThemeChange={next => dispatch({ type: "updateSettings", settings: { theme: next } })}
+            />
+          </div>
         </div>
       </aside>
 
@@ -160,6 +154,22 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         <div className={styles.page}>{children}</div>
       </main>
     </div>
+  );
+}
+
+type NavItem = ReturnType<typeof settingsItem>;
+
+function NavLink({ item, active, children }: { item: NavItem; active: boolean; children?: ReactNode }) {
+  const Icon = item.icon;
+  return (
+    <a href={href(item.route)} className={styles.navItem} aria-current={active ? "page" : undefined}>
+      <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
+      <span className={styles.navLabel}>{item.label}</span>
+      <span className={styles.navShort} aria-hidden="true">
+        {item.short}
+      </span>
+      {children}
+    </a>
   );
 }
 

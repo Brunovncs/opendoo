@@ -23,7 +23,7 @@ export function InfoTip({ children, label }: { children: ReactNode; label?: stri
 }
 
 /** Título com o (i) ao lado. */
-export function TitleWithInfo({ as: Tag = "h2", id, className, title, info }: { as?: "h1" | "h2" | "h3" | "h4"; id?: string; className?: string; title: ReactNode; info: ReactNode }) {
+export function TitleWithInfo({ as: Tag = "h2", id, className, title, info }: { as?: "h1" | "h2" | "h3" | "h4" | "p"; id?: string; className?: string; title: ReactNode; info: ReactNode }) {
   return (
     <div className={styles.row}>
       <Tag id={id} className={className}>

@@ -1,5 +1,12 @@
 # Changelog
 
+## Não lançado
+
+- Início novo: "Continuar de onde parou" mostra a conversa que espera por você, e dá para permitir ali mesmo quando a mudança é pequena. O acesso rápido virou teclas, e os números 1 a 9 iniciam as ações.
+- A Loja começa pelo problema: conte o que está acontecendo ou escolha um dos problemas comuns. Ela também traz as ações populares e kits prontos.
+- Minhas ações virou um teclado: arraste uma ação para a primeira fileira para pôr no acesso rápido.
+- Configurações desceu para o pé da barra lateral. O slogan saiu da barra e da tela de boas-vindas, que agora vai direto ao ponto: conectar a IA que você já usa.
+
 ## 0.4.1
 
 - O OpenDoo ganhou uma cor, a baunilha. Ela só aparece onde algo acontece: os botões de iniciar uma ação e de permitir uma mudança, que agora parecem teclas.

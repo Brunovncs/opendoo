@@ -30,8 +30,8 @@ const t = texts({
     readyLead: "How about a first test? It only looks at the computer, and nothing changes without your OK.",
     tryNow: "Find out now",
     goHome: "Go to home",
-    title: "The AI that actually gets things done.",
-    lead: "Connect the AI you already use. It handles tasks on your computer and asks your permission before changing anything.",
+    title: "Connect the AI you already use.",
+    lead: "It handles tasks on your computer and asks your permission before changing anything.",
   },
   "pt-BR": {
     notNow: "Agora não",
@@ -39,8 +39,8 @@ const t = texts({
     readyLead: "Que tal um primeiro teste? Ele só olha o computador, e nada muda sem você confirmar.",
     tryNow: "Descobrir agora",
     goHome: "Ir para o início",
-    title: "A IA que resolve de verdade.",
-    lead: "Conecte a IA que você já usa. Ela resolve tarefas no seu computador e pede a sua permissão antes de mudar algo.",
+    title: "Conecte a IA que você já usa.",
+    lead: "Ela resolve tarefas no seu computador e pede a sua permissão antes de mudar algo.",
   },
   es: {
     notNow: "Ahora no",
@@ -48,8 +48,8 @@ const t = texts({
     readyLead: "¿Qué tal una primera prueba? Solo revisa la computadora, y nada cambia sin que lo confirmes.",
     tryNow: "Descubrir ahora",
     goHome: "Ir al inicio",
-    title: "La IA que resuelve de verdad.",
-    lead: "Conecta la IA que ya usas. Resuelve tareas en tu computadora y te pide permiso antes de cambiar algo.",
+    title: "Conecta la IA que ya usas.",
+    lead: "Resuelve tareas en tu computadora y te pide permiso antes de cambiar algo.",
   },
 });
 
