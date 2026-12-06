@@ -1,6 +1,6 @@
 # Changelog
 
-## Não lançado
+## 0.5.2
 
 - Respostas mais fáceis de ler: a IA abre com um resumo, põe em tabela o que tem os mesmos dados, e o que pede a sua atenção aparece numa lista com selos coloridos ("Corrigir", "Atualizar", "Pode ignorar"). Links de sites viram botões que abrem o navegador.
 - Os cartões de confirmação mostram cada mudança com um título curto, o efeito e avisos como "Pede reiniciar" ou "Precisa de administrador". Comandos e textos técnicos ficam guardados em "Detalhes técnicos", e a lista de mudanças não se repete mais no texto da resposta.
