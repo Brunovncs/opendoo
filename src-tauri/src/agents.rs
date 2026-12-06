@@ -972,6 +972,8 @@ pub struct RunOutcome {
     /// O texto final, quando o agente o entrega inteiro no fim (vale se nada veio aos pedaços).
     text: String,
     error: Option<String>,
+    /// O agente recusou o login guardado (sessão vencida, token que não renova): só entrar de novo resolve.
+    sign_in_again: bool,
     cancelled: bool,
     input_tokens: Option<u64>,
     output_tokens: Option<u64>,
@@ -1065,6 +1067,10 @@ pub async fn agent_run(app: AppHandle, hub: State<'_, AgentHub>, request: RunReq
     outcome.cancelled = ctl.is_cancelled();
     if outcome.cancelled {
         outcome.error = None;
+    }
+    if outcome.error.as_deref().is_some_and(needs_sign_in) {
+        outcome.error = Some(sign_in_again_message().into());
+        outcome.sign_in_again = true;
     }
     outcome.ms = started.elapsed().as_millis() as u64;
     if let Ok(mut runs) = hub.runs.lock()
@@ -1919,6 +1925,42 @@ async fn finish(child: &mut Tree, ctl: &RunCtl) -> bool {
 }
 
 /// O Codex às vezes manda o erro da API como JSON dentro do texto.
+/// O erro diz que o login guardado não vale mais. O `codex login status` continua dizendo "Logged in" com um token
+/// que o servidor já recusa ("failed to refresh token: 401 Unauthorized"), então só a execução descobre. Vale também
+/// para as frases que o OpenDoo já traduziu (Claude, agentes ACP).
+fn needs_sign_in(error: &str) -> bool {
+    let low = error.to_lowercase();
+    [
+        "refresh token",
+        "refresh_token",
+        "token_expired",
+        "token expired",
+        "token has expired",
+        "invalid_grant",
+        "401 unauthorized",
+        "401: unauthorized",
+        "status 401",
+        "log in again",
+        "login again",
+        "sign in again",
+        "not logged in",
+        "authentication required",
+        "authentication_failed",
+        "login de novo",
+        "iniciar sesión de nuevo",
+    ]
+    .iter()
+    .any(|p| low.contains(p))
+}
+
+fn sign_in_again_message() -> &'static str {
+    tr!(
+        "Your sign-in to this AI has expired. Sign in again to keep using it.",
+        "O login desta IA venceu. Entre de novo na sua conta para continuar.",
+        "El inicio de sesión de esta IA venció. Vuelve a iniciar sesión para seguir usándola."
+    )
+}
+
 fn codex_error(message: &str) -> String {
     let inner = serde_json::from_str::<Value>(message).ok().and_then(|v| v.pointer("/error/message").and_then(Value::as_str).map(str::to_owned));
     let text = inner.unwrap_or_else(|| message.to_owned());
@@ -2238,6 +2280,22 @@ mod tests {
         let raw = r#"{"type":"error","status":400,"error":{"message":"The 'x' model is not supported when using Codex with a ChatGPT account."}}"#;
         assert!(codex_error(raw).starts_with("The 'x' model"));
         assert!(codex_error(raw).contains("Switch the model"));
+    }
+
+    #[test]
+    fn expired_sign_in() {
+        for text in [
+            "failed to refresh token: 401 Unauthorized",
+            r#"{"error":{"message":"Your refresh token has already been used to generate a new access token."}}"#,
+            "unexpected status 401 Unauthorized: token_expired",
+            "Please log in again.",
+            "O Claude pediu login de novo. Entre na sua conta em Sua IA.",
+        ] {
+            assert!(needs_sign_in(text), "{text}");
+        }
+        for text in ["You've reached your usage limit.", "The 'x' model is not supported", "Codex closed without responding."] {
+            assert!(!needs_sign_in(text), "{text}");
+        }
     }
 
     /// Roda um pedido de verdade em cada agente instalado, recusando toda permissão:

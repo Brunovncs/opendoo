@@ -224,15 +224,18 @@ export function useAgentStatus(id: AgentId) {
     await refresh();
   }, [id, refresh]);
 
-  const startSignIn = useCallback(async (api = false) => {
+  /** `true` quando o login terminou. */
+  const startSignIn = useCallback(async (api = false): Promise<boolean> => {
     setSignIn({ phase: "waiting" });
     try {
       await agentSignIn(id, event => setSignIn({ phase: "waiting", url: event.url }), api);
       setSignIn({ phase: "idle" });
       await refresh();
+      return true;
     } catch (error) {
       const text = errorText(error);
       setSignIn(isCancelled(text) ? { phase: "idle" } : { phase: "failed", error: friendlyError(text) });
+      return false;
     }
   }, [id, refresh]);
 

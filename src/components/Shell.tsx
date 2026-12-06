@@ -12,7 +12,7 @@ import { useStorageWarning } from "@/state/persist";
 import { agentById } from "@/data/agents";
 import { shortVia } from "@/state/metering";
 import type { Connection } from "@/state/types";
-import { UpdateNotice } from "@/update/UpdateNotice";
+import { UpdateBar } from "@/update/UpdateBar";
 import styles from "./Shell.module.css";
 
 const t = texts({
@@ -91,68 +91,70 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   }, [routeKey]);
 
   return (
-    <div className={styles.shell}>
-      <aside className={styles.sidebar}>
-        <a className={styles.brand} href={href({ name: "home" })}>
-          <span className={styles.mark} aria-hidden="true" />
-          <span className={styles.brandName}>OpenDoo</span>
-        </a>
+    <div className={styles.frame}>
+      <UpdateBar />
+      <div className={styles.shell}>
+        <aside className={styles.sidebar}>
+          <a className={styles.brand} href={href({ name: "home" })}>
+            <span className={styles.mark} aria-hidden="true" />
+            <span className={styles.brandName}>OpenDoo</span>
+          </a>
 
-        <nav className={styles.nav} aria-label={s.main}>
-          {navItems().map(item => (
-            <NavLink key={item.label} item={item} active={item.match.includes(route.name)}>
-              {item.route.name === "history" && running > 0 && (
-                <span className={styles.count} aria-label={s.running(running)}>
-                  {running}
-                </span>
-              )}
-            </NavLink>
-          ))}
-        </nav>
+          <nav className={styles.nav} aria-label={s.main}>
+            {navItems().map(item => (
+              <NavLink key={item.label} item={item} active={item.match.includes(route.name)}>
+                {item.route.name === "history" && running > 0 && (
+                  <span className={styles.count} aria-label={s.running(running)}>
+                    {running}
+                  </span>
+                )}
+              </NavLink>
+            ))}
+          </nav>
 
-        <div className={styles.bottom}>
-          <div className={styles.update}>
-            <UpdateNotice />
+          <div className={styles.bottom}>
             {storageWarning && (
-              <p className={styles.storageWarning} role="status">
-                {storageWarning}
-              </p>
+              <div className={styles.update}>
+                <p className={styles.storageWarning} role="status">
+                  {storageWarning}
+                </p>
+              </div>
             )}
+
+            <NavLink item={settingsItem()} active={settingsItem().match.includes(route.name)} />
+
+            <div className={styles.footer}>
+              {agent ? (
+                <UsageMenu key={agent.id} agent={agent} className={styles.agent}>
+                  <ViaIcon connection={connection} />
+                  <span className={styles.agentName}>{shortVia(connection)}</span>
+                </UsageMenu>
+              ) : (
+                <a
+                  className={styles.agent}
+                  href={href({ name: "connect" })}
+                  aria-current={route.name === "connect" ? "page" : undefined}
+                  data-ready={modeStatus(connection) === "ready"}
+                  title={modeStatus(connection) === "ready" ? undefined : s.notConnected}
+                >
+                  <ViaIcon connection={connection} />
+                  <span className={styles.agentName}>{shortVia(connection)}</span>
+                </a>
+              )}
+              <ThemeSwitch
+                theme={theme}
+                iconOnly
+                label={s.toggleTheme}
+                onThemeChange={next => dispatch({ type: "updateSettings", settings: { theme: next } })}
+              />
+            </div>
           </div>
+        </aside>
 
-          <NavLink item={settingsItem()} active={settingsItem().match.includes(route.name)} />
-
-          <div className={styles.footer}>
-            {agent ? (
-              <UsageMenu key={agent.id} agent={agent} className={styles.agent}>
-                <ViaIcon connection={connection} />
-                <span className={styles.agentName}>{shortVia(connection)}</span>
-              </UsageMenu>
-            ) : (
-              <a
-                className={styles.agent}
-                href={href({ name: "connect" })}
-                aria-current={route.name === "connect" ? "page" : undefined}
-                data-ready={modeStatus(connection) === "ready"}
-                title={modeStatus(connection) === "ready" ? undefined : s.notConnected}
-              >
-                <ViaIcon connection={connection} />
-                <span className={styles.agentName}>{shortVia(connection)}</span>
-              </a>
-            )}
-            <ThemeSwitch
-              theme={theme}
-              iconOnly
-              label={s.toggleTheme}
-              onThemeChange={next => dispatch({ type: "updateSettings", settings: { theme: next } })}
-            />
-          </div>
-        </div>
-      </aside>
-
-      <main ref={main} className={styles.main}>
-        <div className={styles.page}>{children}</div>
-      </main>
+        <main ref={main} className={styles.main}>
+          <div className={styles.page}>{children}</div>
+        </main>
+      </div>
     </div>
   );
 }

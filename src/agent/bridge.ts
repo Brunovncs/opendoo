@@ -286,6 +286,8 @@ export interface AgentOutcome {
   session: string | null;
   text: string;
   error: string | null;
+  /** O agente recusou o login guardado: só entrar de novo resolve. */
+  signInAgain: boolean;
   cancelled: boolean;
   inputTokens: number | null;
   outputTokens: number | null;

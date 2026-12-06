@@ -11,6 +11,7 @@ import { useAgentScan, useAgentStatus, type InstallState, type SignInState } fro
 import { agentById, agents, suggestedModel, type AgentId, type AgentInfo } from "@/data/agents";
 import { texts } from "@/i18n";
 import { useDispatch, useStoreSelector } from "@/state/context";
+import { store } from "@/state/storeRef";
 import { CopyButton } from "../CopyButton";
 import { TechDetails } from "../TechDetails";
 import { AgentLogo } from "./AgentLogo";
@@ -45,6 +46,8 @@ const t = texts({
     cancel: "Cancel",
     signInFailed: "Sign-in didn't finish",
     alreadySignedIn: "I've signed in",
+    expiredTitle: "Your sign-in expired",
+    expiredDetail: "The AI refused the saved sign-in. Sign in again to keep using it.",
     signInNote: "Sign-in opens in your browser. OpenDoo doesn't see your password.",
     setupFailed: "Setup didn't finish",
     tryAgain: "Try again",
@@ -93,6 +96,8 @@ const t = texts({
     cancel: "Cancelar",
     signInFailed: "O login não terminou",
     alreadySignedIn: "Já entrei",
+    expiredTitle: "O login venceu",
+    expiredDetail: "A IA recusou o login guardado. Entre de novo para continuar usando.",
     signInNote: "O login abre no navegador. O OpenDoo não vê a sua senha.",
     setupFailed: "A preparação não terminou",
     tryAgain: "Tentar de novo",
@@ -141,6 +146,8 @@ const t = texts({
     cancel: "Cancelar",
     signInFailed: "El inicio de sesión no terminó",
     alreadySignedIn: "Ya inicié sesión",
+    expiredTitle: "El inicio de sesión venció",
+    expiredDetail: "La IA rechazó el inicio de sesión guardado. Vuelve a iniciar sesión para seguir usándola.",
     signInNote: "El inicio de sesión se abre en el navegador. OpenDoo no ve tu contraseña.",
     setupFailed: "La preparación no terminó",
     tryAgain: "Intentar de nuevo",
@@ -390,7 +397,9 @@ function AgentConnect({ agent, free, onDone }: { agent: AgentInfo; free: boolean
   const { status, checking, refresh, signIn, startSignIn, cancelSignIn, install, startInstall, cancelInstall, uninstall } = useAgentStatus(agent.id);
   const ext = connection.external;
   const installed = status?.installed ?? false;
-  const signedIn = agent.signIn === null ? installed : status?.signedIn === true;
+  // O login venceu numa execução: o programa ainda diz que está conectado, mas só entrar de novo resolve.
+  const expired = ext.expired === agent.id;
+  const signedIn = agent.signIn === null ? installed : status?.signedIn === true && !expired;
   const ready = installed && signedIn;
   const active = connection.mode === "external" && ext.agent === agent.id && ext.connected;
   const installing = install.phase === "running";
@@ -415,6 +424,19 @@ function AgentConnect({ agent, free, onDone }: { agent: AgentInfo; free: boolean
     const model = suggestedModel(agent, status.models, status.defaultModel);
     if (model) dispatch({ type: "setAgentModel", agent: agent.id, model });
   }, [status, chosenModel, agent, dispatch]);
+
+  const clearExpired = () => {
+    const current = store().get().connection.external;
+    if (current.expired === agent.id) dispatch({ type: "updateConnection", connection: { external: { ...current, expired: undefined } } });
+  };
+  const signInAgain = async (api?: boolean) => {
+    if (await startSignIn(api)) clearExpired();
+  };
+  // "Já entrei": quem entrou pelo próprio programa também volta a valer. Se não entrou, a próxima execução avisa de novo.
+  const refreshAfterSignIn = () => {
+    clearExpired();
+    void refresh();
+  };
 
   const use = () => {
     dispatch({ type: "activateMode", mode: "external", connection: { external: { ...ext, agent: agent.id, connected: true, account: status?.account ?? null, plan: status?.plan ?? null } } });
@@ -462,7 +484,7 @@ function AgentConnect({ agent, free, onDone }: { agent: AgentInfo; free: boolean
         </Step>
 
         <Step n={2} state={step2} title={signedIn ? s.accountConnected : s.signIn}>
-          {installed && <SignIn agent={agent} status={status} signedIn={signedIn} checking={checking} signIn={signIn} onSignIn={api => void startSignIn(api)} onCancel={cancelSignIn} onRefresh={() => void refresh()} />}
+          {installed && <SignIn agent={agent} status={status} signedIn={signedIn} checking={checking} signIn={signIn} onSignIn={api => void signInAgain(api)} onCancel={cancelSignIn} onRefresh={refreshAfterSignIn} expired={expired} />}
         </Step>
 
         <Step n={3} state={step3} title={s.use}>
@@ -514,10 +536,12 @@ function SignIn({
   onSignIn,
   onCancel,
   onRefresh,
+  expired = false,
 }: {
   agent: AgentInfo;
   status: AgentStatus | null;
   signedIn: boolean;
+  expired?: boolean;
   checking: boolean;
   signIn: SignInState;
   onSignIn: (api?: boolean) => void;
@@ -574,6 +598,11 @@ function SignIn({
   }
   return (
     <div className={styles.install}>
+      {expired && signIn.phase !== "failed" && (
+        <Alert tone="warning" title={s.expiredTitle}>
+          {s.expiredDetail}
+        </Alert>
+      )}
       {status?.signedIn === null && status.detail && <p className={styles.muted}>{status.detail}</p>}
       {signIn.phase === "failed" && (
         <Alert tone="danger" title={s.signInFailed}>

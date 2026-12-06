@@ -1,5 +1,12 @@
 # Changelog
 
+## Não lançado
+
+- Depois de atualizar, o OpenDoo mostra as novidades da versão nova, e de todas as que você pulou.
+- O aviso de atualização virou uma barra no topo da janela: mostra a versão nova, as novidades antes de baixar, o progresso do download e o botão para reiniciar.
+- Instalar o Gemini não para mais em "O servidor do fabricante pediu para esperar um pouco": quando o GitHub limita as consultas (comum em internet de celular ou de empresa, onde muita gente divide o mesmo endereço), o OpenDoo baixa pela página do lançamento, conferindo o mesmo hash.
+- Quando o login de uma IA vence (no ChatGPT aparecia "failed to refresh token: 401 Unauthorized"), a conversa avisa em português e mostra o botão "Entrar de novo". A IA fica desconectada até você entrar de novo, mesmo que o programa dela ainda diga que está conectado.
+
 ## 0.5.2
 
 - Respostas mais fáceis de ler: a IA abre com um resumo, põe em tabela o que tem os mesmos dados, e o que pede a sua atenção aparece numa lista com selos coloridos ("Corrigir", "Atualizar", "Pode ignorar"). Links de sites viram botões que abrem o navegador.

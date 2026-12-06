@@ -212,41 +212,52 @@ fn allowed_host(host: &str) -> bool {
 }
 
 async fn get_json(client: &reqwest::Client, url: &str, accept: Option<&str>) -> Result<Value, String> {
+    get_json_status(client, url, accept).await.map_err(|(_, message)| message)
+}
+
+/// Como `get_json`, mas com o status HTTP do erro (0 quando nem houve resposta), para quem tem outro caminho.
+async fn get_json_status(client: &reqwest::Client, url: &str, accept: Option<&str>) -> Result<Value, (u16, String)> {
     let mut request = client.get(url).timeout(METADATA_TIMEOUT);
     if let Some(accept) = accept {
         request = request.header(reqwest::header::ACCEPT, accept);
     }
-    let resp = request.send().await.map_err(network_error)?;
+    let resp = request.send().await.map_err(|e| (0, network_error(e)))?;
     let status = resp.status();
     if !status.is_success() {
-        return Err(match status.as_u16() {
-            403 | 429 => tr!(
-                "The maker's server asked us to wait a bit. Try again in a few minutes.",
-                "O servidor do fabricante pediu para esperar um pouco. Tente de novo em alguns minutos.",
-                "El servidor del fabricante pidió esperar un poco. Inténtalo de nuevo en unos minutos."
-            )
-            .into(),
-            404 => tr!(
-                "The maker has no version for this computer.",
-                "O fabricante não tem uma versão para este computador.",
-                "El fabricante no tiene una versión para esta computadora."
-            )
-            .into(),
-            code => tr!(
-                format!("The maker's server answered {code}. Try again later."),
-                format!("O servidor do fabricante respondeu {code}. Tente de novo mais tarde."),
-                format!("El servidor del fabricante respondió {code}. Inténtalo de nuevo más tarde.")
-            ),
-        });
+        return Err((status.as_u16(), http_error(status.as_u16())));
     }
-    resp.json::<Value>().await.map_err(|_| {
-        tr!(
-            "The maker's server replied in an unexpected format.",
-            "A resposta do servidor do fabricante veio num formato inesperado.",
-            "La respuesta del servidor del fabricante llegó en un formato inesperado."
+    resp.json::<Value>().await.map_err(|_| (0, odd_format()))
+}
+
+fn odd_format() -> String {
+    tr!(
+        "The maker's server replied in an unexpected format.",
+        "A resposta do servidor do fabricante veio num formato inesperado.",
+        "La respuesta del servidor del fabricante llegó en un formato inesperado."
+    )
+    .to_owned()
+}
+
+fn http_error(code: u16) -> String {
+    match code {
+        403 | 429 => tr!(
+            "The maker's server asked us to wait a bit. Try again in a few minutes.",
+            "O servidor do fabricante pediu para esperar um pouco. Tente de novo em alguns minutos.",
+            "El servidor del fabricante pidió esperar un poco. Inténtalo de nuevo en unos minutos."
         )
-        .to_owned()
-    })
+        .into(),
+        404 => tr!(
+            "The maker has no version for this computer.",
+            "O fabricante não tem uma versão para este computador.",
+            "El fabricante no tiene una versión para esta computadora."
+        )
+        .into(),
+        code => tr!(
+            format!("The maker's server answered {code}. Try again later."),
+            format!("O servidor do fabricante respondeu {code}. Tente de novo mais tarde."),
+            format!("El servidor del fabricante respondió {code}. Inténtalo de nuevo más tarde.")
+        ),
+    }
 }
 
 fn network_error(e: reqwest::Error) -> String {
@@ -335,8 +346,18 @@ async fn npm(
     })
 }
 
+/// A última versão de um release do GitHub. A API anônima aceita 60 consultas por hora por IP, e muita gente divide o
+/// IP com outras pessoas (operadoras de celular, empresas): recusada a API, valem as páginas públicas do release, que
+/// mostram o mesmo sha256 de cada arquivo.
 async fn github(client: &reqwest::Client, repo: &str, asset: &str, exe_names: &'static [&'static str]) -> Result<Artifact, String> {
-    let release = get_json(client, &format!("https://api.github.com/repos/{repo}/releases/latest"), Some("application/vnd.github+json")).await?;
+    match get_json_status(client, &format!("https://api.github.com/repos/{repo}/releases/latest"), Some("application/vnd.github+json")).await {
+        Ok(release) => github_from_api(&release, repo, asset, exe_names),
+        Err((403 | 429, _)) => github_from_pages(client, repo, asset, exe_names).await,
+        Err((_, message)) => Err(message),
+    }
+}
+
+fn github_from_api(release: &Value, repo: &str, asset: &str, exe_names: &'static [&'static str]) -> Result<Artifact, String> {
     let tag =
         release["tag_name"].as_str().ok_or(tr!("GitHub didn't report the version.", "O GitHub não informou a versão.", "GitHub no informó la versión."))?;
     let version = tag.trim_start_matches('v');
@@ -446,6 +467,61 @@ fn parse_integrity(integrity: &str) -> Result<Expected, String> {
         return Err(tr!("The hash npm published is unreadable.", "O hash publicado pelo npm está ilegível.", "El hash que publicó npm es ilegible.").into());
     }
     Ok(Expected::Sha512(bytes))
+}
+
+async fn github_from_pages(client: &reqwest::Client, repo: &str, asset: &str, exe_names: &'static [&'static str]) -> Result<Artifact, String> {
+    // `/releases/latest` redireciona para `/releases/tag/<tag>`: o endereço final diz a versão.
+    let resp = client.get(format!("https://github.com/{repo}/releases/latest")).timeout(METADATA_TIMEOUT).send().await.map_err(network_error)?;
+    if !resp.status().is_success() {
+        return Err(http_error(resp.status().as_u16()));
+    }
+    let tag = resp.url().path().rsplit_once("/releases/tag/").map(|(_, tag)| tag.to_owned()).ok_or(tr!(
+        "GitHub didn't report the version.",
+        "O GitHub não informou a versão.",
+        "GitHub no informó la versión."
+    ))?;
+    let version = tag.trim_start_matches('v');
+    if !valid_version(&tag) || !valid_version(version) {
+        return Err(tr!(
+            "GitHub reported an odd version. Try again later.",
+            "O GitHub informou uma versão estranha. Tente de novo mais tarde.",
+            "GitHub informó una versión extraña. Inténtalo de nuevo más tarde."
+        )
+        .into());
+    }
+    let page = client.get(format!("https://github.com/{repo}/releases/expanded_assets/{tag}")).timeout(METADATA_TIMEOUT).send().await.map_err(network_error)?;
+    if !page.status().is_success() {
+        return Err(http_error(page.status().as_u16()));
+    }
+    let html = page.text().await.map_err(|_| odd_format())?;
+    let digest = page_digest(&html, asset).ok_or(tr!(
+        "GitHub didn't publish the file hash, so I won't install it.",
+        "O GitHub não publicou o hash do arquivo, então não instalo.",
+        "GitHub no publicó el hash del archivo, así que no lo instalo."
+    ))?;
+    Ok(Artifact {
+        version: version.to_owned(),
+        url: format!("https://github.com/{repo}/releases/download/{tag}/{asset}"),
+        expected: Some(parse_github_digest(&digest)?),
+        size: None,
+        unpacked: None,
+        archive: Archive::Zip,
+        exe_names,
+        path_dirs: &[],
+        source: format!("github {repo} {tag} (release page)"),
+    })
+}
+
+/// O sha256 de um arquivo na página de assets do release: o botão de copiar o digest daquele arquivo
+/// (`aria-label="... digest for <arquivo>" ... value="sha256:<hex>"`). Só vale se estiver na mesma tag do botão.
+fn page_digest(html: &str, asset: &str) -> Option<String> {
+    let anchor = format!("digest for {asset}\"");
+    let start = html.find(&anchor)? + anchor.len();
+    let rest = &html[start..];
+    let button = &rest[..rest.find('>')?];
+    let value = button.split("value=\"").nth(1)?.split('"').next()?;
+    let hex = value.strip_prefix("sha256:")?;
+    (hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| value.to_owned())
 }
 
 fn parse_github_digest(digest: &str) -> Result<Expected, String> {
@@ -1088,6 +1164,21 @@ mod tests {
     }
 
     #[test]
+    fn digest_from_release_page() {
+        let hex = "de7196fff446bd7cc853f14b31f7cb6976fd67efec94a8fc9ee16d92f7581093";
+        let other = "70267399fe65711c07d066fb6bd350ec9703d5b4226c06566bf08be32f8db4b0";
+        let html = format!(
+            r#"<clipboard-copy aria-label="Copy to clipboard digest for agy_cli_windows_arm64.zip" type="button" value="sha256:{other}"></clipboard-copy>
+<clipboard-copy aria-label="Copy to clipboard digest for agy_cli_windows_x64.zip" type="button" value="sha256:{hex}" class="x"></clipboard-copy>"#
+        );
+        assert_eq!(page_digest(&html, "agy_cli_windows_x64.zip"), Some(format!("sha256:{hex}")));
+        assert_eq!(page_digest(&html, "agy_cli_windows_arm64.zip"), Some(format!("sha256:{other}")));
+        assert_eq!(page_digest(&html, "agy_cli_mac_x64.tar.gz"), None);
+        // O valor precisa estar no próprio botão, não num elemento depois dele.
+        assert_eq!(page_digest(r#"<b aria-label="digest for a.zip">x</b><i value="sha256:00">"#, "a.zip"), None);
+    }
+
+    #[test]
     fn hasher_checks() {
         let data = b"opendoo";
         let sha256 = Sha256::digest(data).to_vec();
@@ -1178,6 +1269,20 @@ mod tests {
         for bad in ["evil.com", "downloads.cursor.com.evil.com", "githubusercontent.com.evil.com", "npmjs.org"] {
             assert!(!allowed_host(bad), "{bad}");
         }
+    }
+
+    /// O caminho sem a API do GitHub dá a mesma versão, o mesmo hash e o mesmo endereço que a API.
+    /// `cargo test --lib agent_install::tests::github_pages_match_api -- --ignored`
+    #[tokio::test]
+    #[ignore]
+    async fn github_pages_match_api() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let client = client().unwrap();
+        let (repo, asset) = ("google-antigravity/antigravity-cli", "agy_cli_windows_x64.zip");
+        let release = get_json(&client, &format!("https://api.github.com/repos/{repo}/releases/latest"), Some("application/vnd.github+json")).await.unwrap();
+        let api = github_from_api(&release, repo, asset, &["agy.exe"]).unwrap();
+        let pages = github_from_pages(&client, repo, asset, &["agy.exe"]).await.unwrap();
+        assert_eq!((pages.version, pages.url, pages.expected), (api.version, api.url, api.expected));
     }
 
     /// Instala de verdade numa pasta temporária, baixando do fabricante. `OPENDOO_INSTALL=claude-code,codex`

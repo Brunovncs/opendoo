@@ -188,6 +188,8 @@ export interface AgentConnection {
   limits?: { fiveHour: number | null; sevenDay: number | null; at: number };
   /** O modelo escolhido para cada agente (id do próprio agente). Sem escolha, o OpenDoo sugere um ao conectar. */
   models?: Partial<Record<AgentId, string>>;
+  /** Uma execução deste agente teve o login recusado. Fica desconectado até a pessoa entrar de novo. */
+  expired?: AgentId;
 }
 
 export interface CloudModel {

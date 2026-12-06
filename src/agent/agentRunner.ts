@@ -18,6 +18,7 @@ const t = texts({
     chatRules: (heading: string) =>
       `(Reply in English, simple and short. Use a table when several items share the same data, and "- [Status] Title — explanation" for what needs attention; no commands or paths. Don't change anything on the computer on your own: if needed, list what you would do in a "${heading}" section and stop.)`,
     noAgent: "This AI is no longer in OpenDoo.",
+    signInAgain: "Sign in again",
     noAction: "This action no longer exists in OpenDoo.",
     failed: (name: string) => `${name} couldn't continue`,
     aiFailed: "The AI couldn't continue",
@@ -69,6 +70,7 @@ const t = texts({
     chatRules: (heading: string) =>
       `(Responda em português do Brasil, simples e curto. Use uma tabela quando vários itens têm os mesmos dados, e "- [Situação] Título — explicação" para o que pede atenção; nada de comandos ou caminhos. Não mude nada no computador por conta própria: se precisar, liste o que faria numa seção "${heading}" e pare.)`,
     noAgent: "Esta IA não está mais no OpenDoo.",
+    signInAgain: "Entrar de novo",
     noAction: "Esta ação não existe mais no OpenDoo.",
     failed: (name: string) => `O ${name} não conseguiu continuar`,
     aiFailed: "A IA não conseguiu continuar",
@@ -122,6 +124,7 @@ const t = texts({
     chatRules: (heading: string) =>
       `(Responde en español, de forma simple y corta. Usa una tabla cuando varios elementos tienen los mismos datos, y "- [Estado] Título — explicación" para lo que pide atención; nada de comandos ni rutas. No cambies nada en la computadora por tu cuenta: si hace falta, enumera lo que harías en una sección "${heading}" y detente.)`,
     noAgent: "Esta IA ya no está en OpenDoo.",
+    signInAgain: "Iniciar sesión de nuevo",
     noAction: "Esta acción ya no existe en OpenDoo.",
     failed: (name: string) => `${name} no pudo continuar`,
     aiFailed: "La IA no pudo continuar",
@@ -227,6 +230,12 @@ export async function driveAgentRun(runId: string, first: AgentTurn): Promise<vo
       state = { ...state, session: result.outcome.session ?? state.session };
       persist();
       if (!alive(control) || result.outcome.cancelled) break;
+      if (result.outcome.signInAgain) {
+        expireSignIn(info);
+        append(runId, { id: uid("limit"), kind: "limit", title: t().failed(info.name), detail: result.outcome.error ?? "", cta: "connect", ctaLabel: t().signInAgain });
+        event = "fail";
+        break;
+      }
       if (result.outcome.error) {
         append(runId, { id: uid("error"), kind: "error", title: t().failed(info.name), detail: result.outcome.error });
         event = "fail";
@@ -243,6 +252,17 @@ export async function driveAgentRun(runId: string, first: AgentTurn): Promise<vo
   }
   persist();
   end(control, event);
+}
+
+/**
+ * O agente recusou o login guardado. A conferência do programa (`codex login status`) pode continuar dizendo que está
+ * conectado, então a marca `expired` segura a conexão desligada até a pessoa entrar de novo pelo OpenDoo.
+ */
+function expireSignIn(info: AgentInfo) {
+  const { get, dispatch } = store();
+  const ext = get().connection.external;
+  if (ext.agent !== info.id) return;
+  dispatch({ type: "updateConnection", connection: { external: { ...ext, connected: false, expired: info.id } } });
 }
 
 /** Os MCPs da ação, entregues ao agente para esta execução. */

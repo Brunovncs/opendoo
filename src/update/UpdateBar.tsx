@@ -1,0 +1,188 @@
+import { useState, type CSSProperties } from "react";
+import { Download, RefreshCw, RotateCcw, Sparkles, X } from "lucide-react";
+import { Button } from "@/components/arc/button/button";
+import { KeyboardPattern } from "@/components/brand/Brand";
+import { texts } from "@/i18n";
+import { dismissUpdatedNotice, downloadUpdate, installUpdate, useAppVersion, useUpdateState, type UpdateState } from "./updater";
+import { releasesBetween } from "./changelog";
+import { WhatsNew } from "./WhatsNew";
+import styles from "./UpdateBar.module.css";
+
+const t = texts({
+  en: {
+    available: (v: string) => `Version ${v} of OpenDoo is available.`,
+    update: "Update",
+    whatsNew: "What's new",
+    later: "Hide until next time",
+    updating: (v: string) => `Downloading version ${v}…`,
+    updatingPercent: (v: string, p: number) => `Downloading version ${v}… ${p}%`,
+    ready: (v: string) => `Version ${v} is ready. Restart OpenDoo to use it.`,
+    restart: "Restart now",
+    restarting: "Restarting…",
+    failed: "The update didn't work.",
+    retry: "Try again",
+  },
+  "pt-BR": {
+    available: (v: string) => `A versão ${v} do OpenDoo está disponível.`,
+    update: "Atualizar",
+    whatsNew: "Ver novidades",
+    later: "Esconder até a próxima vez",
+    updating: (v: string) => `Baixando a versão ${v}…`,
+    updatingPercent: (v: string, p: number) => `Baixando a versão ${v}… ${p}%`,
+    ready: (v: string) => `A versão ${v} está pronta. Reinicie o OpenDoo para usar.`,
+    restart: "Reiniciar agora",
+    restarting: "Reiniciando…",
+    failed: "A atualização não deu certo.",
+    retry: "Tentar de novo",
+  },
+  es: {
+    available: (v: string) => `La versión ${v} de OpenDoo está disponible.`,
+    update: "Actualizar",
+    whatsNew: "Ver novedades",
+    later: "Ocultar hasta la próxima vez",
+    updating: (v: string) => `Descargando la versión ${v}…`,
+    updatingPercent: (v: string, p: number) => `Descargando la versión ${v}… ${p}%`,
+    ready: (v: string) => `La versión ${v} está lista. Reinicia OpenDoo para usarla.`,
+    restart: "Reiniciar ahora",
+    restarting: "Reiniciando…",
+    failed: "La actualización no funcionó.",
+    retry: "Intentar de nuevo",
+  },
+});
+
+const percent = (s: Extract<UpdateState, { status: "downloading" }>) => (s.total ? Math.min(100, Math.round((s.received / s.total) * 100)) : null);
+
+/** Avisos escondidos nesta sessão, por estado e versão: "disponível" escondido volta quando ficar pronta para reiniciar. */
+const hidden = new Set<string>();
+
+/**
+ * A barra de atualização, no topo da janela. Aparece só quando há algo a fazer: uma versão nova, o download (o fundo
+ * enche com o progresso), reiniciar para usar, ou tentar de novo. Também abre as novidades: as da versão nova antes de
+ * atualizar e, uma vez, as da versão instalada logo depois de atualizar.
+ */
+export function UpdateBar() {
+  const state = useUpdateState();
+  const { version, updatedFrom } = useAppVersion();
+  const [, rerender] = useState(0);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const s = t();
+
+  const justUpdated = Boolean(version && updatedFrom);
+  const installed = justUpdated ? releasesBetween(updatedFrom!, version!) : [];
+
+  const key = "version" in state ? `${state.status}:${state.version}` : state.status;
+  const hide = () => {
+    hidden.add(key);
+    rerender(n => n + 1);
+  };
+  const close = hidden.has(key) ? null : (
+    <button type="button" className={styles.close} aria-label={s.later} title={s.later} onClick={hide}>
+      <X size={14} strokeWidth={1.75} aria-hidden="true" />
+    </button>
+  );
+
+  let bar: React.ReactNode = null;
+  let upcoming: { version: string; notes: string } | null = null;
+  if (!hidden.has(key)) {
+    switch (state.status) {
+      case "available":
+        upcoming = state.notes ? { version: state.version, notes: state.notes } : null;
+        bar = (
+          <div className={styles.bar} role="status">
+            <Download size={16} strokeWidth={1.75} className={styles.icon} aria-hidden="true" />
+            <span className={styles.text}>{s.available(state.version)}</span>
+            <span className={styles.actions}>
+              {upcoming && (
+                <Button variant="ghost" size="sm" onClick={() => setNotesOpen(true)}>
+                  <Sparkles size={14} strokeWidth={1.75} aria-hidden="true" />
+                  {s.whatsNew}
+                </Button>
+              )}
+              <Button variant="secondary" size="sm" onClick={() => void downloadUpdate()}>
+                {s.update}
+              </Button>
+              {close}
+            </span>
+          </div>
+        );
+        break;
+      case "downloading": {
+        const p = percent(state);
+        bar = (
+          <div className={styles.bar} data-busy role="status" style={{ "--progress": `${p ?? 0}%` } as CSSProperties}>
+            <KeyboardPattern mode="tap" className={styles.keys} />
+            <RefreshCw size={16} strokeWidth={1.75} className={`${styles.icon} ${styles.spin}`} aria-hidden="true" />
+            <span className={styles.text}>{p === null ? s.updating(state.version) : s.updatingPercent(state.version, p)}</span>
+          </div>
+        );
+        break;
+      }
+      case "ready":
+        bar = (
+          <div className={styles.bar} data-ready role="status">
+            <KeyboardPattern mode="still" className={styles.keys} />
+            <RotateCcw size={16} strokeWidth={1.75} className={styles.icon} aria-hidden="true" />
+            <span className={styles.text}>{s.ready(state.version)}</span>
+            <span className={styles.actions}>
+              <Button variant="secondary" size="sm" onClick={() => void installUpdate()}>
+                {s.restart}
+              </Button>
+              {close}
+            </span>
+          </div>
+        );
+        break;
+      case "installing":
+        bar = (
+          <div className={styles.bar} data-busy role="status">
+            <RefreshCw size={16} strokeWidth={1.75} className={`${styles.icon} ${styles.spin}`} aria-hidden="true" />
+            <span className={styles.text}>{s.restarting}</span>
+          </div>
+        );
+        break;
+      case "error":
+        if (state.during === "check") break;
+        bar = (
+          <div className={styles.bar} data-error role="status">
+            <RotateCcw size={16} strokeWidth={1.75} className={styles.icon} aria-hidden="true" />
+            <span className={styles.text} title={state.message}>
+              {s.failed} <span className={styles.detail}>{state.message}</span>
+            </span>
+            <span className={styles.actions}>
+              <Button variant="secondary" size="sm" onClick={() => void downloadUpdate()}>
+                {s.retry}
+              </Button>
+              {close}
+            </span>
+          </div>
+        );
+        break;
+    }
+  }
+
+  return (
+    <>
+      {bar}
+      {upcoming && (
+        <WhatsNew
+          open={notesOpen}
+          onOpenChange={setNotesOpen}
+          version={upcoming.version}
+          releases={[upcoming]}
+          action={{ label: s.update, onClick: () => void downloadUpdate() }}
+        />
+      )}
+      {installed.length > 0 && (
+        <WhatsNew
+          open={justUpdated}
+          onOpenChange={open => {
+            if (!open) dismissUpdatedNotice();
+          }}
+          version={version!}
+          from={updatedFrom!}
+          releases={installed}
+        />
+      )}
+    </>
+  );
+}

@@ -1,10 +1,19 @@
 /* A janela não rola: a linha da grade fica do tamanho dela e só o conteúdo (.main) tem barra de rolagem. Sem a
    linha fixa, uma página comprida esticava a grade, a janela inteira rolava e a barra lateral subia junto. */
+/* A barra de atualização em cima, com a largura da janela; o app embaixo, com o resto da altura. */
+.frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
 .shell {
   display: grid;
+  flex: 1;
   grid-template-columns: 248px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  height: 100%;
+  min-height: 0;
   overflow: hidden;
   background: var(--background);
 }
