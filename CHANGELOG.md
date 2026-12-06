@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1
+
+- O OpenDoo ganhou uma cor, a baunilha. Ela só aparece onde algo acontece: os botões de iniciar uma ação e de permitir uma mudança, que agora parecem teclas.
+- As ações viram teclas que afundam ao apertar. Permitir uma mudança pode fazer um clique de tecla; ligue em Configurações.
+- A cor de destaque padrão passa a ser neutra. Quem já tinha escolhido outra cor continua com ela.
+- Linhas em paralelo: elas se desenham na tela de boas-vindas, correm enquanto a IA trabalha e viram um visto quando você permite uma mudança.
+- O aviso de atualização mostra teclas apertando enquanto baixa, e o instalador ganhou linhas animadas durante a instalação.
+
 ## 0.4.0
 
 - O Doable agora se chama OpenDoo. O ícone continua o mesmo. A atualização tira o Doable instalado e traz junto o histórico, as configurações, as ferramentas instaladas e as chaves de API. Códigos de coleção gerados antes continuam valendo.
