@@ -4,6 +4,8 @@
 #   - key-<dpi>.avi: a tecla apertando, que o controle de animação do Windows (SysAnimate32) toca numa linha de
 #     execução própria, então ela se mexe enquanto o NSIS copia os arquivos. O movimento é o da página de
 #     demonstração: a tecla desce, o visto some, ela volta com uma mola leve e o visto se desenha; 2,6 s por volta;
+#   - lines-<dpi>.avi: as linhas da marca correndo sem parar, na faixa embaixo da barra de progresso (440 x 72 a 100%),
+#     em RLE8 para ficar leve;
 #   - <texto>-<idioma>-<dpi>.bmp: os botões, com o texto lido de PortugueseBR.nsh, English.nsh e Spanish.nsh;
 #   - check-on/check-off-<dpi>.bmp: as caixas de marcar; radio-on/radio-off: a escolha do idioma; close: o X.
 #
@@ -32,7 +34,8 @@ using System.Text;
 public static class OpenDooArt {
     // Cores do instalador (iguais às do opendoo-ui.nsh).
     public static readonly Color Bg = Color.FromArgb(0x19, 0x19, 0x1c);
-    static readonly Color BaseC = Color.FromArgb(0x6c, 0x6c, 0x75);
+    // A base da tecla tem a cor de assinatura (#ffeaa7), como a lateral do ícone do app.
+    static readonly Color BaseC = Color.FromArgb(0xff, 0xea, 0xa7);
     static readonly Color FaceC = Color.FromArgb(0xf2, 0xf2, 0xf4);
     static readonly Color FaceDownC = Color.FromArgb(0xdc, 0xdc, 0xe1);
     static readonly Color LetterC = Color.FromArgb(0x1f, 0x1f, 0x23);
@@ -196,6 +199,158 @@ public static class OpenDooArt {
         w.BaseStream.Position = end;
     }
 
+    // ---- As linhas da marca (D-020), a mesma geometria de src/components/brand/lines.ts ----
+    // Uma curva suave pelos pontos (Catmull-Rom em Bézier) e cada paralela empurrada pela normal: espaço constante,
+    // sem cruzar. A primeira linha é baunilha, as outras grafite; cada uma mostra 30% do comprimento correndo.
+    static readonly Color[] LineC = { Color.FromArgb(0xff, 0xea, 0xa7), Color.FromArgb(0x44, 0x44, 0x44), Color.FromArgb(0x38, 0x38, 0x38) };
+    static readonly double[][] LineCurve = { new[] { -20.0, 44 }, new[] { 90.0, 30 }, new[] { 210.0, 46 }, new[] { 330.0, 30 }, new[] { 460.0, 42 } };
+    const double LineCycle = 3.4, LineDash = .3, LineGap = 12, LineWidth = 5, LinesW = 440;
+
+    static List<PointF> Parallel(double[][] pts, double off) {
+        var outp = new List<PointF>();
+        for (int i = 0; i < pts.Length - 1; i++) {
+            double[] p0 = pts[Math.Max(i - 1, 0)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.Min(i + 2, pts.Length - 1)];
+            double[] a = p1, d = p2;
+            double[] b = { p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6 };
+            double[] c = { p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6 };
+            for (int j = i == 0 ? 0 : 1; j <= 28; j++) {
+                double t = j / 28.0, u = 1 - t;
+                double x = u * u * u * a[0] + 3 * u * u * t * b[0] + 3 * u * t * t * c[0] + t * t * t * d[0];
+                double y = u * u * u * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * c[1] + t * t * t * d[1];
+                double dx = 3 * u * u * (b[0] - a[0]) + 6 * u * t * (c[0] - b[0]) + 3 * t * t * (d[0] - c[0]);
+                double dy = 3 * u * u * (b[1] - a[1]) + 6 * u * t * (c[1] - b[1]) + 3 * t * t * (d[1] - c[1]);
+                double l = Math.Sqrt(dx * dx + dy * dy); if (l == 0) l = 1;
+                outp.Add(new PointF((float)(x - dy / l * off), (float)(y + dx / l * off)));
+            }
+        }
+        return outp;
+    }
+
+    // As três paralelas e o comprimento acumulado de cada uma (para recortar o trecho que corre).
+    static void Prepare(out List<PointF>[] lines, out double[][] cums) {
+        lines = new List<PointF>[3]; cums = new double[3][];
+        for (int i = 0; i < 3; i++) {
+            lines[i] = Parallel(LineCurve, (i - 1) * LineGap);
+            cums[i] = new double[lines[i].Count];
+            for (int k = 1; k < lines[i].Count; k++) { float dx = lines[i][k].X - lines[i][k - 1].X, dy = lines[i][k].Y - lines[i][k - 1].Y; cums[i][k] = cums[i][k - 1] + Math.Sqrt(dx * dx + dy * dy); }
+        }
+    }
+
+    // O trecho da linha entre as frações a e b do comprimento (0 <= a < b <= 1).
+    static PointF[] Slice(List<PointF> pts, double[] cum, double a, double b) {
+        double total = cum[cum.Length - 1], from = a * total, to = b * total;
+        var outp = new List<PointF>();
+        for (int i = 1; i < pts.Count; i++) {
+            double s0 = cum[i - 1], s1 = cum[i];
+            if (s1 < from || s0 > to) continue;
+            Func<double, PointF> at = s => { double k = s1 > s0 ? (s - s0) / (s1 - s0) : 0; return new PointF((float)(pts[i - 1].X + (pts[i].X - pts[i - 1].X) * k), (float)(pts[i - 1].Y + (pts[i].Y - pts[i - 1].Y) * k)); };
+            if (outp.Count == 0) outp.Add(at(Math.Max(from, s0)));
+            outp.Add(at(Math.Min(to, s1)));
+        }
+        return outp.ToArray();
+    }
+
+    static Bitmap LinesFrame(int w, int h, double p, List<PointF>[] lines, double[][] cums) {
+        var bmp = new Bitmap(w, h, PixelFormat.Format24bppRgb);
+        using (var g = Canvas(bmp)) {
+            float s = w / (float)LinesW;
+            g.ScaleTransform(s, s);
+            for (int i = 0; i < lines.Length; i++) {
+                double start = (p + i * .3 / LineCycle) % 1, end = start + LineDash;
+                using (var pen = new Pen(LineC[i], (float)LineWidth)) {
+                    pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round; pen.LineJoin = LineJoin.Round;
+                    var first = Slice(lines[i], cums[i], start, Math.Min(end, 1));
+                    if (first.Length > 1) g.DrawLines(pen, first);
+                    if (end > 1) { var rest = Slice(lines[i], cums[i], 0, end - 1); if (rest.Length > 1) g.DrawLines(pen, rest); }
+                }
+            }
+        }
+        return bmp;
+    }
+
+    // Paleta de 256 cores: o fundo e 85 tons de cada linha misturada ao fundo (o antisserrilhado cai num deles).
+    static Color[] LinesPalette() {
+        var pal = new Color[256];
+        pal[0] = Bg;
+        for (int c = 0; c < 3; c++) for (int k = 1; k <= 85; k++) pal[c * 85 + k] = Mix(Bg, LineC[c], k / 85.0);
+        return pal;
+    }
+
+    // Um quadro em RLE8 (BI_RLE8), de baixo para cima: pares (repetições, cor), fim de linha 0,0 e fim de imagem 0,1.
+    static byte[] Rle8(Bitmap bmp, Color[] pal, Dictionary<int, byte> cache) {
+        int w = bmp.Width, h = bmp.Height;
+        var outp = new List<byte>();
+        var row = new byte[w];
+        for (int y = h - 1; y >= 0; y--) {
+            for (int x = 0; x < w; x++) {
+                int argb = bmp.GetPixel(x, y).ToArgb();
+                byte idx;
+                if (!cache.TryGetValue(argb, out idx)) {
+                    Color px = Color.FromArgb(argb); int best = int.MaxValue;
+                    for (int k = 0; k < pal.Length; k++) {
+                        int dr = px.R - pal[k].R, dg = px.G - pal[k].G, db = px.B - pal[k].B, e = dr * dr + dg * dg + db * db;
+                        if (e < best) { best = e; idx = (byte)k; }
+                    }
+                    cache[argb] = idx;
+                }
+                row[x] = idx;
+            }
+            for (int x = 0; x < w; ) {
+                int run = 1;
+                while (x + run < w && run < 255 && row[x + run] == row[x]) run++;
+                outp.Add((byte)run); outp.Add(row[x]);
+                x += run;
+            }
+            outp.Add(0); outp.Add(0);
+        }
+        outp.Add(0); outp.Add(1);
+        return outp.ToArray();
+    }
+
+    // As linhas correndo, em AVI RLE8: o SysAnimate32 aceita sem compressão ou RLE8, e o RLE8 deixa a faixa leve.
+    public static void Lines(string file, int w, int h) {
+        int frames = (int)Math.Round(LineCycle * Fps);
+        List<PointF>[] lines; double[][] cums; Prepare(out lines, out cums);
+
+        var pal = LinesPalette(); var cache = new Dictionary<int, byte>();
+        var data = new List<byte[]>();
+        for (int f = 0; f < frames; f++) using (var bmp = LinesFrame(w, h, (double)f / frames, lines, cums)) data.Add(Rle8(bmp, pal, cache));
+        int maxBytes = 0; foreach (var d in data) maxBytes = Math.Max(maxBytes, d.Length);
+
+        using (var fs = File.Create(file)) using (var wr = new BinaryWriter(fs)) {
+            Four(wr, "RIFF"); long riffSize = fs.Position; wr.Write(0); Four(wr, "AVI ");
+            Four(wr, "LIST"); long hdrlSize = fs.Position; wr.Write(0); Four(wr, "hdrl");
+            Four(wr, "avih"); wr.Write(56);
+            wr.Write(1000000 / Fps); wr.Write(maxBytes * Fps); wr.Write(0); wr.Write(0x10);
+            wr.Write(frames); wr.Write(0); wr.Write(1); wr.Write(maxBytes); wr.Write(w); wr.Write(h);
+            wr.Write(0); wr.Write(0); wr.Write(0); wr.Write(0);
+            Four(wr, "LIST"); long strlSize = fs.Position; wr.Write(0); Four(wr, "strl");
+            Four(wr, "strh"); wr.Write(56);
+            Four(wr, "vids"); Four(wr, "RLE "); wr.Write(0); wr.Write((short)0); wr.Write((short)0); wr.Write(0);
+            wr.Write(1); wr.Write(Fps); wr.Write(0); wr.Write(frames); wr.Write(maxBytes); wr.Write(-1); wr.Write(0);
+            wr.Write((short)0); wr.Write((short)0); wr.Write((short)w); wr.Write((short)h);
+            Four(wr, "strf"); wr.Write(40 + 256 * 4);
+            wr.Write(40); wr.Write(w); wr.Write(h); wr.Write((short)1); wr.Write((short)8); wr.Write(1);
+            wr.Write(maxBytes); wr.Write(0); wr.Write(0); wr.Write(256); wr.Write(0);
+            foreach (var c in pal) { wr.Write(c.B); wr.Write(c.G); wr.Write(c.R); wr.Write((byte)0); }
+            Patch(wr, strlSize); Patch(wr, hdrlSize);
+            Four(wr, "LIST"); long moviSize = fs.Position; wr.Write(0); long movi = fs.Position; Four(wr, "movi");
+            var offsets = new List<int>();
+            foreach (var d in data) { offsets.Add((int)(fs.Position - movi)); Four(wr, "00dc"); wr.Write(d.Length); wr.Write(d); }
+            Patch(wr, moviSize);
+            Four(wr, "idx1"); wr.Write(16 * frames);
+            for (int f = 0; f < frames; f++) { Four(wr, "00dc"); wr.Write(0x10); wr.Write(offsets[f]); wr.Write(data[f].Length); }
+            Patch(wr, riffSize);
+        }
+    }
+
+    // Um quadro das linhas como PNG, para conferir o desenho sem tocar o AVI.
+    public static void LinesPreview(string file, int w, int h, double p) {
+        List<PointF>[] lines; double[][] cums; Prepare(out lines, out cums);
+
+        using (var bmp = LinesFrame(w, h, p, lines, cums)) bmp.Save(file, ImageFormat.Png);
+    }
+
     // AVI sem compressão, 24 bits, um quadro por chunk '00db', com índice.
     public static void Key(string file, int size) {
         int frames = (int)Math.Round(Cycle * Fps);
@@ -329,6 +484,7 @@ foreach ($lang in $langs.Keys) {
 foreach ($dpi in 96, 120, 144, 192, 288) {
     $s = [float]($dpi / 96)
     [OpenDooArt]::Key((Join-Path $dir "key-$dpi.avi"), [int][Math]::Round(96 * $s))
+    [OpenDooArt]::Lines((Join-Path $dir "lines-$dpi.avi"), [int][Math]::Round(440 * $s), [int][Math]::Round(72 * $s))
     foreach ($name in $texts.Keys) { [OpenDooArt]::Button((Join-Path $dir "$name-$dpi.bmp"), $texts[$name], $s) }
     [OpenDooArt]::CheckBox((Join-Path $dir "check-on-$dpi.bmp"), $true, $s)
     [OpenDooArt]::CheckBox((Join-Path $dir "check-off-$dpi.bmp"), $false, $s)

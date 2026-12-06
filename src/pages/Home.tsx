@@ -3,6 +3,7 @@ import { ActionTile } from "@/components/ActionTile";
 import { ModelPicker } from "@/components/agents/ModelPicker";
 import { RunList } from "@/components/RunList";
 import { Button } from "@/components/arc/button/button";
+import { BrandLines } from "@/components/brand/Brand";
 import { ChatComposer } from "@/components/arc/chat-thread/chat-thread";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { actionById, rankedActions } from "@/data/catalog";
@@ -96,6 +97,9 @@ export function Home() {
   return (
     <div className={page.stack}>
       <header className={styles.hero}>
+        <div className={styles.heroLines}>
+          <BrandLines motion="still" tone="quiet" corner="right" only="top" />
+        </div>
         <h1 className={page.title}>
           {greeting(hour)}
           {name ? `, ${name}` : ""}. {s.question}

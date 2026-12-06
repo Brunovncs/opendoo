@@ -207,6 +207,8 @@ export interface Settings {
   theme: "light" | "dark";
   accent: "neutral" | "violet" | "blue" | "green" | "coral";
   checkUpdates: boolean;
+  /** Um clique de tecla ao permitir uma mudança. Desligado por padrão. */
+  keySound: boolean;
 }
 
 export interface AppState {

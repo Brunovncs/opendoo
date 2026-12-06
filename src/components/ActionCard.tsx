@@ -25,7 +25,7 @@ export const ActionCard = memo(function ActionCard({ action }: { action: Action 
     <article className={styles.card}>
       <a className={styles.link} href={href({ name: "action", id: action.id })}>
         <span className={styles.head}>
-          <ActionIcon name={action.icon} className={styles.icon} />
+          <ActionIcon name={action.icon} size={18} className={styles.icon} keycap />
         </span>
         <span className={styles.name}>{action.name}</span>
         <span className={styles.summary}>{action.summary}</span>

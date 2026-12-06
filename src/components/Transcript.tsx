@@ -6,6 +6,8 @@ import { InputView, VisualView } from "./blocks/Blocks";
 import { mcpVisuals } from "@/agent/visuals/fromTools";
 import { Alert } from "@/components/arc/alert/alert";
 import { Badge } from "@/components/arc/badge/badge";
+import { ApprovedLine } from "@/components/brand/Brand";
+import { playKeySound } from "@/lib/keySound";
 import { navigate, type Route } from "@/lib/router";
 import { Button } from "@/components/arc/button/button";
 import { actionById, mcps } from "@/data/catalog";
@@ -211,6 +213,9 @@ function ApprovalView({ message, runId }: { message: Extract<RunMessage, { kind:
   const titleId = useId();
   const detailId = useId();
   const pending = message.status === "pending";
+  // A linha do visto só corre quando o sim acontece agora; um cartão já respondido, aberto do histórico, não anima.
+  const [startedPending] = useState(pending);
+  const answeredHere = startedPending && message.status === "approved";
   const s = t();
   // O foco vai para o cartão inteiro, não para o "Permitir": um Enter perdido não pode virar um sim.
   useEffect(() => {
@@ -251,7 +256,15 @@ function ApprovalView({ message, runId }: { message: Extract<RunMessage, { kind:
       {pending ? (
         <div className={styles.approvalFoot}>
           <div className={styles.approvalActions}>
-            <Button onClick={() => resolve(true)}>{s.allow}</Button>
+            <Button
+              variant="key"
+              onClick={() => {
+                if (store().get().settings.keySound) playKeySound();
+                resolve(true);
+              }}
+            >
+              {s.allow}
+            </Button>
             {message.same && (
               <Button variant="secondary" onClick={() => resolve(true, "same")}>
                 {s.allowSame}
@@ -269,7 +282,8 @@ function ApprovalView({ message, runId }: { message: Extract<RunMessage, { kind:
           {message.same && <p className={styles.approvalHint}>{s.sameHint(message.same.label)}</p>}
         </div>
       ) : (
-        <div>
+        <div className={styles.approvalDone}>
+          {answeredHere && <ApprovedLine />}
           <Badge tone={message.status === "approved" ? "success" : "neutral"} size="sm" icon={message.status === "approved" ? <Check size={12} strokeWidth={2} /> : <X size={12} strokeWidth={2} />}>
             {message.status === "approved" ? s.allowed : s.denied}
           </Badge>

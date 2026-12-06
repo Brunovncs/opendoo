@@ -1,4 +1,4 @@
-<h1><img src="src-tauri/icons/128x128.png" width="40" align="absmiddle" alt=""> OpenDoo</h1>
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.png"><img src="docs/brand/logo-light.png" alt="OpenDoo" width="210"></picture></h1>
 
 **Make AI actually do things.**
 OpenDoo is a Windows app full of ready-made actions, such as *Why is my PC slow?*, *Is this message a scam?*,
@@ -6,7 +6,7 @@ OpenDoo is a Windows app full of ready-made actions, such as *Why is my PC slow?
 already pay for. OpenDoo gives it the right tools, shows what it finds as pictures instead of logs, and asks before
 anything changes.
 
-[![Download for Windows](https://img.shields.io/github/v/release/Brunovncs/opendoo-releases?label=Windows&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg%3D%3D&style=for-the-badge&color=7c5cff)](https://github.com/Brunovncs/opendoo-releases/releases/latest)
+[![Download for Windows](https://img.shields.io/github/v/release/Brunovncs/opendoo-releases?label=Windows&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg%3D%3D&style=for-the-badge&color=ffeaa7)](https://github.com/Brunovncs/opendoo-releases/releases/latest)
 
 The app is in Brazilian Portuguese.
 

@@ -1,5 +1,7 @@
 .root { display: flex; width: 100%; flex-direction: column; align-items: center; padding: clamp(var(--space-8), 8vw, var(--space-12)) var(--space-5); text-align: center; }
-.icon { position: relative; display: grid; width: var(--space-12); height: var(--space-12); place-items: center; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface-muted); color: var(--text-secondary); animation: empty-state-icon var(--duration-considered) var(--ease-enter) both; }
+.keys { display: flex; align-items: flex-end; gap: var(--space-2); animation: empty-state-icon var(--duration-considered) var(--ease-enter) both; }
+.key { width: 2.5rem; height: 2.375rem; border: 1px solid var(--border); border-bottom: 5px solid var(--key-side); border-radius: calc(var(--radius-control) * .7); background: var(--surface-muted); }
+.icon { position: relative; display: grid; width: var(--space-12); height: calc(var(--space-12) - 2px); place-items: center; transform: translateY(3px); border: 1px solid var(--signature-side); border-bottom-width: 2px; border-radius: calc(var(--radius-control) * .8); background: var(--signature); color: var(--signature-foreground); }
 .glyph { display: grid; place-items: center; }
 .frame { width: 100%; max-width: 100%; }
 .copy { display: flow-root; }
@@ -10,4 +12,4 @@
 .action { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); margin-top: var(--space-5); }
 /* The icon settles in once when the state first appears; later changes crossfade in place. */
 @keyframes empty-state-icon { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) { .icon { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .keys { animation: none; } }

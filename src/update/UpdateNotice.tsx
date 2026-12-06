@@ -1,4 +1,5 @@
 import { Download, RefreshCw, RotateCcw, X } from "lucide-react";
+import { KeyboardPattern } from "@/components/brand/Brand";
 import { texts } from "@/i18n";
 import { dismissUpdatedNotice, downloadUpdate, installUpdate, useAppVersion, useUpdateState, type UpdateState } from "./updater";
 import styles from "./UpdateNotice.module.css";
@@ -82,6 +83,7 @@ export function UpdateNotice() {
       const p = percent(state);
       return (
         <div className={styles.pill} data-busy role="status" style={{ "--progress": `${p ?? 0}%` } as React.CSSProperties}>
+          <KeyboardPattern mode="tap" className={styles.keys} />
           <RefreshCw size={16} strokeWidth={1.75} className={styles.spin} aria-hidden="true" />
           <span className={styles.label}>
             <span>{p === null ? s.updating : s.updatingPercent(p)}</span>
@@ -93,6 +95,7 @@ export function UpdateNotice() {
     case "ready":
       return (
         <button type="button" className={styles.pill} data-ready onClick={() => void installUpdate()}>
+          <KeyboardPattern mode="still" className={styles.keys} />
           <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />
           <span className={styles.label}>
             <span>{s.restart}</span>

@@ -6,7 +6,7 @@ import { Transcript } from "@/components/Transcript";
 import { Button } from "@/components/arc/button/button";
 import { ChatComposer } from "@/components/arc/chat-thread/chat-thread";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
-import { TextShimmer } from "@/components/arc/text-shimmer/text-shimmer";
+import { WorkingLine } from "@/components/brand/Brand";
 import { texts } from "@/i18n";
 import { formatUsd } from "@/lib/format";
 import { href, navigate } from "@/lib/router";
@@ -193,7 +193,7 @@ export function RunPage({ id }: { id: string }) {
       <Transcript run={run} />
 
       <div ref={end} className={styles.status} aria-live="polite">
-        {run.status === "running" && <TextShimmer>{s.working}</TextShimmer>}
+        {run.status === "running" && <WorkingLine label={s.working} />}
         {run.status === "waiting" && (
           <span className={styles.waiting}>{run.wait?.kind === "input" ? s.waitingInput : s.waitingApproval}</span>
         )}

@@ -1,0 +1,12 @@
+/* A mini-tecla: a mesma forma do ícone do app, em neutro. A borda de baixo é a altura da tecla. */
+.keycap {
+  display: inline-grid;
+  flex: none;
+  width: calc(var(--icon-size) + 1.25rem);
+  height: calc(var(--icon-size) + 1.25rem);
+  place-items: center;
+  border: 1px solid var(--border);
+  border-bottom: 3px solid var(--key-side);
+  border-radius: calc(var(--radius-control) * .7);
+  background: var(--surface-muted);
+}

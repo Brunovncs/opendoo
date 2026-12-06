@@ -14,6 +14,9 @@
 .secondary { color: var(--foreground); background: var(--surface); border-color: var(--border); }
 .ghost { color: var(--text-secondary); background: transparent; border-color: transparent; }
 .danger { color: var(--danger); background: var(--surface); border-color: var(--border); }
+/* The signature key: reserved for running an action and approving a change. It sinks on press instead of scaling. */
+.key { color: var(--signature-foreground); background: var(--signature); border-color: var(--signature-side); border-bottom-width: var(--key-edge); transition: transform var(--duration-instant) var(--ease-standard), border-bottom-width var(--duration-instant) var(--ease-standard), filter var(--duration-fast) var(--ease-standard); }
+.key:active:not(:disabled) { transform: translateY(calc(var(--key-edge) - 1px)); border-bottom-width: 1px; }
 /* A disabled outlined button keeps its shape and fades only its label, so it still reads as a button that is off, not as plain text. */
 .secondary:disabled, .danger:disabled { opacity: 1; color: var(--text-muted); background: var(--surface-muted); border-color: var(--border); }
 .danger:disabled { color: color-mix(in oklab, var(--danger) 55%, var(--surface-muted)); }
@@ -23,6 +26,7 @@
   .secondary:hover:not(:disabled) { background: var(--surface-muted); box-shadow: var(--shadow-resting); }
   .ghost:hover:not(:disabled) { color: var(--foreground); background: var(--surface-muted); }
   .danger:hover:not(:disabled) { border-color: var(--danger); background: var(--surface-muted); }
+  .key:hover:not(:disabled) { filter: brightness(1.03) saturate(1.1); }
 }
 /* Color feedback on press, so touch and menu triggers (which never scale) still answer the finger. */
 .primary:active:not(:disabled) { opacity: .84; }

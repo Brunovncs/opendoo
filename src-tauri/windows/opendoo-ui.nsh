@@ -31,6 +31,9 @@
 !define UI_RADIUS 16
 !define UI_KEY 96
 !define UI_KEY_Y 46
+; A faixa das linhas da marca embaixo da barra, na largura toda (D-020). A altura é a do lines-<dpi>.avi a 100%.
+!define UI_LINES_Y 236
+!define UI_LINES_H 72
 ; Cores (as mesmas de installer-art.ps1). As do SetCtlColors são RRGGBB; as das mensagens da barra, 0x00BBGGRR.
 !define UI_BG 19191C
 !define UI_INK F2F2F4
@@ -45,6 +48,7 @@
 !define UI_ACS_CENTER 0x1
 !define UI_ACM_OPENW 0x467
 !define UI_ACM_PLAY 0x465
+!define UI_ACM_STOP 0x466
 !define UI_PBM_SETBARCOLOR 0x409
 !define UI_PBM_SETBKCOLOR 0x2001
 !define UI_PBS_SMOOTH 0x1
@@ -67,6 +71,7 @@ Var UiFontText
 Var UiFontSmall
 Var UiPage
 Var UiKey
+Var UiLines
 Var UiFolder
 Var UiStatus
 Var UiLabel
@@ -123,6 +128,16 @@ Var UiMouseDown
   SendMessage $UiKey ${UI_ACM_PLAY} ${REPEAT} ${RANGE}
 !macroend
 
+; As linhas da marca correndo sem parar, na largura toda da janela, embaixo da barra de progresso.
+!macro UiLines PARENT
+  !insertmacro UiPx $R1 ${UI_LINES_Y}
+  !insertmacro UiPx $R2 ${UI_LINES_H}
+  System::Call 'user32::CreateWindowExW(i 0, w "SysAnimate32", w "", i ${WS_CHILD}|${WS_VISIBLE}|${UI_ACS_CENTER}, i 0, i R1, i $UiW, i R2, p ${PARENT}, p 0, p 0, p 0) p .s'
+  Pop $UiLines
+  SendMessage $UiLines ${UI_ACM_OPENW} 0 "STR:$PLUGINSDIR\lines.avi"
+  SendMessage $UiLines ${UI_ACM_PLAY} -1 0xFFFF0000
+!macroend
+
 ; Imagem clicável numa página do nsDialogs. O STATIC com SS_BITMAP fica do tamanho da imagem.
 !macro UiPicture X Y FILE OUT
   nsDialogs::CreateControl STATIC ${WS_CHILD}|${WS_VISIBLE}|${UI_SS_BITMAP}|${SS_NOTIFY} 0 ${X} ${Y} 1 1 ""
@@ -177,6 +192,7 @@ Var UiMouseDown
 ; As imagens da escala da tela vão para $PLUGINSDIR com nomes fixos; os botões, nos dois idiomas.
 !macro UiExtract DPI
   File "/oname=$PLUGINSDIR\key.avi" "${UI_ART}\key-${DPI}.avi"
+  File "/oname=$PLUGINSDIR\lines.avi" "${UI_ART}\lines-${DPI}.avi"
   File "/oname=$PLUGINSDIR\close.bmp" "${UI_ART}\close-${DPI}.bmp"
   File "/oname=$PLUGINSDIR\check-on.bmp" "${UI_ART}\check-on-${DPI}.bmp"
   File "/oname=$PLUGINSDIR\check-off.bmp" "${UI_ART}\check-off-${DPI}.bmp"
@@ -580,6 +596,8 @@ Function UiInstShow
   IntOp $R3 $UiW - $R1
   IntOp $R3 $R3 / 2
   System::Call 'user32::SetWindowPos(p r0, p 0, i R3, i R2, i R1, i R4, i ${UI_SWP_NOZORDER}|${UI_SWP_NOACTIVATE}|${UI_SWP_FRAMECHANGED})'
+
+  !insertmacro UiLines $1
 FunctionEnd
 
 ; O NSIS chama a saída da página de instalação quando ela termina, com sucesso ou não. Se parou no meio, a tecla
@@ -589,6 +607,9 @@ Function UiInstLeave
   Return
   ; Para num quadro sem o visto (o 17 de 78: a tecla subindo depois de apertada), já que não terminou.
   SendMessage $UiKey ${UI_ACM_PLAY} 1 0x00110011
+  ; As linhas param e saem: o motivo da falha e o botão Fechar ocupam o lugar delas.
+  SendMessage $UiLines ${UI_ACM_STOP} 0 0
+  ShowWindow $UiLines ${SW_HIDE}
   SendMessage $UiLabel ${WM_SETTEXT} 0 "STR:$(uiFailed)"
   SendMessage $UiStatus ${WM_SETFONT} $UiFontSmall 1
   SetCtlColors $UiStatus "${UI_MUTED}" "${UI_BG}"

@@ -1,0 +1,135 @@
+/* As linhas da marca (D-020). As cores vêm de --line-1, --line-2 e --line-3 (foundation.css): baunilha na primeira,
+   grafite nas outras. */
+.scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.mirror {
+  transform: scaleX(-1);
+}
+
+/* Só o canto: o recorte deixa pontas retas por dentro, então elas somem aos poucos. O espelho vem depois da máscara. */
+.corner {
+  mask-image: linear-gradient(to right, #000 55%, transparent), linear-gradient(to bottom, #000 60%, transparent);
+  mask-composite: intersect;
+}
+
+.scene path,
+.wave path,
+.check path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.scene path {
+  stroke-width: 12;
+}
+
+.l1 { stroke: var(--line-1); }
+.l2 { stroke: var(--line-2); }
+.l3 { stroke: var(--line-3); }
+.quiet .l1 { stroke: var(--line-quiet-1); }
+.quiet .l2 { stroke: var(--line-quiet-2); }
+.quiet .l3 { stroke: var(--line-quiet-3); }
+
+/* Desenha uma vez e para. */
+.draw path {
+  stroke-dasharray: 1;
+  animation: draw 2.2s var(--ease-enter) both;
+  animation-delay: calc(var(--i) * 160ms);
+}
+
+/* Um trecho de cada linha correndo sem parar. */
+.flow path {
+  stroke-dasharray: .3 .7;
+  animation: flow 3.4s linear infinite;
+  animation-delay: calc(var(--i) * -300ms);
+}
+
+@keyframes draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes flow {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+.working {
+  display: inline-grid;
+  gap: var(--space-1);
+}
+
+.wave {
+  display: block;
+  width: 10rem;
+  height: 1rem;
+}
+
+.wave path {
+  stroke-width: 4;
+}
+
+.check {
+  display: block;
+  width: 100%;
+  max-width: 20rem;
+  height: auto;
+}
+
+.check path {
+  stroke-width: 5;
+}
+
+.check.draw path {
+  animation-duration: .9s;
+  animation-delay: calc(var(--i) * 80ms);
+}
+
+.keyboard {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.keyboard rect {
+  fill: none;
+  stroke: var(--line-quiet-1);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.keyboard .signatureKey {
+  fill: var(--signature);
+  stroke: var(--signature-side);
+}
+
+.tap {
+  animation: tap 3.2s var(--ease-standard) infinite;
+}
+
+@keyframes tap {
+  0%, 88%, 100% { transform: none; }
+  92%, 95% { transform: translateY(3px) scale(.96); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .draw path,
+  .flow path,
+  .tap {
+    animation: none;
+  }
+
+  .flow path {
+    stroke-dasharray: none;
+  }
+}

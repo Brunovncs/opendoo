@@ -9,11 +9,13 @@ import { cloudKeyDelete, desktop } from "@/agent/bridge";
 import { stopAllMcps, stopMcp } from "@/agent/mcps";
 import { Input } from "@/components/arc/input/input";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
+import { Switch } from "@/components/arc/switch/switch";
 import { ThemeSwitch } from "@/components/arc/theme-switch/theme-switch";
 import { mcpById } from "@/data/catalog";
 import { byokProviders, type CloudProvider } from "@/data/connections";
 import { installLine } from "@/data/prompt";
 import { languages, lang, texts, type Lang } from "@/i18n";
+import { playKeySound } from "@/lib/keySound";
 import { chooseLanguage } from "@/i18n/language";
 import { useDispatch, useStoreSelector } from "@/state/context";
 import type { Settings as SettingsType } from "@/state/types";
@@ -45,6 +47,8 @@ const t = texts({
     green: "Green",
     coral: "Coral",
     neutral: "Neutral",
+    keySound: "Key sound",
+    keySoundDetail: "A short keyboard click when you allow a change.",
     you: "You",
     nameLabel: "What should we call you",
     nameDetail: "Shows up in the greeting on the home screen.",
@@ -79,6 +83,8 @@ const t = texts({
     green: "Verde",
     coral: "Coral",
     neutral: "Neutro",
+    keySound: "Som de tecla",
+    keySoundDetail: "Um clique curto de teclado quando você permite uma mudança.",
     you: "Você",
     nameLabel: "Como devemos te chamar",
     nameDetail: "Aparece na saudação do início.",
@@ -113,6 +119,8 @@ const t = texts({
     green: "Verde",
     coral: "Coral",
     neutral: "Neutro",
+    keySound: "Sonido de tecla",
+    keySoundDetail: "Un clic corto de teclado cuando permites un cambio.",
     you: "Tú",
     nameLabel: "Cómo debemos llamarte",
     nameDetail: "Aparece en el saludo del inicio.",
@@ -126,11 +134,11 @@ const t = texts({
 });
 
 const accents = (): { value: SettingsType["accent"]; label: string }[] => [
+  { value: "neutral", label: t().neutral },
   { value: "violet", label: t().violet },
   { value: "blue", label: t().blue },
   { value: "green", label: t().green },
   { value: "coral", label: t().coral },
-  { value: "neutral", label: t().neutral },
 ];
 
 /** Todas as chaves que o OpenDoo pode ter guardado no Gerenciador de Credenciais do Windows. */
@@ -248,6 +256,20 @@ export function Settings() {
               options={accents()}
               value={settings.accent}
               onValueChange={value => dispatch({ type: "updateSettings", settings: { accent: value as SettingsType["accent"] } })}
+            />
+          </div>
+          <div className={page.row}>
+            <div className={page.rowMain}>
+              <span className={page.rowTitle}>{s.keySound}</span>
+              <span className={page.rowDetail}>{s.keySoundDetail}</span>
+            </div>
+            <Switch
+              checked={settings.keySound}
+              onCheckedChange={on => {
+                dispatch({ type: "updateSettings", settings: { keySound: on } });
+                if (on) playKeySound();
+              }}
+              aria-label={s.keySound}
             />
           </div>
         </div>

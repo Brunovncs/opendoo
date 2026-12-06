@@ -1,7 +1,19 @@
 .hero {
+  position: relative;
+  isolation: isolate;
   display: grid;
   gap: var(--space-4);
   max-width: 760px;
+}
+
+/* Linhas grafite paradas no canto da saudação (D-020): sempre apagadas, nunca baunilha, porque é a tela de todo dia. */
+.heroLines {
+  position: absolute;
+  top: calc(var(--space-6) * -1);
+  right: 0;
+  z-index: -1;
+  width: min(360px, 55%);
+  height: 190px;
 }
 
 .composer {

@@ -158,7 +158,7 @@ export function ActionDetail({ id }: { id: string }) {
           {s.store}
         </a>
         <header className={styles.header}>
-          <ActionIcon name={action.icon} size={24} className={styles.icon} />
+          <ActionIcon name={action.icon} size={24} className={styles.icon} keycap />
           <div className={styles.headText}>
             <h1 className={page.title}>{action.name}</h1>
             <p className={styles.meta}>
@@ -173,7 +173,7 @@ export function ActionDetail({ id }: { id: string }) {
           <div className={styles.cta}>
             {entry ? (
               <>
-                <Button onClick={() => runAction(action.id)} disabled={!entry.enabled}>
+                <Button variant="key" onClick={() => runAction(action.id)} disabled={!entry.enabled}>
                   {s.start}
                 </Button>
                 <ConfirmButton

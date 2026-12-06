@@ -49,6 +49,8 @@ import {
   Wifi,
   type LucideIcon,
 } from "lucide-react";
+import type { CSSProperties } from "react";
+import styles from "./ActionIcon.module.css";
 
 const icons: Record<string, LucideIcon> = {
   search: Search,
@@ -100,7 +102,13 @@ const icons: Record<string, LucideIcon> = {
   "cloud-lightning": CloudLightning,
 };
 
-export function ActionIcon({ name, size = 20, className }: { name: string; size?: number; className?: string }) {
+/** `keycap` desenha o ícone numa mini-tecla, a forma do ícone do app; aí `className` vai para a tecla. */
+export function ActionIcon({ name, size = 20, className, keycap = false }: { name: string; size?: number; className?: string; keycap?: boolean }) {
   const Icon = icons[name] ?? Sparkles;
-  return <Icon size={size} strokeWidth={1.75} aria-hidden="true" className={className} />;
+  if (!keycap) return <Icon size={size} strokeWidth={1.75} aria-hidden="true" className={className} />;
+  return (
+    <span className={[styles.keycap, className].filter(Boolean).join(" ")} style={{ "--icon-size": `${size}px` } as CSSProperties} aria-hidden="true">
+      <Icon size={size} strokeWidth={1.75} />
+    </span>
+  );
 }

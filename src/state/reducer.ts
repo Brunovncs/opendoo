@@ -42,7 +42,7 @@ export const initialState: AppState = {
   installedMcps: [],
   runs: [],
   onboarded: false,
-  settings: { name: "", theme: "dark", accent: "violet", checkUpdates: true },
+  settings: { name: "", theme: "dark", accent: "neutral", checkUpdates: true, keySound: false },
   connection: {
     mode: null,
     openrouter: initialOpenRouter,
@@ -370,6 +370,7 @@ export function load(): Loaded {
     theme: themes.has(savedSettings.theme) ? (savedSettings.theme as Settings["theme"]) : initialState.settings.theme,
     accent: accents.has(savedSettings.accent) ? (savedSettings.accent as Settings["accent"]) : initialState.settings.accent,
     checkUpdates: typeof savedSettings.checkUpdates === "boolean" ? savedSettings.checkUpdates : initialState.settings.checkUpdates,
+    keySound: typeof savedSettings.keySound === "boolean" ? savedSettings.keySound : initialState.settings.keySound,
   };
 
   const handled = new Set<string>(["installed", "favorites", "customCategories", "installedMcps", "settings", "onboarded", "connection", "runs"]);

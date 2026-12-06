@@ -12,6 +12,7 @@ import { useCommands } from "@/state/commands";
 import { useDispatch } from "@/state/context";
 import page from "./page.module.css";
 import styles from "./Welcome.module.css";
+import { BrandLines } from "@/components/brand/Brand";
 
 const icons: Partial<Record<ExecMode, OtherOption["icon"]>> = {
   local: <Cpu size={18} strokeWidth={1.75} aria-hidden="true" />,
@@ -72,6 +73,7 @@ export function Welcome({ onDone }: { onDone: () => void }) {
 
   return (
     <main className={styles.screen}>
+      <BrandLines motion="draw" corner="right" />
       <div className={styles.column}>
         <div className={styles.top}>
           <div className={styles.brand}>

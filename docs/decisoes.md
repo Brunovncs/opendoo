@@ -137,6 +137,41 @@
 - **Contra-argumento registrado:** a MIT deixa qualquer um fazer um produto fechado a partir do OpenDoo, sem devolver nada. A AGPL impediria isso, mas afasta quem contribuiria e quem empacotaria o app.
 - **Mudaria de ideia se:** surgir uma cópia fechada que tire usuários do OpenDoo. A troca de licença só vale para as versões seguintes.
 
+### D-019 · Identidade visual: um teclado neutro com uma tecla colorida · 06/12/2026
+- **O quê:** o ícone (a tecla com "D") vira o conceito da marca. O app continua preto e branco, e uma única cor de assinatura, a baunilha `#ffeaa7` (`--signature`), aparece só onde algo acontece:
+  - **Botões:** "Iniciar" de uma ação e "Permitir" de uma mudança (variante `key` do botão).
+  - **Ícone:** a lateral da tecla, no app e no instalador.
+  - **Desenhos de tecla:** a tecla do meio nas telas vazias, a prévia social e o logotipo.
+- **A forma também é marca:** os ladrilhos de ação e os ícones das ações são teclas que ficam sobre a borda de baixo e afundam ao apertar (`--key-edge`, `--key-side`). Permitir uma mudança pode fazer um clique de tecla, desligado por padrão.
+- **Junto com isso:**
+  - **Cor de destaque:** o padrão passa a ser neutro. As outras continuam disponíveis, e quem já tinha escolhido uma mantém a sua.
+  - **Gradiente:** o lavanda→pêssego saiu.
+  - **Ícone:** o preto passa a ser cinza puro (`#1f1f1f`).
+  - **README:** o badge deixa o roxo e ganha logotipo (`docs/brand`, gerado por `scripts/brand-art.mjs`).
+- **Regras:**
+  - **Cor:** nada além de executar e aprovar ganha a cor de assinatura. As categorias continuam sem cor, porque 8 categorias com 7 tons viram arco-íris.
+  - **Aviso:** no tema escuro, o aviso puxa para o laranja para não se confundir com a baunilha.
+  - **Fonte:** a troca (Geist + Inter é a combinação mais comum do momento) ficou para depois.
+- **Contra-argumento registrado:** a baunilha é clara demais para fundo branco (contraste ~1,2:1). No tema claro, é a borda `--signature-side` que desenha a tecla, e o botão chama menos atenção do que um laranja ou um cobalto chamariam. As alternativas foram comparadas numa página de antes e depois.
+- **Mudaria de ideia se:** no uso, o botão de executar não se destacar no tema claro. A saída é uma baunilha mais escura só no tema claro, sem mudar a regra.
+
+### D-020 · Linhas contínuas em paralelo e o teclado como fundo · 06/12/2026
+- **O quê:** um segundo desenho de marca, as linhas em paralelo: três a cinco traços que andam juntos sem nunca se cruzar. A primeira é baunilha e as outras grafite (`--line-1..3`), ou todas grafite e apagadas (`--line-quiet-1..3`). Cada uso tem um movimento:
+  - **Boas-vindas:** as linhas se desenham uma vez ao abrir (`draw`).
+  - **"Trabalhando":** duas linhas onduladas correm sem parar no lugar do texto piscando (`flow`).
+  - **Depois de permitir:** a linha desliza e termina num visto, só quando a resposta foi dada ali mesmo.
+  - **Início:** linhas grafite paradas e apagadas no canto da saudação, sem baunilha, porque é a tela de todo dia.
+  - **Fora do app:** a prévia social (`docs/brand/social-preview.png`) e uma faixa animada no instalador, durante a instalação (`lines-<dpi>.avi`).
+- **Geometria:** uma curva guia (Catmull-Rom convertida em Bézier) e as paralelas empurradas pela normal, com distância constante. Cópias deslocadas se cruzavam nas curvas. O código fica em `src/components/brand/lines.ts` e é usado pelo app e por `scripts/brand-art.mjs`. O instalador repete a conta em C#, em `scripts/installer-art.ps1`.
+- **Instalador:** o SysAnimate32 só toca AVI sem som, sem compressão ou em RLE. A faixa é um AVI RLE8 com paleta (cerca de 190 KB a 96 dpi), gerado por DPI.
+- **Teclado como fundo:** o teclado neutro com uma tecla baunilha fica atrás do aviso de atualização. Enquanto baixa, teclas soltas afundam; quando está pronto para reiniciar, ele fica parado.
+- **Recusado:** o mascote (a própria tecla, com olhos). Ele puxa o app para o lúdico, e o tom que o app quer passar é o de alguém que mexe no PC com cuidado. Cuidar de um mascote também custa caro.
+- **Regras:**
+  - **Fundo:** as linhas ficam atrás do conteúdo, nunca no lugar dele.
+  - **Movimento:** desliga com "reduzir movimento". Uma tela usada todo dia não ganha linhas animadas.
+- **Contra-argumento registrado:** curvas decorativas tendem a envelhecer rápido e lembram templates de landing page. O que as segura é a disciplina: poucas telas, sempre a mesma família de curvas, e grafite onde a pessoa passa o dia.
+- **Mudaria de ideia se:** as linhas começarem a aparecer em toda tela nova por hábito. Aí elas viram ruído e devem voltar para boas-vindas, espera e instalador.
+
 ---
 
 ## Propostas

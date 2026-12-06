@@ -43,6 +43,15 @@ button.pill:active {
   position: relative;
 }
 
+/* O teclado da marca (D-020) atrás do texto, sumindo para a esquerda: teclas apertando enquanto baixa, paradas quando
+   está pronto para reiniciar. */
+.pill > .keys {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent 35%, #000 85%);
+  mask-image: linear-gradient(90deg, transparent 35%, #000 85%);
+}
+
 .pill svg {
   flex: none;
   color: var(--accent-strong);

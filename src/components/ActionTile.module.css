@@ -3,14 +3,22 @@
   display: flex;
   min-width: 0;
   border: 1px solid var(--border);
+  /* O ladrilho é uma tecla: fica de pé sobre a borda de baixo e afunda quando apertado. */
+  border-bottom: var(--key-edge) solid var(--key-side);
   border-radius: var(--radius-panel);
   background: var(--surface);
-  transition: border-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
+  transition: border-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard), transform var(--duration-instant) var(--ease-standard), border-bottom-width var(--duration-instant) var(--ease-standard);
+}
+
+.tile:has(.main:active) {
+  transform: translateY(calc(var(--key-edge) - 1px));
+  border-bottom-width: 1px;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .tile:hover {
     border-color: var(--border-strong);
+    border-bottom-color: var(--key-side);
     box-shadow: var(--shadow-resting);
   }
 }
@@ -28,11 +36,6 @@
   color: var(--foreground);
   text-align: left;
   cursor: pointer;
-  transition: transform var(--duration-instant) var(--ease-standard);
-}
-
-.main:active {
-  transform: scale(0.985);
 }
 
 .icon {

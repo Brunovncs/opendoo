@@ -48,7 +48,7 @@ export const ActionTile = memo(function ActionTile({ action, size = "md" }: { ac
   return (
     <div className={styles.tile} data-size={size}>
       <button type="button" className={styles.main} onClick={() => runAction(action.id)}>
-        <ActionIcon name={action.icon} size={size === "lg" ? 24 : 20} className={styles.icon} />
+        <ActionIcon name={action.icon} size={size === "lg" ? 22 : 18} className={styles.icon} keycap />
         <span className={styles.name}>{action.name}</span>
         <span className={styles.summary}>{action.summary}</span>
       </button>
