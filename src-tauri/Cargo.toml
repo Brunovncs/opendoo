@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.5.2"
+version = "0.5.3"
 description = "OpenDoo: make AI actually do things"
 license = "MIT"
 repository = "https://github.com/Brunovncs/opendoo"

@@ -1,6 +1,6 @@
 # Changelog
 
-## Não lançado
+## 0.5.3
 
 - Depois de atualizar, o OpenDoo mostra as novidades da versão nova, e de todas as que você pulou.
 - O aviso de atualização virou uma barra no topo da janela: mostra a versão nova, as novidades antes de baixar, o progresso do download e o botão para reiniciar.
