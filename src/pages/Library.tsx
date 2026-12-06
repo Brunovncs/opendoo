@@ -148,7 +148,7 @@ const DRAG_TYPE = "application/x-opendoo-action";
 const dragged = (event: DragEvent) => event.dataTransfer.getData(DRAG_TYPE);
 
 /**
- * Minhas ações como um teclado (D-021): a primeira fileira é o acesso rápido, na ordem do início, e as outras são as
+ * Minhas ações como um teclado: a primeira fileira é o acesso rápido, na ordem do início, e as outras são as
  * categorias. Clicar escolhe a tecla e o painel ao lado mostra o que dá para fazer com ela; arrastar para a primeira
  * fileira, ou para fora dela, põe e tira do acesso rápido. O painel também move a tecla, para quem não arrasta.
  */

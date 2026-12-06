@@ -6,9 +6,9 @@ OpenDoo is a Windows app full of ready-made actions, such as *Why is my PC slow?
 already pay for. OpenDoo gives it the right tools, shows what it finds as pictures instead of logs, and asks before
 anything changes.
 
-[![Download for Windows](https://img.shields.io/github/v/release/Brunovncs/opendoo-releases?label=Windows&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg%3D%3D&style=for-the-badge&color=ffeaa7)](https://github.com/Brunovncs/opendoo-releases/releases/latest)
+[![Download for Windows](https://img.shields.io/github/v/release/Brunovncs/opendoo?label=Windows&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg%3D%3D&style=for-the-badge&color=ffeaa7)](https://github.com/Brunovncs/opendoo/releases/latest)
 
-The app is in Brazilian Portuguese.
+The app is available in English, Portuguese and Spanish.
 
 ## Features
 
@@ -50,13 +50,12 @@ flowchart LR
 An action is a prompt, the steps it must follow and the MCP servers it may use. When you press it, OpenDoo
 either hands it to your agent, passing the MCP servers along through ACP or the agent's CLI, or runs its own
 tool-calling loop against a model. Tools that only read run straight away. Anything that writes stops and waits
-for you in the conversation. Design decisions, with the evidence behind them, are logged in
-[docs/decisoes.md](docs/decisoes.md).
+for you in the conversation. Design decisions are logged in [docs/decisions.md](docs/decisions.md).
 
 ## Install
 
 Download `OpenDoo_<version>_x64-setup.exe` from the
-[latest release](https://github.com/Brunovncs/opendoo-releases/releases/latest) and run it.
+[latest release](https://github.com/Brunovncs/opendoo/releases/latest) and run it.
 
 - **Windows 10 and 11, x64.** It installs to `C:\Program Files\OpenDoo` and keeps your data in
   `%LOCALAPPDATA%\app.opendoo.desktop`.
@@ -122,4 +121,4 @@ The code is open source under the [MIT License](LICENSE).
 
 OpenDoo is not affiliated with OpenAI, Google, Anthropic, GitHub, Microsoft, Cursor or OpenRouter. Their names and
 logos identify the services you can connect, and each one's terms apply to its use. Which uses each vendor allows
-is documented in [docs/decisoes.md](docs/decisoes.md) (D-014).
+is documented in [docs/decisions.md](docs/decisions.md#3-the-person-brings-their-own-ai).

@@ -43,7 +43,7 @@ button.pill:active {
   position: relative;
 }
 
-/* O teclado da marca (D-020) atrás do texto, sumindo para a esquerda: teclas apertando enquanto baixa, paradas quando
+/* O teclado da marca atrás do texto, sumindo para a esquerda: teclas apertando enquanto baixa, paradas quando
    está pronto para reiniciar. */
 .pill > .keys {
   position: absolute;

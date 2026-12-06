@@ -7,11 +7,7 @@ name: Release
 # Segredos:
 #   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD  assinam as atualizações. Só o passo que compila e
 #                                                                   assina os recebe.
-#   RELEASES_TOKEN (opcional)  token com acesso ao repositório de releases
 # Variáveis:
-#   RELEASES_REPO (opcional)  repositório onde o release é publicado. As instalações existentes procuram atualização em
-#                             Brunovncs/opendoo-releases (plugins.updater.endpoints no tauri.conf.json), então os
-#                             releases continuam lá. Sem ela, publica neste repositório.
 #   RELEASE_DRAFT (opcional)  "true" cria o release como rascunho, para conferir antes de publicar à mão.
 
 on:
@@ -51,30 +47,7 @@ jobs:
     env:
       PRERELEASE: ${{ contains(github.ref_name, '-') }}
       DRAFT: ${{ vars.RELEASE_DRAFT == 'true' }}
-      TARGET_REPO: ${{ github.repository_owner }}/${{ vars.RELEASES_REPO || github.event.repository.name }}
     steps:
-      # Falha em segundos, antes de compilar, se o token do repositório de releases estiver vazio ou sem acesso.
-      - name: Token do repositório de releases
-        if: vars.RELEASES_REPO != ''
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then echo "::error::RELEASES_TOKEN está vazio."; exit 1; fi
-          if [[ ! "$GH_TOKEN" =~ ^(github_pat_|ghp_)[A-Za-z0-9_]+$ ]]; then
-            # Diz o que chegou sem mostrar o valor: tamanho e tipo do começo.
-            case "$GH_TOKEN" in
-              gho_*) kind="token OAuth (por exemplo, o do gh auth token), não um token pessoal" ;;
-              ghs_*|ghu_*) kind="token de app ou de Actions, não um token pessoal" ;;
-              github_pat_*|ghp_*) kind="token do GitHub com espaço, quebra de linha ou caractere a mais" ;;
-              *) kind="texto que não é um token do GitHub" ;;
-            esac
-            echo "::error::RELEASES_TOKEN tem ${#GH_TOKEN} caracteres e parece $kind. Crie um token fine-grained (github_pat_...)."
-            exit 1
-          fi
-          if ! gh api "repos/$TARGET_REPO" --jq .full_name > /dev/null; then echo "::error::RELEASES_TOKEN não acessa $TARGET_REPO."; exit 1; fi
-          if ! gh api "repos/$TARGET_REPO/releases?per_page=1" --jq length > /dev/null; then echo "::error::RELEASES_TOKEN não lê os releases de $TARGET_REPO."; exit 1; fi
-          echo "Token ok para $TARGET_REPO."
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
@@ -111,7 +84,7 @@ jobs:
       # cargo-deny (nos portões) confere vulnerabilidades e origens, mas não impede uma crate maliciosa de lê-la.
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
-          GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN || secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
@@ -122,10 +95,6 @@ jobs:
           releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: ${{ env.DRAFT == 'true' }}
           prerelease: ${{ env.PRERELEASE == 'true' }}
-          owner: ${{ github.repository_owner }}
-          repo: ${{ vars.RELEASES_REPO || github.event.repository.name }}
-          # No repositório de releases o commit deste código não existe: a tag nasce do branch padrão de lá.
-          releaseCommitish: ${{ vars.RELEASES_REPO != '' && 'main' || github.sha }}
           # O latest.json é o que o updater lê. Pré-lançamento não leva, para não chegar a quem usa a versão estável.
           uploadUpdaterJson: ${{ env.PRERELEASE != 'true' }}
           uploadWorkflowArtifacts: true
@@ -136,11 +105,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          url="https://github.com/$TARGET_REPO/releases/latest/download/latest.json"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/latest.json"
           for attempt in 1 2 3 4 5 6; do
             # O tauri-action aponta para o endereço do asset na API (api.github.com/.../releases/assets/<id>), que o
             # updater baixa com Accept: application/octet-stream. Vale um link com /vX.Y.Z/ ou um asset deste release.
-            if curl -fsSL "$url" -o latest.json               && curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$TARGET_REPO/releases/tags/$GITHUB_REF_NAME" -o release.json               && node -e '
+            if curl -fsSL "$url" -o latest.json               && curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" -o release.json               && node -e '
               const latest = JSON.parse(require("fs").readFileSync("latest.json", "utf8"));
               const want = process.argv[1].replace(/^v/, "");
               const release = JSON.parse(require("fs").readFileSync("release.json", "utf8"));

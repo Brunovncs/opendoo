@@ -128,7 +128,7 @@ const t = texts({
 type Words = { en: string; "pt-BR": string; es: string };
 
 /**
- * A loja começa pelo problema, não pela categoria (D-021): quem abre chega com algo dando errado. Cada problema
+ * A loja começa pelo problema, não pela categoria: quem abre chega com algo dando errado. Cada problema
  * junta as ações que resolvem; as que não existirem no catálogo somem sozinhas.
  */
 const problems: { id: string; icon: string; title: Words; actionIds: string[] }[] = [

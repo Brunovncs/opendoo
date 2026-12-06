@@ -1,4 +1,4 @@
-/* A tecla neutra (D-021): o que se aperta tem a forma do ícone do app, de pé sobre a borda de baixo e afundando ao
+/* A tecla neutra: o que se aperta tem a forma do ícone do app, de pé sobre a borda de baixo e afundando ao
    apertar. Texto, listas e cartões que só levam a outra tela continuam planos. A tecla baunilha é o botão `key`. */
 .key {
   position: relative;

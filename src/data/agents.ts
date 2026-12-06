@@ -232,7 +232,7 @@ export const agents: AgentInfo[] = [
         return t().claudeApi;
       },
     },
-    // Ver D-014: a página legal do Claude Code permite, a do Agent SDK ainda pede aprovação, e a cobrança já mudou em 2026.
+    // Ver docs/decisions.md: a página legal do Claude Code permite, a do Agent SDK ainda pede aprovação, e a cobrança já mudou em 2026.
     notice: {
       get title() {
         return t().claudeNoticeTitle;

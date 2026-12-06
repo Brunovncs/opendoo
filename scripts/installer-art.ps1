@@ -199,7 +199,7 @@ public static class OpenDooArt {
         w.BaseStream.Position = end;
     }
 
-    // ---- As linhas da marca (D-020), a mesma geometria de src/components/brand/lines.ts ----
+    // ---- As linhas da marca, a mesma geometria de src/components/brand/lines.ts ----
     // Uma curva suave pelos pontos (Catmull-Rom em Bézier) e cada paralela empurrada pela normal: espaço constante,
     // sem cruzar. A primeira linha é baunilha, as outras grafite; cada uma mostra 30% do comprimento correndo.
     static readonly Color[] LineC = { Color.FromArgb(0xff, 0xea, 0xa7), Color.FromArgb(0x44, 0x44, 0x44), Color.FromArgb(0x38, 0x38, 0x38) };

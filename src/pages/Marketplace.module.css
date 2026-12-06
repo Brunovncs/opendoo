@@ -11,7 +11,7 @@
   width: min(100%, 360px);
 }
 
-/* A loja começa pela pergunta (D-021). */
+/* A loja começa pela pergunta. */
 .hero {
   display: grid;
   gap: var(--space-4);

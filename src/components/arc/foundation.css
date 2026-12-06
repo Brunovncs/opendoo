@@ -58,7 +58,7 @@
   --shadow-resting: 0 1px 2px oklch(0% 0 0 / .035);
   --shadow-raised: 0 6px 18px oklch(0% 0 0 / .065), 0 1px 3px oklch(0% 0 0 / .035);
   --shadow-floating: 0 20px 48px oklch(0% 0 0 / .105), 0 3px 10px oklch(0% 0 0 / .045);
-  /* Signature: the one colored key on a neutral keyboard (docs/decisoes.md). Only "run" and "approve" wear it, plus the keycap illustrations.
+  /* Signature: the one colored key on a neutral keyboard (docs/decisions.md). Only "run" and "approve" wear it, plus the keycap illustrations.
      --signature-side is the key's lower edge; it also outlines the key, which is what keeps vanilla visible on white. Independent of --accent. */
   --signature: #ffeaa7;
   --signature-side: #d4b65a;
@@ -66,7 +66,7 @@
   /* Keycap travel: the lower edge a neutral key stands on, and how far a pressed key sinks. */
   --key-edge: 4px;
   --key-side: var(--border-strong);
-  /* Brand lines (D-020): the lead line is vanilla (darkened so it reads on white), the parallels graphite. The quiet set is for everyday screens. */
+  /* Brand lines: the lead line is vanilla (darkened so it reads on white), the parallels graphite. The quiet set is for everyday screens. */
   --line-1: #e3c565;
   --line-2: oklch(87% 0 0);
   --line-3: oklch(91% 0 0);

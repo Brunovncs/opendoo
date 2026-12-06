@@ -31,7 +31,7 @@
 !define UI_RADIUS 16
 !define UI_KEY 96
 !define UI_KEY_Y 46
-; A faixa das linhas da marca embaixo da barra, na largura toda (D-020). A altura é a do lines-<dpi>.avi a 100%.
+; A faixa das linhas da marca embaixo da barra, na largura toda. A altura é a do lines-<dpi>.avi a 100%.
 !define UI_LINES_Y 236
 !define UI_LINES_H 72
 ; Cores (as mesmas de installer-art.ps1). As do SetCtlColors são RRGGBB; as das mensagens da barra, 0x00BBGGRR.

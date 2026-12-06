@@ -36,7 +36,7 @@ const logo = (ink, bg) => `<div style="display:flex;align-items:center;gap:18px;
   <div style="width:72px;height:72px">${icon}</div>
   <span style="font:600 60px/1 Geist;letter-spacing:-.035em;color:${ink}">OpenDoo</span></div>`;
 
-// As linhas da marca (D-020): a primeira baunilha, as paralelas grafite, com a mesma geometria do app.
+// As linhas da marca: a primeira baunilha, as paralelas grafite, com a mesma geometria do app.
 const LINE_COLORS = [SIGNATURE, "#444444", "#383838"];
 const lineGroup = (points, count, gap) => parallelPaths(points, count, gap).map((d, i) => `<path d="${d}" fill="none" stroke="${LINE_COLORS[i]}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`).join("");
 const socialLines = `<svg viewBox="0 0 600 300" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%">${lineGroup([[240, -30], [330, 60], [440, 96], [560, 104], [660, 100]], 3, 20)}${lineGroup([[-40, 250], [120, 262], [280, 290], [420, 284], [520, 258], [650, 244]], 2, 22)}</svg>`;

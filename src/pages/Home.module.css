@@ -6,7 +6,7 @@
   max-width: 760px;
 }
 
-/* Linhas grafite paradas no canto da saudação (D-020): sempre apagadas, nunca baunilha, porque é a tela de todo dia. */
+/* Linhas grafite paradas no canto da saudação: sempre apagadas, nunca baunilha, porque é a tela de todo dia. */
 .heroLines {
   position: absolute;
   top: calc(var(--space-6) * -1);

@@ -1,5 +1,5 @@
 /**
- * As linhas contínuas em paralelo da marca (docs/decisoes.md, D-020). Uma curva suave passa pelos pontos (Catmull-Rom
+ * As linhas contínuas em paralelo da marca (docs/decisions.md). Uma curva suave passa pelos pontos (Catmull-Rom
  * virada em Bézier) e cada linha paralela é empurrada ao longo da normal da curva: o espaço entre elas fica constante e
  * elas nunca se cruzam, ao contrário de cópias só deslocadas. Sem dependências: o scripts/brand-art.mjs importa daqui.
  */

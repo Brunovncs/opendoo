@@ -1,5 +1,9 @@
 # Changelog
 
+## Não lançado
+
+- As versões novas e as atualizações automáticas passam a vir do repositório principal do OpenDoo no GitHub, junto com o código.
+
 ## 0.5.0
 
 - Início novo: "Continuar de onde parou" mostra a conversa que espera por você, e dá para permitir ali mesmo quando a mudança é pequena. O acesso rápido virou teclas, e os números 1 a 9 iniciam as ações.

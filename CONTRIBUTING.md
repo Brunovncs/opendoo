@@ -16,8 +16,8 @@ cd src-tauri; cargo fmt --check; cargo clippy --locked --all-targets -- -D warni
 
 Actions live in `src/data/catalog.ts`. Each one needs:
 
-- **A plain name and summary** in Brazilian Portuguese, written for someone who doesn't program (decision D-013 in
-  [docs/decisoes.md](docs/decisoes.md)).
+- **A plain name and summary** in Brazilian Portuguese, written for someone who doesn't program (see
+  [docs/decisions.md](docs/decisions.md#6-written-for-people-who-dont-program)).
 - **The MCP servers it uses**, listed in `mcps`. Prefer a built-in group or an MCP already in the catalog. A new
   npm server must be pinned to an exact version, and its read-only tools listed in `readOnly`.
 - **`steps`, `can` and `never`.** `never` is a promise to the person, so only list what the tools truly cannot do.
@@ -27,8 +27,8 @@ Then run the action with at least one cloud model and one local model, and say w
 
 ## Conventions
 
-- **Language.** UI text, code comments and the decision log are in Brazilian Portuguese. Identifiers are in
-  English.
+- **Language.** Docs are in English. UI text exists in English, Portuguese and Spanish. Code comments are in
+  Brazilian Portuguese, and identifiers in English.
 - **Names.** React components and their CSS modules use PascalCase (`ActionCard.tsx`, `ActionCard.module.css`).
   Other TypeScript files use camelCase (`useLocal.ts`). Rust follows `rustfmt` and Clippy.
 - **Where code goes.** `src/data` is static data, `src/state` is app state with no I/O, `src/agent` talks to Rust,
@@ -37,7 +37,7 @@ Then run the action with at least one cloud model and one local model, and say w
   `src-tauri/tauri.conf.json` enforces that: a new host the webview calls has to be added there.
 - **Comments** explain why, not what.
 - **`src/components/arc/`** is vendored Arc UI. Don't edit it. Wrap it instead.
-- **Decisions.** A choice that changes behavior, security or cost gets an entry in `docs/decisoes.md`: what was
+- **Decisions.** A choice that changes behavior, security or cost gets an entry in `docs/decisions.md`: what was
   decided, why, and what would change our mind.
 - **Changelog.** Add a line under `## Não lançado` in `CHANGELOG.md` that describes what changed for the person
   using the app.
