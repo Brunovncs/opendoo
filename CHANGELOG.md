@@ -1,6 +1,6 @@
 # Changelog
 
-## Não lançado
+## 0.5.0
 
 - Início novo: "Continuar de onde parou" mostra a conversa que espera por você, e dá para permitir ali mesmo quando a mudança é pequena. O acesso rápido virou teclas, e os números 1 a 9 iniciam as ações.
 - A Loja começa pelo problema: conte o que está acontecendo ou escolha um dos problemas comuns. Ela também traz as ações populares e kits prontos.
