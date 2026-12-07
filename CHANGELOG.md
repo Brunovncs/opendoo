@@ -1,6 +1,6 @@
 # Changelog
 
-## Não lançado
+## 0.6.0
 
 - O próximo passo no fim de uma análise diz o que a outra ação acrescenta e tem o botão "Começar agora". Depois do clique, o mesmo cartão mostra o andamento e, no fim, o veredito da outra conversa, com o caminho até ela. A conversa começada assim tem no topo o link de volta.
 - Os nomes longos de processador e placa de vídeo em "Analisar meu PC" não são mais cortados: o modelo aparece inteiro, e o fabricante vai para o rótulo.

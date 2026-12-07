@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - The next step at the end of an analysis says what the other action adds and has a "Start now" button. After the click, the same card shows the progress and, at the end, the verdict of the other conversation, with the way to it. A conversation started this way has a link back at the top.
 - Long processor and graphics card names in "Check my PC" are no longer cut off: the model shows in full, and the maker goes to the label.
