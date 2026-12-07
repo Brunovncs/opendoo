@@ -935,13 +935,19 @@ pub enum AgentEvent {
     Thought {
         text: String,
     },
-    /// Uma ferramenta começou (`running`) ou terminou (`done`/`failed`). O `id` liga as duas.
+    /// Uma ferramenta começou (`running`) ou terminou (`done`/`failed`). O `id` liga as duas. Uma ferramenta de MCP
+    /// que deu certo traz o nome cru (`mcp__agenticdisk__pc_plan`, ou o título do agente ACP) e o resultado: é dele
+    /// que a tela desenha os blocos, como na IA local.
     Tool {
         id: String,
         title: String,
         kind: String,
         status: String,
         detail: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        output: Option<String>,
     },
     /// O agente pede permissão. A resposta volta por `agent_permission` com o mesmo `request`.
     Permission {
@@ -1397,6 +1403,8 @@ async fn handle_acp_message(rpc: &Acp, message: Incoming, session: &str, ctl: &R
                     kind: u["kind"].as_str().unwrap_or("other").to_owned(),
                     status: "running".into(),
                     detail: None,
+                    name: None,
+                    output: None,
                 }),
                 "tool_call_update" => {
                     let status = match u["status"].as_str() {
@@ -1404,12 +1412,18 @@ async fn handle_acp_message(rpc: &Acp, message: Incoming, session: &str, ctl: &R
                         Some("failed") => "failed",
                         _ => return,
                     };
+                    let kind = u["kind"].as_str().unwrap_or("other").to_owned();
+                    // Os agentes ACP não dizem qual chamada é de MCP: as de tipo "other" levam o resultado, e a tela
+                    // só desenha o que reconhece pelo nome da ferramenta.
+                    let mcp = status == "done" && kind == "other";
                     emit(AgentEvent::Tool {
                         id: u["toolCallId"].as_str().unwrap_or_default().to_owned(),
                         title: acp_title(u),
-                        kind: u["kind"].as_str().unwrap_or("other").to_owned(),
                         status: status.into(),
                         detail: (status == "failed").then(|| clip(&text_of(&u["rawOutput"]), 300)),
+                        name: mcp.then(|| u["title"].as_str().unwrap_or_default().to_owned()).filter(|n| !n.is_empty()),
+                        output: if mcp { mcp_output(acp_output(u)) } else { None },
+                        kind,
                     });
                 }
                 _ => {}
@@ -1581,7 +1595,8 @@ struct ClaudeStream {
     outcome: RunOutcome,
     announced: bool,
     /// Título e tipo de cada ferramenta em andamento, para o fim dela.
-    tools: HashMap<String, (String, String)>,
+    /// Título, tipo e nome cru de cada ferramenta em andamento.
+    tools: HashMap<String, (String, String, String)>,
 }
 
 impl ClaudeStream {
@@ -1615,8 +1630,8 @@ impl ClaudeStream {
                         let id = block["id"].as_str().unwrap_or_default().to_owned();
                         let name = block["name"].as_str().unwrap_or_default();
                         let (title, kind) = claude_tool(name, &block["input"]);
-                        self.tools.insert(id.clone(), (title.clone(), kind.clone()));
-                        emit(AgentEvent::Tool { id, title, kind, status: "running".into(), detail: None });
+                        self.tools.insert(id.clone(), (title.clone(), kind.clone(), name.to_owned()));
+                        emit(AgentEvent::Tool { id, title, kind, status: "running".into(), detail: None, name: None, output: None });
                     }
                 }
             }
@@ -1627,13 +1642,16 @@ impl ClaudeStream {
                     }
                     let id = block["tool_use_id"].as_str().unwrap_or_default().to_owned();
                     let failed = block["is_error"].as_bool().unwrap_or(false);
-                    let (title, kind) = self.tools.remove(&id).unwrap_or_else(|| (tool_word().into(), "other".into()));
+                    let (title, kind, name) = self.tools.remove(&id).unwrap_or_else(|| (tool_word().into(), "other".into(), String::new()));
+                    let mcp = !failed && name.starts_with("mcp__");
                     emit(AgentEvent::Tool {
                         id,
                         title,
                         kind,
                         status: if failed { "failed" } else { "done" }.into(),
                         detail: failed.then(|| clip(&text_of(&block["content"]), 300)),
+                        output: if mcp { mcp_output(text_of(&block["content"])) } else { None },
+                        name: mcp.then_some(name),
                     });
                 }
             }
@@ -1869,7 +1887,15 @@ impl CodexStream {
             }
             "item.started" => {
                 if let Some((title, kind)) = codex_tool(item) {
-                    emit(AgentEvent::Tool { id: item["id"].as_str().unwrap_or_default().to_owned(), title, kind, status: "running".into(), detail: None });
+                    emit(AgentEvent::Tool {
+                        id: item["id"].as_str().unwrap_or_default().to_owned(),
+                        title,
+                        kind,
+                        status: "running".into(),
+                        detail: None,
+                        name: None,
+                        output: None,
+                    });
                 }
             }
             "item.completed" => self.completed(item, emit),
@@ -1895,12 +1921,15 @@ impl CodexStream {
             _ => {
                 if let Some((title, kind)) = codex_tool(item) {
                     let failed = item["status"] == "failed" || item["exit_code"].as_i64().is_some_and(|c| c != 0);
+                    let mcp = !failed && item["type"] == "mcp_tool_call";
                     emit(AgentEvent::Tool {
                         id: item["id"].as_str().unwrap_or_default().to_owned(),
                         title,
                         kind,
                         status: if failed { "failed" } else { "done" }.into(),
                         detail: failed.then(|| clip(item["aggregated_output"].as_str().unwrap_or_default(), 300)),
+                        name: mcp.then(|| format!("mcp__{}__{}", item["server"].as_str().unwrap_or_default(), item["tool"].as_str().unwrap_or_default())),
+                        output: if mcp { mcp_output(codex_output(item)) } else { None },
                     });
                 }
             }
@@ -2092,6 +2121,29 @@ fn text_of(v: &Value) -> String {
     }
 }
 
+/// Maior resultado de MCP repassado à tela. Um pc_disk de um disco inteiro passa de 100 KB; mais que isto não vira bloco.
+const MAX_MCP_OUTPUT: usize = 1_000_000;
+
+fn mcp_output(text: String) -> Option<String> {
+    let text = text.trim();
+    (!text.is_empty() && text.len() <= MAX_MCP_OUTPUT).then(|| text.to_owned())
+}
+
+/// O resultado de uma chamada ACP: o `rawOutput` do agente ou, sem ele, o texto dos blocos de conteúdo.
+fn acp_output(u: &Value) -> String {
+    let raw = text_of(&u["rawOutput"]);
+    if !raw.trim().is_empty() {
+        return raw;
+    }
+    u["content"].as_array().into_iter().flatten().filter_map(|c| c.pointer("/content/text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n")
+}
+
+/// O resultado de um `mcp_tool_call` do Codex: o texto dos blocos de conteúdo, ou o resultado inteiro.
+fn codex_output(item: &Value) -> String {
+    let content = &item["result"]["content"];
+    if content.is_array() { text_of(content) } else { text_of(&item["result"]) }
+}
+
 fn clip(text: &str, max: usize) -> String {
     let text = text.trim();
     if text.chars().count() <= max {
@@ -2273,6 +2325,43 @@ mod tests {
         let call = json!({ "title": "Get-Date", "rawInput": { "CommandLine": "Get-Date", "toolSummary": "Run PowerShell Get-Date" } });
         assert_eq!(acp_title(&call), "Run PowerShell Get-Date");
         assert_eq!(acp_detail(&call).as_deref(), Some("Get-Date"));
+    }
+
+    /// Os eventos de ferramenta que terminaram, como JSON, para conferir `name` e `output`.
+    fn finished(events: &std::sync::Mutex<Vec<AgentEvent>>) -> Vec<Value> {
+        events.lock().unwrap().iter().map(|e| serde_json::to_value(e).unwrap()).filter(|e| e["type"] == "tool" && e["status"] != "running").collect()
+    }
+
+    #[test]
+    fn mcp_results_reach_the_screen() {
+        let events = std::sync::Mutex::new(Vec::new());
+        let emit = |e: AgentEvent| events.lock().unwrap().push(e);
+        let mut claude = ClaudeStream { outcome: RunOutcome::default(), announced: true, tools: HashMap::new() };
+        for line in [
+            json!({ "type": "assistant", "message": { "content": [
+                { "type": "tool_use", "id": "1", "name": "mcp__agenticdisk__pc_plan", "input": { "goal": "space" } },
+                { "type": "tool_use", "id": "2", "name": "Read", "input": { "file_path": "C:\\a.txt" } }
+            ] } }),
+            json!({ "type": "user", "message": { "content": [
+                { "type": "tool_result", "tool_use_id": "1", "content": [{ "type": "text", "text": "{\"plan\":\"space-1\"}" }] },
+                { "type": "tool_result", "tool_use_id": "2", "content": "segredo do arquivo" }
+            ] } }),
+        ] {
+            claude.handle(&line, &emit);
+        }
+        let mut codex = CodexStream { outcome: RunOutcome::default(), wrote: false };
+        codex.handle(
+            &json!({ "type": "item.completed", "item": { "id": "3", "type": "mcp_tool_call", "server": "agenticdisk", "tool": "pc_plan", "status": "completed",
+                "result": { "content": [{ "type": "text", "text": "{\"plan\":\"space-2\"}" }] } } }),
+            &emit,
+        );
+        let done = finished(&events);
+        assert_eq!(done[0]["name"], "mcp__agenticdisk__pc_plan");
+        assert_eq!(done[0]["output"], "{\"plan\":\"space-1\"}");
+        // O que não é MCP (um arquivo lido) nunca sai com o conteúdo.
+        assert!(done[1].get("output").is_none() && done[1].get("name").is_none());
+        assert_eq!(done[2]["name"], "mcp__agenticdisk__pc_plan");
+        assert_eq!(done[2]["output"], "{\"plan\":\"space-2\"}");
     }
 
     #[test]

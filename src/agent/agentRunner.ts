@@ -6,7 +6,8 @@ import { lang, texts } from "@/i18n";
 import { uid } from "@/lib/uid";
 import { isActive } from "@/state/runMachine";
 import { store } from "@/state/storeRef";
-import type { AgentRunState, ApprovalScope } from "@/state/types";
+import type { AgentRunState, ApprovalScope, ToolTrace } from "@/state/types";
+import { mcpVisuals } from "./visuals/fromTools";
 import { friendlyError } from "./errors";
 import { agentRun, answerAgentPermission, type AgentEvent, type AgentOutcome, type AgentToolKind } from "./bridge";
 import { alive, append, askApproval, askInput, askText, begin, end, runOf, save, trackStats, trust, trustOf, update, type Control } from "./control";
@@ -346,7 +347,7 @@ async function runTurn(control: Control, info: AgentInfo, state: AgentRunState, 
         view.thought(event.text);
         break;
       case "tool":
-        view.tool(event.id, event.title, event.kind, event.status, event.status === "failed" ? friendlyFailure(event.detail, event.kind) : null);
+        view.tool(event.id, event.title, event.kind, event.status, event.status === "failed" ? friendlyFailure(event.detail, event.kind) : null, mcpTrace(event.name, event.output));
         break;
       case "permission":
         view.pause();
@@ -717,7 +718,7 @@ class TurnView {
   }
 
   /** O início abre um passo; o fim fecha o mesmo passo (pelo id do agente), ou abre e fecha um que não foi visto. */
-  tool(id: string, title: string, kind: AgentToolKind, status: "running" | "done" | "failed", detail: string | null): void {
+  tool(id: string, title: string, kind: AgentToolKind, status: "running" | "done" | "failed", detail: string | null, trace: ToolTrace | null = null): void {
     this.endThinking();
     this.closeBubble();
     if (this.hidden.has(id)) return;
@@ -734,7 +735,7 @@ class TurnView {
       append(this.runId, { id: known.id, kind: "step", label, detail: kindLabel(kind), agentKind: kind, status: "running" });
     }
     if (status === "running") return;
-    update(this.runId, known.id, status === "done" ? { type: "stepDone" } : { type: "stepFailed", detail: detail ?? undefined });
+    update(this.runId, known.id, status === "done" ? { type: "stepDone", ...(trace ? { tool: trace } : {}) } : { type: "stepFailed", detail: detail ?? undefined });
   }
 
   note(text: string) {
@@ -836,3 +837,53 @@ function kindLabel(kind: AgentToolKind): string | undefined {
   }
 }
 
+// ---------- Resultados de MCP vindos do agente ----------
+
+/** Maior resultado de MCP guardado inteiro no passo. Acima disso, ficam só os blocos montados dele. */
+const MAX_KEPT_RESULT = 64_000;
+
+/**
+ * O MCP e a ferramenta de uma chamada do agente: "mcp__agenticdisk__pc_plan" (Claude Code e Codex) ou, nos agentes
+ * ACP, o nome de uma ferramenta conhecida dentro do título ("pc_plan (agenticdisk MCP Server)").
+ */
+export function mcpToolOf(name: string): { mcpId: string; tool: string } | null {
+  const qualified = /^mcp__(.+?)__(.+)$/.exec(name);
+  if (qualified) {
+    const mcpId = qualified[1];
+    return mcpById.has(mcpId) ? { mcpId, tool: qualified[2] } : null;
+  }
+  for (const mcp of mcpById.values()) {
+    const found = mcp.tools.find(tool => new RegExp(`(?:^|[^\\w])${tool}(?:$|[^\\w])`).test(name));
+    if (found) return { mcpId: mcp.id, tool: found };
+  }
+  return null;
+}
+
+/** O resultado de MCP de uma chamada do agente como passo com blocos, igual aos da IA local. `null`: nada a desenhar. */
+export function mcpTrace(name: string | undefined, output: string | undefined): ToolTrace | null {
+  if (!name || !output) return null;
+  const known = mcpToolOf(name);
+  if (!known) return null;
+  const result = unwrap(parseJson(output));
+  if (!result || typeof result !== "object") return null;
+  const visuals = mcpVisuals(known.mcpId, known.tool, result);
+  if (!visuals.length) return null;
+  const small = output.length <= MAX_KEPT_RESULT;
+  return { name: known.tool, args: {}, source: "mcp", mcpId: known.mcpId, ...(small ? { result } : {}), visuals };
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/** Alguns agentes repassam o envelope do MCP (`{ content: [{ type: "text", text }] }`) em vez do texto. */
+function unwrap(value: unknown): unknown {
+  const content = (value as { content?: unknown } | null)?.content;
+  if (!Array.isArray(content)) return value;
+  const text = content.map(c => (c && typeof c === "object" && typeof (c as { text?: unknown }).text === "string" ? (c as { text: string }).text : "")).join("\n");
+  return parseJson(text) ?? value;
+}

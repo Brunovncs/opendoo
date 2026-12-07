@@ -96,7 +96,8 @@ export type StoreAction =
 
 export type ConnectionPatch = Partial<Omit<Connection, "mode" | "local">>;
 
-export type RunPatch = { stats?: RunStats; history?: ChatMessage[]; agent?: AgentRunState };
+/** `note: null` apaga a nota depois que ela foi junto com uma mensagem. */
+export type RunPatch = { stats?: RunStats; history?: ChatMessage[]; agent?: AgentRunState; note?: string | null };
 
 function updateRun(state: AppState, runId: string, change: (run: Run) => Run): AppState {
   return { ...state, runs: state.runs.map(run => (run.id === runId ? change(run) : run)) };
@@ -121,8 +122,12 @@ function applyEvent(run: Run, event: Exclude<RunEvent, "ask" | "answer">): Run {
 
 const sealed = (run: Run): Run => (run.engine === "agent" ? run : { ...run, history: sealHistory(run.history) });
 
-function patchRun(run: Run, { stats, history, agent }: RunPatch): Run {
-  const next = stats ? { ...run, stats } : run;
+function patchRun(run: Run, { stats, history, agent, note }: RunPatch): Run {
+  let next = stats ? { ...run, stats } : run;
+  if (note !== undefined) {
+    const { note: _old, ...rest } = next;
+    next = (note ? { ...rest, note } : rest) as Run;
+  }
   if (history && next.engine !== "agent") return { ...next, history };
   if (agent && next.engine === "agent") return { ...next, agent };
   return next;

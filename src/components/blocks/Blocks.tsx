@@ -240,7 +240,7 @@ export function VisualView({ visual }: { visual: Visual }) {
           <Icon size={24} strokeWidth={1.75} className={styles.verdictIcon} aria-hidden="true" />
           <div className={styles.verdictText}>
             <h3 className={styles.verdictTitle}>{visual.title}</h3>
-            <p className={styles.verdictDetail}>{visual.detail}</p>
+            {visual.detail && <p className={styles.verdictDetail}>{visual.detail}</p>}
           </div>
         </section>
       );

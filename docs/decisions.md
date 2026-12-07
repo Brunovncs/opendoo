@@ -97,3 +97,16 @@ here, and the old repository only redirects existing installs. See [releasing.md
 
 The store holds OpenDoo's own reviewed actions. Third-party submissions are out until there is a declarative
 format and a review process.
+
+## 12. A plan is answered by marking, not by chatting
+
+When agenticdisk returns a plan, the conversation shows it as a choice block: tiles for freeing space, a list for
+settings, apps and startup items. Safe items come checked; personal files, projects, software and evidence never
+do. The button runs the preview and the apply directly, without a model turn, and the model learns what was
+chosen with the next message. Agents (Claude Code, Codex, ACP) forward MCP results so they draw the same blocks.
+
+The click is the yes required by [SECURITY.md](../SECURITY.md#what-must-always-hold): only the person presses it,
+and the model's text still can't approve anything.
+
+**Revisit if** an agent applies the same plan again after the person applied it from the block, or people miss
+the word-for-word confirmation text the preview returns.

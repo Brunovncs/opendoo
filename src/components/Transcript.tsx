@@ -4,6 +4,7 @@ import { answerApproval, answerInput, type InputAnswer } from "@/agent/control";
 import { cleanSearch, isInternalStep, isSearchStep, isTechnicalError } from "@/agent/agentSteps";
 import { argLabel } from "@/agent/tools";
 import { InputView, VisualView } from "./blocks/Blocks";
+import { ChoiceView } from "./blocks/Choice";
 import { mcpVisuals } from "@/agent/visuals/fromTools";
 import { Alert } from "@/components/arc/alert/alert";
 import { Badge } from "@/components/arc/badge/badge";
@@ -195,7 +196,7 @@ const MessageView = memo(function MessageView({ message, runId }: { message: Run
     case "thinking":
       return <ThinkingView message={message} />;
     case "step":
-      return <StepView message={message} />;
+      return <StepView message={message} runId={runId} />;
     case "error":
       return (
         <div className={styles.limit}>
@@ -427,7 +428,7 @@ function stepLabel(label: string, tool?: ToolTrace): string {
   return notAllowedSuffixes.some(suffix => label.endsWith(suffix)) ? `${known} ${t().notAllowed}` : known;
 }
 
-function StepView({ message }: { message: Extract<RunMessage, { kind: "step" }> }) {
+function StepView({ message, runId }: { message: Extract<RunMessage, { kind: "step" }>; runId: string }) {
   const [open, setOpen] = useState(false);
   const tool = message.tool;
   const s = t();
@@ -457,9 +458,7 @@ function StepView({ message }: { message: Extract<RunMessage, { kind: "step" }> 
   return (
     <div className={styles.toolBlock}>
       <ToolStepRow message={message} tool={tool} icon={icon} hasArgs={hasArgs} open={open} setOpen={setOpen} />
-      {visuals.map((visual, i) => (
-        <VisualView key={i} visual={visual} />
-      ))}
+      {visuals.map((visual, i) => (visual.type === "choice" ? <ChoiceView key={i} visual={visual} runId={runId} /> : <VisualView key={i} visual={visual} />))}
     </div>
   );
 }

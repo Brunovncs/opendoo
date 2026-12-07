@@ -64,7 +64,48 @@ export type Visual =
   /** Colunas para contagens no tempo (telas azuis por mês) ou comparações curtas. */
   | { type: "bars"; title: string; caption?: string; items: { label: string; value: number; display?: string; tone?: Tone }[] }
   /** Previsão por dia: máxima e mínima, chance de chuva e o tempo em uma palavra. */
-  | { type: "forecast"; title: string; caption?: string; days: { label: string; max: number; min: number; rain?: number; rainMm?: number; sky: Sky }[] };
+  | { type: "forecast"; title: string; caption?: string; days: { label: string; max: number; min: number; rain?: number; rainMm?: number; sky: Sky }[] }
+  | ChoiceVisual;
+
+/**
+ * Um plano em que a pessoa marca o que fazer: marcar é responder as perguntas do plano e aprovar a lista. `tiles`
+ * desenha cada item do tamanho do espaço que ocupa (planos de espaço); `list`, uma linha por item, para o que não tem
+ * tamanho e precisa de explicação (ajustes, programas, drivers).
+ */
+export interface ChoiceVisual {
+  type: "choice";
+  mcpId: "agenticdisk";
+  plan: string;
+  goal: string;
+  layout: "tiles" | "list";
+  groups: ChoiceGroup[];
+}
+
+export interface ChoiceGroup {
+  title: string;
+  hint?: string;
+  tone: "success" | "warning" | "accent" | "neutral";
+  /** Arquivos da pessoa: cada um se marca sozinho, sem "Marcar todos". */
+  personal?: boolean;
+  items: ChoiceItem[];
+  /** O que só a pessoa resolve fora do OpenDoo (a pasta Downloads): aparece, mas não se marca. */
+  info?: { label: string; meta?: string; gb?: number }[];
+}
+
+export interface ChoiceItem {
+  id: string;
+  label: string;
+  meta?: string;
+  gb?: number;
+  /** O tamanho é do disco virtual inteiro: quanto volta só se sabe depois. */
+  upTo?: boolean;
+  /** O agenticdisk não roda: vira um script para a pessoa rodar (comando externo ou administrador). */
+  script?: boolean;
+  admin?: boolean;
+  checked: boolean;
+  badge?: string;
+  badgeTone?: Tone;
+}
 
 export type Sky = "sun" | "partly" | "cloud" | "fog" | "drizzle" | "rain" | "storm" | "snow";
 

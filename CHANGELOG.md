@@ -1,5 +1,12 @@
 # Changelog
 
+## Não lançado
+
+- Quando você pede para liberar espaço, o OpenDoo mostra blocos do tamanho de cada coisa que pode sair: o que é seguro já vem marcado, o que custa baixar de novo fica para você escolher, e seus arquivos nunca vêm marcados. Um botão libera o que você marcou, sem precisar escrever nada.
+- Privacidade, programas que abrem com o Windows, apps que vieram de fábrica e os outros ajustes viram uma lista para marcar e aplicar de uma vez. O que vale para todos aparece uma vez só, e só o que pede cuidado ganha selo.
+- Ao terminar, a conversa resume numa linha o que foi feito, como "Liberados 12,1 GB · 8 mudanças feitas", e mostra o comando para rodar o que ficou como script.
+- Com o Claude Code, o ChatGPT (Codex) e os outros agentes, os gráficos, as listas e os blocos aparecem do mesmo jeito que com os outros modelos, em vez de só texto.
+
 ## 0.5.3
 
 - Depois de atualizar, o OpenDoo mostra as novidades da versão nova, e de todas as que você pulou.

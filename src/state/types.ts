@@ -116,6 +116,11 @@ interface RunBase {
   costNote: string;
   wait?: RunWait;
   trust?: RunTrust;
+  /**
+   * O que o OpenDoo fez fora da IA (a escolha aplicada num bloco) e ela ainda não sabe. Vai junto com a próxima
+   * mensagem da pessoa e some.
+   */
+  note?: string;
 }
 
 /**

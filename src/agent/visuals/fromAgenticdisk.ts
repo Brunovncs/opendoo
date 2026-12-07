@@ -1,4 +1,4 @@
-import type { Tone, Visual } from "@/data/types";
+import type { ChoiceGroup, ChoiceItem, ChoiceVisual, Tone, Visual } from "@/data/types";
 import { locale, texts } from "@/i18n";
 import { appName, consentNote, folderName, programName } from "./names";
 
@@ -19,6 +19,8 @@ export function agenticdiskVisuals(name: string, r: Record<string, unknown>): Vi
       return preview(r);
     case "pc_clean_preview":
       return cleanPreview(r);
+    case "pc_apply":
+      return applied(r);
     case "pc_inspect":
       return inspect(r);
     case "pc_history":
@@ -94,6 +96,7 @@ const t = texts({
     whatToFix: "What to fix",
     gamingTweaks: "Tweaks for games",
     canUndo: "can be undone",
+    noUndo: "no automatic undo",
     canReinstall: "can be reinstalled",
     comesBack: "comes back on its own",
     folders: (n: number) => `${n} folders`,
@@ -224,6 +227,7 @@ const t = texts({
     whatToFix: "O que corrigir",
     gamingTweaks: "Ajustes para jogos",
     canUndo: "dá para desfazer",
+    noUndo: "sem desfazer automático",
     canReinstall: "dá para reinstalar",
     comesBack: "volta sozinho",
     folders: (n: number) => `${n} pastas`,
@@ -354,6 +358,7 @@ const t = texts({
     whatToFix: "Lo que hay que corregir",
     gamingTweaks: "Ajustes para juegos",
     canUndo: "se puede deshacer",
+    noUndo: "sin deshacer automático",
     canReinstall: "se puede reinstalar",
     comesBack: "vuelve solo",
     folders: (n: number) => `${n} carpetas`,
@@ -1003,15 +1008,6 @@ const undoText = (undo: string) => {
   return /journal/i.test(undo) ? x.canUndo : /reinstall/i.test(undo) ? x.canReinstall : /regenerat/i.test(undo) ? x.comesBack : "";
 };
 
-function planRow(a: Record<string, unknown>) {
-  const x = t();
-  const gb = toGb(a.reclaim ?? a.size);
-  const s = safety(str(a.safety));
-  const group = arr(a.items).length;
-  const meta = [size(gb), group > 1 ? x.folders(group) : "", a.admin ? x.needsAdmin : ""].filter(Boolean).join(" · ");
-  return { gb, row: { label: friendlyName(str(a.title)), meta, badge: s?.badge, tone: s?.tone } };
-}
-
 /** Avisos do plano que só a pessoa resolve, quando dizem algo concreto sobre este PC. */
 function advice(r: Record<string, unknown>): Visual[] {
   const x = t();
@@ -1036,53 +1032,178 @@ function advice(r: Record<string, unknown>): Visual[] {
 }
 
 function plan(r: Record<string, unknown>): Visual[] {
-  const x = t();
   const actions = arr(r.actions);
-  const goal = str(r.goal);
-  if (goal && goal !== "space") return goalPlan(r, actions);
-  if (!actions.length) return [];
-  const rows = actions.map(planRow).sort((a, b) => b.gb - a.gb);
-  const shown = rows.slice(0, 8);
-  const summary = obj(r.summary);
-  const total = toGb(summary.total_reclaim_if_all_approved) || rows.reduce((sum, row) => sum + row.gb, 0);
-  const safeTotal = toGb(summary.safe_batch_reclaim);
-  const caption = [x.inTotal(size(total)), safeTotal ? x.safeAmount(size(safeTotal)) : "", rows.length > shown.length ? x.showingOf(shown.length, rows.length) : ""].filter(Boolean).join(" · ");
-  return [{ type: "list", title: x.whatToFree, caption, items: shown.map(row => row.row) }];
+  const goal = str(r.goal) || "space";
+  const choice = planChoice(r, actions, goal);
+  if (goal === "space") return choice ? [choice] : [];
+  const out: Visual[] = [...advice(r)];
+  if (choice) out.push(choice);
+  else if (goal === "security") out.push({ type: "verdict", tone: "success", title: t().nothingToFix, detail: t().nothingToFixDetail });
+  return out;
 }
 
-/** Planos sem espaço em disco (privacidade, programas, segurança, velocidade, jogos): uma lista por tipo de ajuste. */
-function goalPlan(r: Record<string, unknown>, actions: Record<string, unknown>[]): Visual[] {
+const appliedText = texts({
+  en: {
+    freed: (amount: string) => `Freed ${amount}`,
+    done: (n: number) => (n === 1 ? "1 change made" : `${n} changes made`),
+    failed: (n: number) => (n === 1 ? "1 didn't work" : `${n} didn't work`),
+    scripted: (n: number) => (n === 1 ? "1 is waiting for you to run the script" : `${n} are waiting for you to run the script`),
+    refused: (n: number) => (n === 1 ? "1 was refused" : `${n} were refused`),
+    nothing: "Nothing was changed",
+  },
+  "pt-BR": {
+    freed: (amount: string) => `Liberados ${amount}`,
+    done: (n: number) => (n === 1 ? "1 mudança feita" : `${n} mudanças feitas`),
+    failed: (n: number) => (n === 1 ? "1 não deu certo" : `${n} não deram certo`),
+    scripted: (n: number) => (n === 1 ? "1 espera você rodar o script" : `${n} esperam você rodar o script`),
+    refused: (n: number) => (n === 1 ? "1 foi recusada" : `${n} foram recusadas`),
+    nothing: "Nada foi alterado",
+  },
+  es: {
+    freed: (amount: string) => `Liberados ${amount}`,
+    done: (n: number) => (n === 1 ? "1 cambio hecho" : `${n} cambios hechos`),
+    failed: (n: number) => (n === 1 ? "1 no funcionó" : `${n} no funcionaron`),
+    scripted: (n: number) => (n === 1 ? "1 espera que ejecutes el script" : `${n} esperan que ejecutes el script`),
+    refused: (n: number) => (n === 1 ? "1 fue rechazado" : `${n} fueron rechazados`),
+    nothing: "No se cambió nada",
+  },
+});
+
+/** pc_apply: quanto voltou e o que ficou para trás, contado pelos resultados de cada ação. */
+function applied(r: Record<string, unknown>): Visual[] {
+  if (str(r.status) !== "applied") return [];
+  const a = appliedText();
+  const count = (status: string) => arr(r.outcomes).filter(o => str(o.status) === status).length;
+  const done = count("done") + count("partial");
+  const failed = count("failed");
+  const scripted = count("scripted");
+  const refused = count("refused");
+  const gb = toGb(r.freed);
+  const title = gb >= 0.01 ? a.freed(size(gb)) : done ? a.done(done) : a.nothing;
+  const detail = capital([gb >= 0.01 && done ? a.done(done) : "", failed ? a.failed(failed) : "", refused ? a.refused(refused) : "", scripted ? a.scripted(scripted) : ""].filter(Boolean).join(" · ")) ?? "";
+  return [{ type: "verdict", tone: failed || refused ? "warning" : done ? "success" : "neutral", title, detail }];
+}
+
+const choiceText = texts({
+  en: {
+    spaceSafe: "Safe to clean",
+    spaceSafeHint: "Comes back on its own when needed.",
+    spaceCaution: "Costs a download again",
+    spaceCautionHint: "Pick only what you no longer use.",
+    yours: "Your files",
+    yoursHint: "Nothing here comes checked.",
+    youRun: "you run a command",
+    notHere: "you decide outside OpenDoo",
+  },
+  "pt-BR": {
+    spaceSafe: "Pode limpar sem medo",
+    spaceSafeHint: "Volta sozinho quando precisar.",
+    spaceCaution: "Custa baixar de novo",
+    spaceCautionHint: "Marque só o que você não usa mais.",
+    yours: "São seus arquivos",
+    yoursHint: "Nada aqui vem marcado.",
+    youRun: "você roda um comando",
+    notHere: "você decide fora do OpenDoo",
+  },
+  es: {
+    spaceSafe: "Se puede limpiar sin miedo",
+    spaceSafeHint: "Vuelve solo cuando haga falta.",
+    spaceCaution: "Cuesta volver a descargarlo",
+    spaceCautionHint: "Marca solo lo que ya no usas.",
+    yours: "Son tus archivos",
+    yoursHint: "Nada aquí viene marcado.",
+    youRun: "tú ejecutas un comando",
+    notHere: "lo decides fuera de OpenDoo",
+  },
+});
+
+/** Consentimentos que o agenticdisk proíbe a IA de escolher sozinha: nunca vêm marcados. */
+const personal = new Set(["user_data", "evidence", "project", "software", "rollback"]);
+
+const capital = (text: string) => (text ? text[0].toUpperCase() + text.slice(1) : undefined);
+
+/**
+ * O plano como bloco de escolha. Vem marcado só o que é seguro e não pede um consentimento que o agenticdisk reserva à
+ * pessoa. Espaço em blocos, pelo tamanho; o resto em lista, agrupado pelo tipo de ajuste.
+ */
+function planChoice(r: Record<string, unknown>, actions: Record<string, unknown>[], goal: string): ChoiceVisual | null {
+  const id = str(r.plan);
+  if (!id || !actions.length) return null;
+  const groups = goal === "space" ? spaceGroups(r, actions) : listGroups(goal, actions);
+  return groups.length ? { type: "choice", mcpId: "agenticdisk", plan: id, goal, layout: goal === "space" ? "tiles" : "list", groups } : null;
+}
+
+function choiceItem(a: Record<string, unknown>, label: string, extra: string[]): ChoiceItem {
   const x = t();
-  const out: Visual[] = [...advice(r)];
-  if (!actions.length) {
-    if (str(r.goal) === "security") out.push({ type: "verdict", tone: "success", title: x.nothingToFix, detail: x.nothingToFixDetail });
-    return out;
+  const script = /script/i.test(str(a.runs));
+  const admin = Boolean(a.admin);
+  const consent = str(a.consent);
+  const level = str(a.safety);
+  const reclaim = a.reclaim !== undefined ? toGb(a.reclaim) : 0;
+  const whole = a.reclaim === undefined && a.size !== undefined ? toGb(a.size) : 0;
+  const meta = capital([...extra, admin ? x.needsAdmin : script ? choiceText().youRun : ""].filter(Boolean).join(" · "));
+  return {
+    id: str(a.id),
+    label,
+    ...(meta ? { meta } : {}),
+    ...(reclaim || whole ? { gb: Math.round((reclaim || whole) * 1000) / 1000 } : {}),
+    ...(whole ? { upTo: true } : {}),
+    ...(script ? { script: true } : {}),
+    ...(admin ? { admin: true } : {}),
+    checked: level === "safe" && !personal.has(consent),
+  };
+}
+
+const bySize = (a: { gb?: number }, b: { gb?: number }) => (b.gb ?? 0) - (a.gb ?? 0);
+
+function spaceGroups(r: Record<string, unknown>, actions: Record<string, unknown>[]): ChoiceGroup[] {
+  const x = t();
+  const c = choiceText();
+  const tiers: Record<"safe" | "caution" | "yours", ChoiceItem[]> = { safe: [], caution: [], yours: [] };
+  for (const a of actions) {
+    const folders = arr(a.items).length;
+    const item = choiceItem(a, friendlyName(str(a.title)), [undoText(str(a.undo)), folders > 1 ? x.folders(folders) : ""]);
+    const tier = personal.has(str(a.consent)) || str(a.safety) === "manual" ? "yours" : str(a.safety) === "safe" ? "safe" : "caution";
+    tiers[tier].push(item);
   }
-  type Row = Extract<Visual, { type: "list" }>["items"][number] & { parts: string[] };
-  const groups = new Map<Group, Row[]>();
+  const info = arr(r.advice)
+    .filter(a => a.size !== undefined)
+    .map(a => ({ label: friendlyName(str(a.title)), meta: capital(c.notHere), gb: toGb(a.size) }));
+  const groups: ChoiceGroup[] = [
+    { title: c.spaceSafe, hint: c.spaceSafeHint, tone: "success", items: tiers.safe.sort(bySize) },
+    { title: c.spaceCaution, hint: c.spaceCautionHint, tone: "warning", items: tiers.caution.sort(bySize) },
+    { title: c.yours, hint: c.yoursHint, tone: "accent", personal: true, items: tiers.yours.sort(bySize), ...(info.length ? { info: info.sort(bySize) } : {}) },
+  ];
+  return groups.filter(g => g.items.length || g.info?.length);
+}
+
+function listGroups(goal: string, actions: Record<string, unknown>[]): ChoiceGroup[] {
+  const x = t();
+  const byGroup = new Map<Group, { a: Record<string, unknown>; text: string; parts: string[] }[]>();
   for (const a of actions) {
     const { label, group } = describe(str(a.title));
-    const s = safety(str(a.safety));
-    const parts = [undoText(str(a.undo)), a.admin ? x.needsAdmin : ""].filter(Boolean);
-    const items = groups.get(group) ?? [];
-    items.push({ label, parts, badge: s?.badge, tone: s?.tone });
-    groups.set(group, items);
+    // O nome sozinho ("Discord") não diz o que vai acontecer com ele.
+    const text = group === "startup" ? x.stopsAtStartup(label) : group === "apps" ? x.remove(label) : label;
+    byGroup.set(group, [...(byGroup.get(group) ?? []), { a, text, parts: [undoText(str(a.undo))].filter(Boolean) }]);
   }
-  for (const group of groupOrder) {
-    const items = groups.get(group);
-    if (!items?.length) continue;
-    // O que vale para todas as linhas ("dá para desfazer") sai das linhas e vai para a legenda.
-    const shared = items[0].parts.filter(part => items.every(i => i.parts.includes(part)));
-    const rows = items.map(({ parts, ...row }) => {
-      const own = parts.filter(part => !shared.includes(part)).join(" · ");
-      return { ...row, meta: own ? own[0].toUpperCase() + own.slice(1) : undefined };
+  return groupOrder.flatMap(group => {
+    const rows = byGroup.get(group);
+    if (!rows?.length) return [];
+    // O que vale para todas as linhas ("dá para desfazer") sai das linhas e vai para a legenda do grupo.
+    const shared = rows[0].parts.filter(part => rows.every(r => r.parts.includes(part)));
+    // Quase todas desfazíveis: a legenda diz isso uma vez e só a exceção fala.
+    const undoable = rows.filter(r => r.parts.includes(x.canUndo)).length;
+    const mostly = !shared.includes(x.canUndo) && rows.length >= 3 && undoable * 3 >= rows.length * 2;
+    if (mostly) shared.push(x.canUndo);
+    const items = rows.map(({ a, text, parts }) => {
+      // "Seguro" é o normal: o selo só aparece no que pede cuidado.
+      const s = str(a.safety) === "safe" ? undefined : safety(str(a.safety));
+      const own = [...(mostly && !parts.includes(x.canUndo) ? [x.noUndo] : []), ...parts.filter(part => !shared.includes(part))];
+      return { ...choiceItem(a, text, own), ...(s ? { badge: s.badge, badgeTone: s.tone } : {}) };
     });
-    const shown = rows.slice(0, 6);
-    const count = x.items(items.length);
-    const caption = [items.length > shown.length ? x.itemsShowing(count, shown.length) : count, ...shared].join(" · ");
-    out.push({ type: "list", title: groupTitle(str(r.goal), group), caption, items: shown });
-  }
-  return out;
+    const hint = capital(shared.join(" · "));
+    return [{ title: groupTitle(goal, group), ...(hint ? { hint } : {}), tone: "neutral" as const, items }];
+  });
 }
 
 const goalNames: Record<string, "goalSpace" | "goalPrivacy" | "goalDebloat" | "goalSecurity" | "goalSpeed" | "goalGaming" | "goalStability" | "goalAll"> = {

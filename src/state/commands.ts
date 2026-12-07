@@ -194,11 +194,16 @@ function continueRun(runId: string, text: string, check: Gate) {
   }
   dispatch({ type: "runAppend", runId, message });
   dispatch({ type: "runEvent", runId, event: "resume" });
+  // O que o OpenDoo fez fora da IA (uma escolha aplicada no bloco) vai junto, e só desta vez.
+  const told = run.note ? `${run.note}
+
+${text}` : text;
+  if (run.note) dispatch({ type: "runPatch", runId, patch: { note: null } });
   if (run.engine === "agent") {
-    void driveAgentRun(runId, { kind: "text", text: chatPrompt(text) });
+    void driveAgentRun(runId, { kind: "text", text: chatPrompt(told) });
     return;
   }
-  dispatch({ type: "runPatch", runId, patch: { history: [...run.history, { role: "user", content: text }] } });
+  dispatch({ type: "runPatch", runId, patch: { history: [...run.history, { role: "user", content: told }] } });
   void driveModelRun(runId);
 }
 

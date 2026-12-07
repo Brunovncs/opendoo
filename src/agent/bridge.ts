@@ -264,7 +264,8 @@ export type AgentEvent =
   | { type: "session"; id: string }
   | { type: "text"; text: string }
   | { type: "thought"; text: string }
-  | { type: "tool"; id: string; title: string; kind: AgentToolKind; status: "running" | "done" | "failed"; detail: string | null }
+  /** `name` e `output`: uma ferramenta de MCP que deu certo, com o nome cru e o resultado, para desenhar os blocos. */
+  | { type: "tool"; id: string; title: string; kind: AgentToolKind; status: "running" | "done" | "failed"; detail: string | null; name?: string; output?: string }
   | { type: "permission"; request: number; title: string; kind: AgentToolKind; detail: string | null }
   | { type: "denied"; tool: string; detail: string }
   | { type: "limits"; fiveHour: number | null; sevenDay: number | null }
