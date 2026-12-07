@@ -1,6 +1,6 @@
 # Changelog
 
-## Não lançado
+## 0.5.4
 
 - Quando você pede para liberar espaço, o OpenDoo mostra blocos do tamanho de cada coisa que pode sair: o que é seguro já vem marcado, o que custa baixar de novo fica para você escolher, e seus arquivos nunca vêm marcados. Um botão libera o que você marcou, sem precisar escrever nada.
 - Privacidade, programas que abrem com o Windows, apps que vieram de fábrica e os outros ajustes viram uma lista para marcar e aplicar de uma vez. O que vale para todos aparece uma vez só, e só o que pede cuidado ganha selo.
