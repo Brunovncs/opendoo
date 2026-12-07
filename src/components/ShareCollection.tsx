@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Download, Share2 } from "lucide-react";
+import { Download, Share2 } from "@keyline-icons/react";
 import { Button } from "@/components/arc/button/button";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/arc/dialog/dialog";
 import { Textarea } from "@/components/arc/textarea/textarea";

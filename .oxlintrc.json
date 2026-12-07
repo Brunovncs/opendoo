@@ -184,7 +184,8 @@
     },
     {
       "files": [
-        "src/components/agents/ModelPicker.tsx"
+        "src/components/agents/ModelPicker.tsx",
+        "src/components/Hint.tsx"
       ],
       "rules": {
         "no-restricted-imports": [

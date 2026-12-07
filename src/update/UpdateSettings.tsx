@@ -1,4 +1,4 @@
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@keyline-icons/react";
 import { desktop } from "@/agent/bridge";
 import { Button } from "@/components/arc/button/button";
 import { Switch } from "@/components/arc/switch/switch";

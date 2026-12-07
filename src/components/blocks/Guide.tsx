@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FolderOpen, SquareArrowOutUpRight, Trash2 } from "lucide-react";
+import { FolderOpen, SquareArrowOutUpRight, Bin } from "@keyline-icons/react";
 import { errorText, showFile } from "@/agent/bridge";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
@@ -183,7 +183,7 @@ function FoundRow({ item }: { item: FoundItem }) {
         {error && <span className={styles.error}>{error}</span>}
       </span>
       {item.recycled ? (
-        <Badge tone="warning" size="sm" icon={<Trash2 size={12} strokeWidth={2} />}>
+        <Badge tone="warning" size="sm" icon={<Bin size={12} strokeWidth={2} />}>
           {s.inRecycleBin}
         </Badge>
       ) : (

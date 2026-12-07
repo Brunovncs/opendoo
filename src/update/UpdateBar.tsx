@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from "react";
-import { Download, RefreshCw, RotateCcw, Sparkles, X } from "lucide-react";
+import { Download, RefreshCw, RotateCcw, Sparkles, X } from "@keyline-icons/react";
 import { Button } from "@/components/arc/button/button";
 import { KeyboardPattern } from "@/components/brand/Brand";
 import { texts } from "@/i18n";

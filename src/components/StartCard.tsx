@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@keyline-icons/react";
 import { actionById } from "@/data/catalog";
 import { texts } from "@/i18n";
 import { useCommands } from "@/state/commands";

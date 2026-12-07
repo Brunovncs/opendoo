@@ -1,10 +1,11 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { Cpu, History, House, KeyRound, LayoutGrid, Plug, Route as RouteIcon, Settings, Store } from "lucide-react";
+import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import { Cpu, History, House, KeyRound, LayoutBento, PanelLeftClose, PanelLeftOpen, Plug, Route as RouteIcon, Settings, Store, TriangleAlert } from "@keyline-icons/react";
 import { AgentLogo } from "@/components/agents/AgentLogo";
 import { BrandMark } from "@/components/brand/Brand";
 import { UsageMenu } from "@/components/agents/UsageMenu";
 import { ScrollContainer } from "@/components/scrollContainer";
 import { ThemeSwitch } from "@/components/arc/theme-switch/theme-switch";
+import { Hint } from "@/components/Hint";
 import { texts } from "@/i18n";
 import { href, type Route } from "@/lib/router";
 import { modeStatus } from "@/state/connection";
@@ -30,6 +31,8 @@ const t = texts({
     running: (n: number) => `${n} in progress`,
     notConnected: "Not connected",
     toggleTheme: "Switch theme",
+    collapse: "Collapse sidebar",
+    expand: "Expand sidebar",
   },
   "pt-BR": {
     home: "Início",
@@ -43,6 +46,8 @@ const t = texts({
     running: (n: number) => `${n} em andamento`,
     notConnected: "Não conectado",
     toggleTheme: "Alternar tema",
+    collapse: "Recolher a barra lateral",
+    expand: "Abrir a barra lateral",
   },
   es: {
     home: "Inicio",
@@ -56,15 +61,19 @@ const t = texts({
     running: (n: number) => `${n} en curso`,
     notConnected: "Sin conexión",
     toggleTheme: "Cambiar tema",
+    collapse: "Contraer la barra lateral",
+    expand: "Expandir la barra lateral",
   },
 });
+
+const SHORTCUT = "Ctrl+B";
 
 const navItems = () => {
   const s = t();
   return [
     { route: { name: "home" } as Route, label: s.home, short: s.home, icon: House, match: ["home"] },
     { route: { name: "marketplace", tab: "acoes" } as Route, label: s.store, short: s.store, icon: Store, match: ["marketplace", "action", "collection"] },
-    { route: { name: "library" } as Route, label: s.library, short: s.libraryShort, icon: LayoutGrid, match: ["library"] },
+    { route: { name: "library" } as Route, label: s.library, short: s.libraryShort, icon: LayoutBento, match: ["library"] },
     { route: { name: "history" } as Route, label: s.history, short: s.history, icon: History, match: ["history", "run"] },
   ];
 };
@@ -79,12 +88,16 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   // Só o que a barra lateral mostra: assinar o estado inteiro a desenharia de novo a cada trecho do streaming.
   const connection = useStoreSelector(s => s.connection);
   const theme = useStoreSelector(s => s.settings.theme);
+  const collapsed = useStoreSelector(s => s.settings.sidebarCollapsed);
   const running = useStoreSelector(s => s.runs.filter(r => isActive(r.status)).length);
   const dispatch = useDispatch();
   const storageWarning = useStorageWarning();
   const main = useRef<HTMLElement>(null);
+  const toggleButton = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
   const s = t();
   const settings = settingsItem();
+  const mark = <BrandMark className={styles.mark} />;
   // Com uma IA conectada, o botão abre o uso do plano; sem ela, leva à tela de conectar.
   const agent = connection.mode === "external" && modeStatus(connection) === "ready" ? agentById.get(connection.external.agent) : undefined;
 
@@ -93,36 +106,86 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
     main.current?.scrollTo({ top: 0 });
   }, [routeKey]);
 
+  const toggleFromButton = (event: MouseEvent<HTMLButtonElement>) => {
+    // O botão sai da tela. Pelo teclado (detail 0), o foco passa para o que entra no lugar dele; com o mouse, não, ou a
+    // dica do botão novo abriria sozinha.
+    refocus.current = event.detail === 0;
+    dispatch({ type: "updateSettings", settings: { sidebarCollapsed: !collapsed } });
+  };
+
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    toggleButton.current?.focus();
+  }, [collapsed]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.shiftKey || event.altKey || event.metaKey || event.repeat || event.key.toLowerCase() !== "b") return;
+      event.preventDefault();
+      dispatch({ type: "updateSettings", settings: { sidebarCollapsed: !collapsed } });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [collapsed, dispatch]);
+
   return (
     <div className={styles.frame}>
       <UpdateBar />
-      <div className={styles.shell}>
+      <div className={styles.shell} data-sidebar={collapsed ? "collapsed" : "open"}>
         <aside className={styles.sidebar}>
-          <a className={styles.brand} href={href({ name: "home" })}>
-            <BrandMark className={styles.mark} />
-            <span className={styles.brandName}>OpenDoo</span>
-          </a>
+          {collapsed ? (
+            <Hint content={`${s.expand} · ${SHORTCUT}`} side="right">
+              <button ref={toggleButton} type="button" className={styles.expand} onClick={toggleFromButton} aria-label={s.expand} aria-keyshortcuts="Control+B">
+                {mark}
+                <PanelLeftOpen className={styles.expandIcon} size={20} strokeWidth={1.75} />
+              </button>
+            </Hint>
+          ) : (
+            <div className={styles.brandRow}>
+              <a className={styles.brand} href={href({ name: "home" })}>
+                {mark}
+                <span className={styles.brandName}>OpenDoo</span>
+              </a>
+              <Hint content={`${s.collapse} · ${SHORTCUT}`} side="bottom">
+                <button ref={toggleButton} type="button" className={styles.collapse} onClick={toggleFromButton} aria-label={s.collapse} aria-keyshortcuts="Control+B">
+                  <PanelLeftClose size={18} strokeWidth={1.75} />
+                </button>
+              </Hint>
+            </div>
+          )}
 
           <nav className={styles.nav} aria-label={s.main}>
-            {navItems().map(item => (
-              <NavLink key={item.label} item={item} active={item.match.includes(route.name)}>
-                {item.route.name === "history" && running > 0 && (
-                  <span className={styles.count} aria-label={s.running(running)}>
-                    {running}
-                  </span>
-                )}
-              </NavLink>
-            ))}
+            {navItems().map(item => {
+              const busy = item.route.name === "history" && running > 0;
+              return (
+                <NavLink key={item.label} item={item} active={item.match.includes(route.name)} collapsed={collapsed} tip={busy ? `${item.label} · ${s.running(running)}` : item.label}>
+                  {busy && (
+                    <span className={styles.count} aria-label={s.running(running)}>
+                      {running}
+                    </span>
+                  )}
+                </NavLink>
+              );
+            })}
           </nav>
 
           <div className={styles.bottom}>
-            {storageWarning && (
-              <p className={styles.storageWarning} role="status">
-                {storageWarning}
-              </p>
-            )}
+            {storageWarning &&
+              (collapsed ? (
+                <Hint content={storageWarning} side="right">
+                  <span className={styles.storageIcon} role="status" tabIndex={0}>
+                    <TriangleAlert size={18} strokeWidth={1.75} />
+                    <span className="sr-only">{storageWarning}</span>
+                  </span>
+                </Hint>
+              ) : (
+                <p className={styles.storageWarning} role="status">
+                  {storageWarning}
+                </p>
+              ))}
 
-            <NavLink item={settings} active={settings.match.includes(route.name)} />
+            <NavLink item={settings} active={settings.match.includes(route.name)} collapsed={collapsed} tip={settings.label} />
 
             <div className={styles.footer}>
               {agent ? (
@@ -164,9 +227,10 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
 
 type NavItem = ReturnType<typeof settingsItem>;
 
-function NavLink({ item, active, children }: { item: NavItem; active: boolean; children?: ReactNode }) {
+/** Recolhida, a barra mostra só o ícone: o nome vai para a dica ao lado e continua no link para o leitor de tela. */
+function NavLink({ item, active, collapsed, tip, children }: { item: NavItem; active: boolean; collapsed: boolean; tip: string; children?: ReactNode }) {
   const Icon = item.icon;
-  return (
+  const link = (
     <a href={href(item.route)} className={styles.navItem} aria-current={active ? "page" : undefined}>
       <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
       <span className={styles.navLabel}>{item.label}</span>
@@ -175,6 +239,13 @@ function NavLink({ item, active, children }: { item: NavItem; active: boolean; c
       </span>
       {children}
     </a>
+  );
+  return collapsed ? (
+    <Hint content={tip} side="right">
+      {link}
+    </Hint>
+  ) : (
+    link
   );
 }
 

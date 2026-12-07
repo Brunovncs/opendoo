@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@keyline-icons/react";
 import { ActionCard } from "@/components/ActionCard";
 import { AddCollectionButton } from "@/components/CollectionCard";
 import { ShareCollectionButton } from "@/components/ShareCollection";

@@ -16,6 +16,7 @@
   min-height: 0;
   overflow: hidden;
   background: var(--background);
+  transition: grid-template-columns var(--duration-standard) var(--ease-standard);
 }
 
 .sidebar {
@@ -23,18 +24,100 @@
   flex-direction: column;
   gap: var(--space-6);
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: var(--space-6) var(--space-4);
   border-right: 1px solid var(--border);
   background: var(--surface);
 }
 
+.brandRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .brand {
   display: flex;
+  flex: 1;
+  min-width: 0;
   align-items: center;
   gap: var(--space-3);
   padding: 0 var(--space-2);
   text-decoration: none;
+}
+
+/* Recolher, ao lado do nome. */
+.collapse {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color var(--duration-instant) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+}
+
+/* Recolhida, a logo é o botão de abrir: com o ponteiro em cima ou o foco do teclado, vira o ícone de abrir. */
+.expand {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--foreground);
+  cursor: pointer;
+  transition: background-color var(--duration-instant) var(--ease-standard);
+}
+
+.expand > * {
+  grid-area: 1 / 1;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.expandIcon {
+  opacity: 0;
+}
+
+.expand:focus-visible {
+  background: var(--surface-muted);
+}
+
+.expand:focus-visible .mark {
+  opacity: 0;
+}
+
+.expand:focus-visible .expandIcon {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .collapse:hover {
+    background: var(--surface-muted);
+    color: var(--foreground);
+  }
+
+  .expand:hover {
+    background: var(--surface-muted);
+  }
+
+  .expand:hover .mark {
+    opacity: 0;
+  }
+
+  .expand:hover .expandIcon {
+    opacity: 1;
+  }
 }
 
 /* O símbolo (BrandMark) não encolhe na barra lateral. */
@@ -56,6 +139,7 @@
 }
 
 .navItem {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -84,6 +168,7 @@
 .navLabel {
   flex: 1;
   min-width: 0;
+  white-space: nowrap;
 }
 
 .navShort {
@@ -188,6 +273,87 @@ button.agent[data-state="open"] {
   min-width: 0;
 }
 
+/* Recolhida: 72 px, a logo em cima e só os ícones. Só no computador; no celular a barra de baixo continua igual. */
+@media (min-width: 761px) {
+  .shell[data-sidebar="collapsed"] {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+
+  [data-sidebar="collapsed"] .sidebar {
+    align-items: center;
+    padding-inline: 0;
+  }
+
+  [data-sidebar="collapsed"] .nav {
+    justify-items: center;
+  }
+
+  [data-sidebar="collapsed"] .bottom {
+    justify-items: center;
+  }
+
+  [data-sidebar="collapsed"] .navItem {
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+
+  [data-sidebar="collapsed"] .navLabel,
+  [data-sidebar="collapsed"] .agentName {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* O número do Histórico vira um selo no canto do ícone. */
+  [data-sidebar="collapsed"] .count {
+    position: absolute;
+    top: 4px;
+    right: 2px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    box-sizing: border-box;
+    box-shadow: 0 0 0 2px var(--surface);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 16px;
+  }
+
+  [data-sidebar="collapsed"] .footer {
+    flex-direction: column;
+  }
+
+  [data-sidebar="collapsed"] .agent {
+    flex: none;
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+  }
+}
+
+/* O aviso de armazenamento, na barra recolhida: o ícone, com o texto na dica e para o leitor de tela. */
+.storageIcon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell {
+    transition: none;
+  }
+}
+
 @media (max-width: 760px) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
@@ -203,7 +369,8 @@ button.agent[data-state="open"] {
     border-right: 0;
   }
 
-  .brand,
+  .brandRow,
+  .expand,
   .footer {
     display: none;
   }
@@ -271,7 +438,8 @@ button.agent[data-state="open"] {
 }
 
 @media (max-width: 760px) {
-  .storageWarning {
+  .storageWarning,
+  .storageIcon {
     display: none;
   }
 }

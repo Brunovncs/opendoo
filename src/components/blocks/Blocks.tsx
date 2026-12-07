@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CircleAlert, CircleCheck, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, ShieldCheck, Sun, TriangleAlert } from "lucide-react";
+import { CircleAlert, CircleCheck, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, ShieldCheck, Sun, TriangleAlert } from "@keyline-icons/react";
 import { Badge } from "@/components/arc/badge/badge";
 import type { ReadVisual, Sky } from "@/data/types";
 import { locale, texts } from "@/i18n";

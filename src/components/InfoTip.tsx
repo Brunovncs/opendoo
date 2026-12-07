@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Info } from "lucide-react";
+import { Info } from "@keyline-icons/react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/arc/popover/popover";
 import { texts } from "@/i18n";
 import styles from "./InfoTip.module.css";

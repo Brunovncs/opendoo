@@ -45,8 +45,8 @@ agents (spending the person's plan): don't run `-- --ignored` without being aske
 
 ## Newer than your training data
 
-React 19.3, TypeScript 7 (the native compiler), Vite 8, Vitest 5, motion 14, lucide-react 1.70, Tauri 2.12, oxlint
-1.90, Rust 1.100 (`rust-toolchain.toml`). APIs moved. Don't trust memory: look the API up in the current docs (Context7)
+React 19.3, TypeScript 7 (the native compiler), Vite 8, Vitest 5, motion 14, @keyline-icons/react 3.3 (lucide-react
+1.70 only inside the vendored `arc/`), Tauri 2.12, oxlint 1.90, Rust 1.100 (`rust-toolchain.toml`). APIs moved. Don't trust memory: look the API up in the current docs (Context7)
 before using it, and check `package.json` / `Cargo.toml` for the exact version.
 
 ## Traps

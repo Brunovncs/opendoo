@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@keyline-icons/react";
 import { tr } from "@/i18n";
 import styles from "./TechDetails.module.css";
 

@@ -1,4 +1,4 @@
-import { Check, CircleAlert, Copy } from "lucide-react";
+import { Check, CircleAlert, Copy } from "@keyline-icons/react";
 import { errorText } from "@/agent/bridge";
 import { Button } from "@/components/arc/button/button";
 import { useCopyFeedback } from "@/components/arc/lib/use-copy-feedback";

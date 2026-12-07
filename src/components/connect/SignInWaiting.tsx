@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { SquareArrowOutUpRight } from "@keyline-icons/react";
 import { openLink } from "@/agent/bridge";
 import { Button } from "@/components/arc/button/button";
 import { TextShimmer } from "@/components/arc/text-shimmer/text-shimmer";
@@ -23,7 +23,7 @@ export function SignInWaiting({ text, url, onCancel, size, className, textClassN
       <div className={setup.actions}>
         {url && (
           <Button variant="secondary" size={size} onClick={() => openLink(url)}>
-            <ExternalLink size={size ? 14 : 16} strokeWidth={1.75} aria-hidden="true" />
+            <SquareArrowOutUpRight size={size ? 14 : 16} strokeWidth={1.75} aria-hidden="true" />
             {s.openAgain}
           </Button>
         )}

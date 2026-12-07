@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Server } from "lucide-react";
+import { Server } from "@keyline-icons/react";
 import type { Mcp } from "@/data/types";
 import { installLine } from "@/lib/catalogFormat";
 import rows from "./layout/rows.module.css";

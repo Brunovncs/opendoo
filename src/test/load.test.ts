@@ -28,6 +28,15 @@ describe("load", () => {
     expect(damaged?.fields).toContain("customCategories");
   });
 
+  it("a barra lateral recolhida volta recolhida; sem o campo, ou com outro tipo, começa aberta", () => {
+    memory.set(STORAGE_KEY, JSON.stringify({ settings: { sidebarCollapsed: true } }));
+    expect(load().state.settings.sidebarCollapsed).toBe(true);
+    memory.set(STORAGE_KEY, JSON.stringify({ settings: { sidebarCollapsed: "sim" } }));
+    expect(load().state.settings.sidebarCollapsed).toBe(false);
+    memory.set(STORAGE_KEY, JSON.stringify({ settings: { name: "Ana" } }));
+    expect(load().state.settings.sidebarCollapsed).toBe(false);
+  });
+
   it("JSON quebrado guarda o texto bruto para a cópia de segurança", () => {
     memory.set(STORAGE_KEY, "{quebrado");
     const { state, damaged } = load();

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, Undo2 } from "lucide-react";
+import { Check, Undo } from "@keyline-icons/react";
 import { appliedFrom, applyChoice, choiceKind, undoMove, type Applied } from "@/agent/choice";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
@@ -208,12 +208,12 @@ export function ChoiceView({ visual, runId }: { visual: ChoiceVisual; runId: str
       {record ? (
         <div className={styles.foot}>
           <div className={styles.doneRow}>
-            <Badge tone={record.undone ? "neutral" : "success"} size="sm" icon={record.undone ? <Undo2 size={12} strokeWidth={2} /> : <Check size={12} strokeWidth={2} />}>
+            <Badge tone={record.undone ? "neutral" : "success"} size="sm" icon={record.undone ? <Undo size={12} strokeWidth={2} /> : <Check size={12} strokeWidth={2} />}>
               {record.undone ? s.undone : s.applied}
             </Badge>
             {organizing && !record.undone && (
               <Button size="sm" variant="ghost" disabled={!ready} onClick={() => void undoMove(runId, visual, record.result)}>
-                <Undo2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                <Undo size={14} strokeWidth={1.75} aria-hidden="true" />
                 {s.undo}
               </Button>
             )}

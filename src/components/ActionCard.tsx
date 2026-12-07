@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { BadgeCheck } from "lucide-react";
+import { BadgeCheck } from "@keyline-icons/react";
 import { Button } from "@/components/arc/button/button";
 import type { Action } from "@/data/types";
 import { texts } from "@/i18n";

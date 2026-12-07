@@ -11,7 +11,9 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+  /* O cartão não é um controle, então não pega o hover rápido de index.css: as mesmas durações vêm aqui. */
   .card:hover {
+    --duration-fast: 60ms;
     border-color: var(--border-strong);
   }
 }

@@ -1,5 +1,5 @@
 import { memo, useEffect, useId, useRef, type ReactNode } from "react";
-import { Bot, Brain, Check, CircleAlert, CircleMinus, Eye, Globe, LoaderCircle, ShieldCheck, X } from "lucide-react";
+import { Bot, Brain, Check, CircleAlert, CircleMinus, Eye, Globe, LoaderCircle, ShieldCheck, X } from "@keyline-icons/react";
 import { desktop, diagnosticsReport, openLink } from "@/agent/bridge";
 import { answerApproval, answerInput, type InputAnswer } from "@/agent/control";
 import { cleanSearch, isInternalStep, isSearchStep, isTechnicalError } from "@/agent/agentSteps";

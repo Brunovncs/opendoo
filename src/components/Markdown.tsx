@@ -1,5 +1,5 @@
 import { Fragment, memo, useMemo, type ReactNode } from "react";
-import { CircleAlert, CircleCheck, ExternalLink, Info, TriangleAlert } from "lucide-react";
+import { CircleAlert, CircleCheck, SquareArrowOutUpRight, Info, TriangleAlert } from "@keyline-icons/react";
 import { openLink } from "@/agent/bridge";
 import { Badge, type BadgeTone } from "@/components/arc/badge/badge";
 import { splitBlocks, type MarkdownBlock } from "./markdownBlocks";
@@ -183,7 +183,7 @@ function LinkButton({ label, url }: { label: string; url: string }) {
   return (
     <button type="button" className={styles.link} title={host} onClick={() => openLink(url)}>
       {label}
-      <ExternalLink size={12} strokeWidth={1.75} aria-hidden="true" />
+      <SquareArrowOutUpRight size={12} strokeWidth={1.75} aria-hidden="true" />
     </button>
   );
 }

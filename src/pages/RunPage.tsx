@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft } from "lucide-react";
+import { ArrowDown, ArrowLeft } from "@keyline-icons/react";
 import { RunStatusBadge } from "@/components/RunStatusBadge";
 import { ModelPicker } from "@/components/agents/ModelPicker";
 import { Transcript } from "@/components/Transcript";

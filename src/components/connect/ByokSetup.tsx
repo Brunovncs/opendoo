@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { KeyRound } from "lucide-react";
+import { KeyRound } from "@keyline-icons/react";
 import { cloudKeyDelete, cloudKeySave } from "@/agent/bridge";
 import { friendlyError } from "@/agent/errors";
 import { Alert } from "@/components/arc/alert/alert";

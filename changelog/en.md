@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The sidebar can be collapsed: it keeps only the logo and the icons, and each one's name shows when you hover it. Open and collapse it with the button next to the name, with the logo or with Ctrl+B. OpenDoo remembers your choice.
+- New icons across the app, lighter and drawn the same way.
+- Buttons, links and cards react right away when you hover them, and the sidebar's tooltips show up with almost no wait.
+
 ## 0.6.0
 
 - The next step at the end of an analysis says what the other action adds and has a "Start now" button. After the click, the same card shows the progress and, at the end, the verdict of the other conversation, with the way to it. A conversation started this way has a link back at the top.

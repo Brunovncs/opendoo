@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { LoaderCircle, Play } from "lucide-react";
+import { LoaderCircle, Play } from "@keyline-icons/react";
 import { Button } from "@/components/arc/button/button";
 import { actionById } from "@/data/catalog";
 import { texts } from "@/i18n";

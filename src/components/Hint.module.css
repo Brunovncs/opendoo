@@ -1,0 +1,5 @@
+/* As transições do Tooltip do Arc leem estas durações: mais curtas, a dica entra e sai sem arrastar. */
+.hint {
+  --duration-instant: 60ms;
+  --duration-fast: 80ms;
+}

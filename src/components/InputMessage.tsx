@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Check, CircleAlert, LockKeyhole, MessageSquareText, ShieldCheck } from "lucide-react";
+import { Check, CircleAlert, Lock, MessageSquareLines, ShieldCheck } from "@keyline-icons/react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
@@ -52,7 +52,7 @@ type Request = Extract<RunMessage, { kind: "input" }>;
 export function InputMessage({ message, onAnswer }: { message: Request; onAnswer: (answer: InputAnswer | null) => void }) {
   const { field } = message;
   const secret = field.kind === "secret";
-  const Icon = secret ? LockKeyhole : MessageSquareText;
+  const Icon = secret ? Lock : MessageSquareLines;
 
   if (message.status !== "pending") {
     return (
@@ -94,7 +94,7 @@ function PendingInput({ message, onAnswer }: { message: Request; onAnswer: (answ
   const [entry, setEntry] = useState<{ status: "editing"; error?: string } | { status: "checking" }>({ status: "editing" });
   const busy = entry.status === "checking";
   const error = entry.status === "editing" ? entry.error : undefined;
-  const Icon = secret ? LockKeyhole : MessageSquareText;
+  const Icon = secret ? Lock : MessageSquareLines;
   const s = t();
 
   const submit = async (event: FormEvent) => {

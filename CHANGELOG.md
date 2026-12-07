@@ -1,5 +1,11 @@
 # Changelog
 
+## Não lançado
+
+- A barra lateral pode ser recolhida: fica só com a logo e os ícones, e o nome de cada um aparece ao passar o mouse. Abra e recolha pelo botão ao lado do nome, pela logo ou com Ctrl+B. O OpenDoo lembra a sua escolha.
+- Ícones novos em todo o app, mais leves e do mesmo desenho.
+- Botões, links e cartões reagem na hora ao passar o mouse, e as dicas da barra lateral aparecem quase sem espera.
+
 ## 0.6.0
 
 - O próximo passo no fim de uma análise diz o que a outra ação acrescenta e tem o botão "Começar agora". Depois do clique, o mesmo cartão mostra o andamento e, no fim, o veredito da outra conversa, com o caminho até ela. A conversa começada assim tem no topo o link de volta.

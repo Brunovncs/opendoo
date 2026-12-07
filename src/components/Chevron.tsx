@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@keyline-icons/react";
 import styles from "./Chevron.module.css";
 
 /**

@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@keyline-icons/react";
 import { actionById } from "@/data/catalog";
 import { formatWhen } from "@/lib/format";
 import { href } from "@/lib/router";

@@ -1,5 +1,11 @@
 # Changelog
 
+## Sin publicar
+
+- La barra lateral se puede contraer: queda solo con el logo y los íconos, y el nombre de cada uno aparece al pasar el mouse. Ábrela y contráela con el botón junto al nombre, con el logo o con Ctrl+B. OpenDoo recuerda tu elección.
+- Íconos nuevos en toda la app, más livianos y del mismo dibujo.
+- Botones, enlaces y tarjetas reaccionan al instante al pasar el mouse, y las sugerencias de la barra lateral aparecen casi sin espera.
+
 ## 0.6.0
 
 - El siguiente paso al final de un análisis dice lo que agrega la otra acción y tiene el botón "Empezar ahora". Después del clic, la misma tarjeta muestra el avance y, al final, el veredicto de la otra conversación, con el camino hasta ella. La conversación empezada así tiene arriba el enlace de vuelta.

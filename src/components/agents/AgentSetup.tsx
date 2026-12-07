@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { Check, Cloud, Cpu, Download, ExternalLink, KeyRound, LogIn, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, Cloud, Cpu, Download, SquareArrowOutUpRight, KeyRound, LogIn, RefreshCw, ShieldCheck, Bin } from "@keyline-icons/react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { Progress } from "@/components/arc/progress/progress";
@@ -645,7 +645,7 @@ function InstallChoice({ agent, install, checking, onInstall, onRefresh }: { age
         )}
         <div className={setup.actions}>
           <Button variant="secondary" size="sm" onClick={() => openLink(agent.install.page)}>
-            <ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
+            <SquareArrowOutUpRight size={14} strokeWidth={1.75} aria-hidden="true" />
             {s.installPage}
           </Button>
           <Button variant="ghost" size="sm" loading={checking} onClick={onRefresh}>
@@ -720,7 +720,7 @@ function Installed({ agent, version, managed, install, onUpdate, onRemove }: { a
               </>
             ) : (
               <Button variant="ghost" size="sm" onClick={() => setConfirming(true)}>
-                <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                <Bin size={14} strokeWidth={1.75} aria-hidden="true" />
                 {s.remove}
               </Button>
             )}

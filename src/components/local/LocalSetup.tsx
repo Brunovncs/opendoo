@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { Check, Cpu, Download, FlaskConical, RefreshCw, Search } from "lucide-react";
+import { Check, Cpu, Download, FlaskConical, RefreshCw, Search } from "@keyline-icons/react";
 import { downloadModel, downloadStatus, loadModel, unloadModel, type DownloadJob, type Hardware, type LocalModel } from "@/agent/bridge";
 import { dismissRuntimeError, requestRuntimeOp, useRuntimeOp, type RuntimeOp } from "@/agent/localRuntime";
 import { testTools } from "@/agent/modelRunner";

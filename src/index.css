@@ -48,6 +48,16 @@ a {
   color: inherit;
 }
 
+/* O hover entra rápido e sai no ritmo normal: com o ponteiro em cima, um controle (e o que está dentro dele) usa durações
+   curtas; ao sair, as durações voltam e a volta é suave. Só controles: no body ou numa página, valeria para tudo. */
+@media (hover: hover) and (pointer: fine) {
+  :where(a, button, summary, label, input, textarea, select, [role="button"], [role="tab"], [role="option"], [role="radio"], [role="checkbox"], [role="switch"], [role^="menuitem"]):hover {
+    --duration-instant: 40ms;
+    --duration-fast: 60ms;
+    --duration-standard: 90ms;
+  }
+}
+
 /* O tom de um item vira uma cor só; cada desenho escolhe se ela pinta o texto, o fundo ou a borda. Sem tom, cada um
    fica no seu neutro. */
 [data-tone="success"] {

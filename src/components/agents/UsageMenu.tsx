@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, RefreshCw } from "lucide-react";
+import { ChevronRight, RefreshCw } from "@keyline-icons/react";
 import type { AgentUsage, UsageWindow } from "@/agent/bridge";
 import { planUsage } from "@/agent/useAgents";
 import { Button } from "@/components/arc/button/button";

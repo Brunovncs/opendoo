@@ -258,3 +258,21 @@ moderation are never retried. Local AI isn't retried: a runtime that isn't runni
 
 **Revisit if** long silent tools (big installs, backups) get stopped. The limit with a tool open would grow, or the tool
 would report progress.
+
+## 26. Icons from Keyline; the sidebar can collapse to icons
+
+The app draws its icons with `@keyline-icons/react` (MIT, one 24 px grid with a 2 px keyline, the same props as
+Lucide). The components vendored in `src/components/arc/` keep `lucide-react`, which they import themselves: a few
+of their glyphs (a dialog's close, a select's chevron) stay Lucide, close enough on the same grid. The sidebar can
+collapse to 72 px with the logo on top and only the icons; each name moves to a tooltip and stays in the link for
+screen readers. It opens from the logo, the button beside the name, or Ctrl+B, and the choice is a setting
+(`sidebarCollapsed`). Below 760 px it changes nothing: the bottom bar stays.
+
+Hover feedback comes in fast and leaves at the normal pace: while the pointer is on a control, `src/index.css` shortens
+the duration tokens for it and what's inside it (40/60/90 ms instead of 120/160/240), and they come back when it leaves.
+The sidebar's tooltips are `Hint`, which wraps Radix itself with the Arc tooltip's look (60 ms before showing): the Arc
+`Tooltip` waits 250 ms and can't be changed. `Hint.tsx` is the second file, after `ModelPicker.tsx`, allowed to import
+Radix outside `arc/`.
+
+**Revisit if** the leftover Lucide glyphs in `arc/` stand out. They would be swapped by wrapping those components,
+never by editing them.

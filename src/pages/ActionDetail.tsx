@@ -1,5 +1,5 @@
 import { openLink } from "@/agent/bridge";
-import { ArrowLeft, BadgeCheck, Ban, Check } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Ban, Check } from "@keyline-icons/react";
 import { ActionIcon } from "@/components/ActionIcon";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { McpRow } from "@/components/McpRow";

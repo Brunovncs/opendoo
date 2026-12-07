@@ -43,7 +43,7 @@ export const initialState: AppState = {
   installedMcps: [],
   runs: [],
   onboarded: false,
-  settings: { name: "", theme: "dark", accent: "neutral", checkUpdates: true, keySound: false, notify: true },
+  settings: { name: "", theme: "dark", accent: "neutral", checkUpdates: true, keySound: false, notify: true, sidebarCollapsed: false },
   connection: {
     mode: null,
     openrouter: initialOpenRouter,
@@ -422,6 +422,7 @@ export function load(): Loaded {
     checkUpdates: typeof savedSettings.checkUpdates === "boolean" ? savedSettings.checkUpdates : initialState.settings.checkUpdates,
     keySound: typeof savedSettings.keySound === "boolean" ? savedSettings.keySound : initialState.settings.keySound,
     notify: typeof savedSettings.notify === "boolean" ? savedSettings.notify : initialState.settings.notify,
+    sidebarCollapsed: typeof savedSettings.sidebarCollapsed === "boolean" ? savedSettings.sidebarCollapsed : initialState.settings.sidebarCollapsed,
   };
 
   const handled = new Set<string>(["installed", "favorites", "customCategories", "installedMcps", "settings", "onboarded", "connection", "runs", "schema"]);

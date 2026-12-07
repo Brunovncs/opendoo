@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Check } from "lucide-react";
+import { Check } from "@keyline-icons/react";
 import { TitleWithInfo } from "../InfoTip";
 import setup from "./setup.module.css";
 

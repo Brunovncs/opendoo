@@ -259,6 +259,8 @@ export interface Settings {
   keySound: boolean;
   /** Avisos do Windows quando a janela está sem foco (pedido de confirmação, fim de uma conversa). Ligado por padrão. */
   notify: boolean;
+  /** A barra lateral só com os ícones (Ctrl+B). Aberta por padrão; no celular não muda nada. */
+  sidebarCollapsed: boolean;
 }
 
 export interface AppState {

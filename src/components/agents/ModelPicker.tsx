@@ -1,5 +1,5 @@
 import * as SelectPrimitive from "@radix-ui/react-select";
-import { Check, ChevronDown, ChevronUp } from "lucide-react";
+import { Check, ChevronDown, ChevronUp } from "@keyline-icons/react";
 import { useAgentModels } from "@/agent/useAgents";
 import { agentById, type AgentId } from "@/data/agents";
 import list from "@/components/arc/select/select.module.css";
