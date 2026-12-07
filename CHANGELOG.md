@@ -1,6 +1,6 @@
 # Changelog
 
-## Não lançado
+## 0.5.5
 
 - "Liberar espaço nas minhas pastas" também virou blocos: os instaladores antigos de Downloads e os seus maiores arquivos aparecem do tamanho que ocupam, e um botão manda para a Lixeira o que você marcou. Só os instaladores (.exe e .msi) vêm marcados.
 
