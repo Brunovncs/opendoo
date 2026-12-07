@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
 
 - The sidebar can be collapsed: it keeps only the logo and the icons, and each one's name shows when you hover it. Open and collapse it with the button next to the name, with the logo or with Ctrl+B. OpenDoo remembers your choice.
 - New icons across the app, lighter and drawn the same way.

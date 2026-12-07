@@ -1,6 +1,6 @@
 # Changelog
 
-## Sin publicar
+## 0.6.1
 
 - La barra lateral se puede contraer: queda solo con el logo y los íconos, y el nombre de cada uno aparece al pasar el mouse. Ábrela y contráela con el botón junto al nombre, con el logo o con Ctrl+B. OpenDoo recuerda tu elección.
 - Íconos nuevos en toda la app, más livianos y del mismo dibujo.

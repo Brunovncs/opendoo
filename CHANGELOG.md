@@ -1,6 +1,6 @@
 # Changelog
 
-## Não lançado
+## 0.6.1
 
 - A barra lateral pode ser recolhida: fica só com a logo e os ícones, e o nome de cada um aparece ao passar o mouse. Abra e recolha pelo botão ao lado do nome, pela logo ou com Ctrl+B. O OpenDoo lembra a sua escolha.
 - Ícones novos em todo o app, mais leves e do mesmo desenho.
