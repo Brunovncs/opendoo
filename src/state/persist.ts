@@ -115,6 +115,13 @@ export function write(storage: Storage, state: AppState): boolean {
     }
     clearLoadDamage();
   }
+  try {
+    moveOldRuns(storage, state.runs);
+  } catch (error) {
+    // Sem espaço nem para uma conversa a mais: nada é cortado, o salvo antigo continua inteiro.
+    setWarning(isQuota(error) ? "full" : "failed");
+    return false;
+  }
   for (const [i, level] of levels.entries()) {
     const next = compact(state, level.prune, level.keepRuns);
     try {
@@ -135,6 +142,36 @@ export function write(storage: Storage, state: AppState): boolean {
   }
   setWarning("full");
   return false;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * Até a 0.5.5 as conversas ficavam dentro da chave principal. Na primeira gravação depois dela, cada conversa vai para
+ * a sua chave e sai da principal logo em seguida: o histórico nunca ocupa o dobro do espaço (o que estouraria a cota e
+ * levaria os níveis de corte a apagar conversas), e uma gravação interrompida no meio deixa cada conversa em um dos
+ * dois lugares, que o `load` lê juntos.
+ */
+function moveOldRuns(storage: Storage, runs: Run[]) {
+  const raw = storage.getItem(STORAGE_KEY);
+  if (raw === null || raw === lastBase || !raw.includes('"runs"')) return;
+  let base: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed) || !Array.isArray(parsed.runs)) return;
+    base = parsed;
+  } catch {
+    return;
+  }
+  let left = base.runs as unknown[];
+  for (const run of runs) {
+    const rest = left.filter(r => !(isRecord(r) && r.id === run.id));
+    if (rest.length === left.length) continue;
+    storage.setItem(runKey(run.id), JSON.stringify(run));
+    written.set(run.id, run);
+    left = rest;
+    storage.setItem(STORAGE_KEY, JSON.stringify({ ...base, runs: left }));
+  }
 }
 
 /** As conversas primeiro, a chave principal depois: o índice nunca aponta para uma conversa que não foi gravada. */

@@ -109,6 +109,41 @@ describe("gravação por conversa (T5)", () => {
     expect(JSON.parse(damaged!.raw!).conversas).toEqual({ ruim: "{quebrado" });
   });
 
+  it("uma conversa que é JSON mas não dá para ler também vai para a cópia de segurança", () => {
+    const odd = JSON.stringify({ ...run("estranha"), status: "de-outra-versao" });
+    memory.set(STORAGE_KEY, JSON.stringify({ runIds: ["boa", "estranha"] }));
+    memory.set(runKey("boa"), JSON.stringify(run("boa")));
+    memory.set(runKey("estranha"), odd);
+    const { state, damaged } = load();
+    expect(state.runs.map(r => r.id)).toEqual(["boa"]);
+    expect(JSON.parse(damaged!.raw!).conversas).toEqual({ estranha: odd });
+  });
+
+  it("a primeira gravação depois da 0.5.5 não apaga conversas quando o histórico ocupa mais da metade do espaço", () => {
+    const old = Array.from({ length: 50 }, (_, i) => ({ ...run(`q${i}`, [text("m", "x".repeat(2_000))]), startedAt: 100 - i }));
+    const blob = JSON.stringify({ favorites: [], runs: old });
+    // Cabe o salvo antigo inteiro e mais um pouco, mas não duas cópias dele.
+    const quota = Math.round(blob.length * 1.3);
+    const used = () => [...memory].reduce((n, [k, v]) => n + k.length + v.length, 0);
+    const limited = {
+      ...storage,
+      get length() {
+        return memory.size;
+      },
+      setItem: (key: string, value: string) => {
+        const before = memory.get(key);
+        if (used() - (before === undefined ? 0 : key.length + before.length) + key.length + value.length > quota) throw new DOMException("cheio", "QuotaExceededError");
+        memory.set(key, value);
+      },
+    } as Storage;
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: limited });
+    memory.set(STORAGE_KEY, blob);
+    const { state } = load();
+    expect(write(limited, state)).toBe(true);
+    expect(JSON.parse(memory.get(STORAGE_KEY)!).runIds).toHaveLength(50);
+    expect(old.every(r => memory.has(runKey(r.id)))).toBe(true);
+  });
+
   it("execução barrada antiga vira engine none", () => {
     memory.set(STORAGE_KEY, JSON.stringify({ runs: [{ ...run("b"), status: "blocked", engine: "local", history: [] }] }));
     const saved = load().state.runs[0]!;

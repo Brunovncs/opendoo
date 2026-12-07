@@ -364,12 +364,14 @@ export function load(): Loaded {
   const fields: string[] = [];
   // O formato de agora: a ordem das conversas aqui, cada uma na sua chave (storage.ts).
   const brokenRuns: Record<string, string> = {};
-  if (saved.runs === undefined && Array.isArray(saved.runIds)) saved = { ...saved, runs: readRuns(saved.runIds, brokenRuns) };
+  /** O texto de cada conversa lida da sua chave: uma que não passar na leitura vai assim para a cópia de segurança. */
+  const fromKeys: Record<string, string> = {};
+  if (saved.runs === undefined && Array.isArray(saved.runIds)) saved = { ...saved, runs: readRuns(saved.runIds, brokenRuns, fromKeys) };
   // Conversas gravadas na sua chave que o índice não lista: uma versão anterior (que não conhece as chaves) gravou por
   // cima. Voltam, senão a próxima gravação as apagaria.
   if (Array.isArray(saved.runs)) {
     const listed = new Set(saved.runs.flatMap(r => (isRecord(r) && isString(r.id) ? [r.id] : [])));
-    const orphans = readRuns(savedRunIds(localStorage).filter(id => !listed.has(id)), brokenRuns);
+    const orphans = readRuns(savedRunIds(localStorage).filter(id => !listed.has(id)), brokenRuns, fromKeys);
     if (orphans.length) saved = { ...saved, runs: [...saved.runs, ...orphans].sort((a, b) => startedAt(b) - startedAt(a)).slice(0, 50) };
   }
   if (Object.keys(brokenRuns).length) fields.push("runs");
@@ -462,6 +464,12 @@ export function load(): Loaded {
       ),
     ),
   };
+  // Uma conversa que é JSON mas não passou na leitura sairia do armazenamento na próxima gravação: vai junto.
+  if (fields.includes("runs")) {
+    const kept = new Set(state.runs.map(r => r.id));
+    const offered = Array.isArray(saved.runs) ? saved.runs.flatMap(r => (isRecord(r) && isString(r.id) ? [r.id] : [])) : [];
+    for (const id of offered) if (!kept.has(id) && fromKeys[id] !== undefined) brokenRuns[id] = fromKeys[id];
+  }
   // A cópia de segurança leva também as conversas que não deu para ler, como estavam.
   const backup = Object.keys(brokenRuns).length ? JSON.stringify({ principal: raw, conversas: brokenRuns }) : raw;
   return { state, damaged: fields.length ? { raw: backup, fields } : null, ...(newer ? { newer } : {}) };
@@ -470,12 +478,14 @@ export function load(): Loaded {
 const startedAt = (run: unknown) => (isRecord(run) && typeof run.startedAt === "number" ? run.startedAt : 0);
 
 /** As conversas do índice. Uma que não é JSON fica em `broken`; uma que sumiu (gravação interrompida) fica de fora. */
-function readRuns(ids: unknown[], broken: Record<string, string>): unknown[] {
+function readRuns(ids: unknown[], broken: Record<string, string>, texts: Record<string, string>): unknown[] {
   return ids.filter(isString).flatMap(id => {
     const text = localStorage.getItem(runKey(id));
     if (text === null) return [];
     try {
-      return [JSON.parse(text) as unknown];
+      const run: unknown = JSON.parse(text);
+      texts[id] = text;
+      return [run];
     } catch {
       broken[id] = text;
       return [];
