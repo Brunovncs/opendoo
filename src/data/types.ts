@@ -15,14 +15,14 @@ export interface Category {
 }
 
 /** Os grupos de ferramentas que o próprio OpenDoo serve como MCP (`opendoo --mcp <grupo>`, em src-tauri). */
-export type BuiltinGroup = "pc" | "net" | "files" | "docs" | "printers" | "link" | "calendar";
+type BuiltinGroup = "pc" | "net" | "files" | "docs" | "printers" | "link" | "calendar" | "guide" | "find" | "organize" | "backup";
 
 /**
  * Como o OpenDoo roda o MCP no app desktop. `npm`: um pacote público com `npx -y <package>`, numa versão fixada.
  * `builtin`: um grupo de ferramentas do próprio OpenDoo, sem baixar nada. Argumentos e variáveis aceitam {data},
  * {home}, {downloads}, {documents} e {desktop}.
  */
-export type McpRuntime =
+type McpRuntime =
   | {
       kind: "npm";
       package: string;
@@ -53,10 +53,13 @@ export interface Mcp {
 export type Tone = "success" | "warning" | "danger" | "neutral";
 
 /**
- * Um bloco visual na conversa, no lugar de mais uma linha de "usei a ferramenta tal": medidores, a divisão do
- * disco, uma lista curta ou um veredito. Montado do resultado de uma ferramenta.
+ * Um bloco visual na conversa, no lugar de mais uma linha de "usei a ferramenta tal": montado do resultado de uma
+ * ferramenta. Ou só se lê (`ReadVisual`), ou a pessoa usa (`UseVisual`: passos, próxima ação, arquivos, escolha).
  */
-export type Visual =
+export type Visual = ReadVisual | UseVisual;
+
+/** Blocos de leitura: medidores, a divisão do disco, uma lista curta, um veredito... */
+export type ReadVisual =
   | { type: "meters"; title: string; items: { label: string; percent: number; caption: string; tone?: Tone }[] }
   | { type: "breakdown"; title: string; caption?: string; unit: string; segments: { label: string; value: number; tone?: Tone | "accent" | "free" }[] }
   | { type: "list"; title: string; caption?: string; items: { label: string; meta?: string; badge?: string; tone?: Tone }[] }
@@ -65,20 +68,65 @@ export type Visual =
   | { type: "bars"; title: string; caption?: string; items: { label: string; value: number; display?: string; tone?: Tone }[] }
   /** Previsão por dia: máxima e mínima, chance de chuva e o tempo em uma palavra. */
   | { type: "forecast"; title: string; caption?: string; days: { label: string; max: number; min: number; rain?: number; rainMm?: number; sky: Sky }[] }
-  | ChoiceVisual;
+  /** Números soltos em blocos pequenos, cada um com o rótulo embaixo: o resumo do PC, o placar da segurança, o Wi-Fi. */
+  | { type: "facts"; title: string; caption?: string; items: { label: string; value: string; detail?: string; tone?: Tone }[] }
+  /** Tabela curta (códigos de erro, DNS, drivers). O selo, se houver, fecha a linha. */
+  | { type: "table"; title: string; caption?: string; columns: string[]; rows: { cells: string[]; badge?: string; tone?: Tone }[] }
+  /** Uma marca por ocorrência nos últimos `days` dias até `end` (AAAA-MM-DD), uma faixa por tipo de evento. */
+  | { type: "timeline"; title: string; caption?: string; days: number; end: string; series: { label: string; tone: Tone; dates: string[] }[] }
+  /** O caminho até a internet: cada ligação entre dois pontos respondeu, demorou, falhou ou nem foi testada. */
+  | { type: "path"; title: string; caption?: string; nodes: { label: string; meta?: string }[]; links: ("ok" | "slow" | "bad" | "unknown")[] }
+  /** Barras deitadas na mesma escala, para comparar (contratado, ligação do Wi-Fi, medido). */
+  | { type: "scale"; title: string; caption?: string; items: { label: string; value: number; display: string; tone?: Tone }[] };
+
+/** Blocos de usar: ficam com a conversa por perto (o passo que os montou e se dá para clicar agora). */
+export type UseVisual = GuideVisual | ChoiceVisual;
+
+/**
+ * Blocos que a pessoa usa, e não só lê: passos para marcar e responder se resolveu, a próxima ação para começar e
+ * arquivos encontrados para mostrar na pasta ou abrir.
+ */
+export type GuideVisual =
+  | { type: "steps"; title: string; items: { label: string; detail?: string }[]; question?: string }
+  | { type: "next"; items: { actionId: string; reason: string }[] }
+  | { type: "found"; title: string; caption?: string; items: FoundItem[] };
+
+export interface FoundItem {
+  path: string;
+  name: string;
+  place: string;
+  meta: string;
+  /** Na Lixeira: só dá para restaurar por lá. */
+  recycled?: boolean;
+  badge?: string;
+}
+
+/**
+ * De onde vem o bloco de escolha e o que o botão faz: no agenticdisk, aplicar o plano `planId`; nas ferramentas de
+ * arquivos, mandar para a Lixeira, arrumar Downloads ou copiar o backup, no MCP que montou o bloco (`mcpId`: o
+ * file-scout ou um MCP estreito, que nunca sobe a Lixeira).
+ */
+type ChoiceSource = { source: "agenticdisk"; planId: string } | { source: "files"; kind: ChoiceFilesKind; mcpId: string };
+
+export type ChoiceFilesKind = "recycle" | "organize" | "backup";
 
 /**
  * Um plano em que a pessoa marca o que fazer: marcar é responder as perguntas do plano e aprovar a lista. `tiles`
  * desenha cada item do tamanho do espaço que ocupa (planos de espaço); `list`, uma linha por item, para o que não tem
  * tamanho e precisa de explicação (ajustes, programas, drivers).
  */
-export interface ChoiceVisual {
+export type ChoiceVisual = ChoiceSource & ChoiceBody;
+
+export interface ChoiceBody {
   type: "choice";
-  mcpId: "agenticdisk" | "file-scout";
-  plan: string;
   goal: string;
   layout: "tiles" | "list";
   groups: ChoiceGroup[];
+  /**
+   * Para onde vai a cópia do backup (files_backup_plan): o botão só copia se o marcado couber no espaço livre. Sem
+   * destino que exista, ou no próprio disco do Windows (que a formatação apaga), o bloco não copia.
+   */
+  destination?: { path: string; exists: boolean; freeGb?: number; note?: string; windowsDisk?: boolean };
 }
 
 export interface ChoiceGroup {
@@ -105,6 +153,11 @@ export interface ChoiceItem {
   checked: boolean;
   badge?: string;
   badgeTone?: Tone;
+  /** Onde o item está, quando o nome sozinho não basta ("Documentos › TCC"). Aparece embaixo do nome no bloco. */
+  place?: string;
+  /** Arrumar Downloads: os arquivos do grupo e a pasta para onde eles vão (files_move). */
+  files?: string[];
+  to?: string;
 }
 
 export type Sky = "sun" | "partly" | "cloud" | "fog" | "drizzle" | "rain" | "storm" | "snow";

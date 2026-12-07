@@ -16,47 +16,74 @@ use tokio::{
 
 /// A próxima linha, sem o `\n` (nem o `\r`). Bytes que não são UTF-8 viram `�` em vez de encerrar a leitura: no
 /// Windows em português o cmd e o npx escrevem em cp850, e uma linha acentuada não pode dar o processo como fechado.
-/// `None` só no fim do arquivo ou num erro de leitura.
+/// `None` só no fim do arquivo ou num erro de leitura. Uma linha maior que `MAX_STDIO_LINE` volta cortada, com
+/// `LINE_CUT_MARK` no fim, e o resto dela é descartado até o `\n`.
 pub async fn read_line_lossy<R: AsyncBufRead + Unpin>(reader: &mut R, buf: &mut Vec<u8>) -> Option<String> {
+    read_line_capped(reader, buf, crate::limits::MAX_STDIO_LINE).await
+}
+
+async fn read_line_capped<R: AsyncBufRead + Unpin>(reader: &mut R, buf: &mut Vec<u8>, max: usize) -> Option<String> {
     buf.clear();
-    match reader.read_until(b'\n', buf).await {
-        Ok(0) | Err(_) => None,
-        Ok(_) => {
-            let mut line = buf.as_slice();
-            while let Some(rest) = line.strip_suffix(b"\n").or_else(|| line.strip_suffix(b"\r")) {
-                line = rest;
+    match (&mut *reader).take(max as u64 + 1).read_until(b'\n', buf).await {
+        Ok(0) | Err(_) => return None,
+        Ok(_) => {}
+    }
+    let cut = buf.len() > max && buf.last() != Some(&b'\n');
+    if cut {
+        buf.truncate(max);
+        // O resto da linha, aos pedaços, sem guardar.
+        let mut rest = Vec::new();
+        loop {
+            rest.clear();
+            match (&mut *reader).take(64 * 1024).read_until(b'\n', &mut rest).await {
+                Ok(0) | Err(_) => break,
+                Ok(_) if rest.last() == Some(&b'\n') => break,
+                Ok(_) => {}
             }
-            Some(String::from_utf8_lossy(line).into_owned())
         }
     }
+    let mut line = buf.as_slice();
+    while let Some(rest) = line.strip_suffix(b"\n").or_else(|| line.strip_suffix(b"\r")) {
+        line = rest;
+    }
+    let mut text = String::from_utf8_lossy(line).into_owned();
+    if cut {
+        text.push_str(crate::limits::LINE_CUT_MARK);
+    }
+    Some(text)
 }
 
 /// Como `Command::output`, mas numa árvore: no fim (ou no prazo) nada do que o processo abriu fica rodando. Um `.cmd`
 /// abre o node como filho, e encerrar só o cmd deixaria o node vivo. `None` se não abriu, falhou ou passou do prazo.
 pub async fn output(cmd: &mut Command, timeout: Duration) -> Option<Output> {
+    output_within(cmd, timeout).await.ok().flatten()
+}
+
+/// O mesmo `output`, para as ferramentas do `opendoo --mcp`, que rodam cada uma na sua thread, fora do runtime.
+/// `Ok(None)` se passou do prazo; `Err` se o programa nem abriu.
+pub fn output_blocking(cmd: std::process::Command, timeout: Duration) -> std::io::Result<Option<Output>> {
+    tauri::async_runtime::block_on(output_within(&mut Command::from(cmd), timeout))
+}
+
+async fn output_within(cmd: &mut Command, timeout: Duration) -> std::io::Result<Option<Output>> {
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut tree = Tree::spawn(cmd).ok()?;
-    let mut stdout = tree.stdout.take()?;
-    let mut stderr = tree.stderr.take()?;
+    let mut tree = Tree::spawn(cmd)?;
+    let (Some(mut stdout), Some(mut stderr)) = (tree.stdout.take(), tree.stderr.take()) else { return Err(std::io::ErrorKind::BrokenPipe.into()) };
     let run = async {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let (read_out, read_err) = tokio::join!(stdout.read_to_end(&mut out), stderr.read_to_end(&mut err));
-        read_out.ok()?;
-        read_err.ok()?;
-        let status = tree.wait().await.ok()?;
-        Some(Output { status, stdout: out, stderr: err })
+        read_out?;
+        read_err?;
+        let status = tree.wait().await?;
+        Ok(Output { status, stdout: out, stderr: err })
     };
-    tokio::time::timeout(timeout, run).await.ok()?
+    tokio::time::timeout(timeout, run).await.map_or(Ok(None), |r| r.map(Some))
 }
 
 /// Roda o comando com o stdio deste processo e devolve o código de saída. No Windows o filho fica num job só dele:
 /// quando este processo acaba (o agente o encerrou), o job leva junto o que o filho abriu.
 pub fn run_attached(mut cmd: std::process::Command) -> std::io::Result<i32> {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(NO_WINDOW);
-    }
+    std_hidden(&mut cmd);
     let mut child = cmd.stdin(Stdio::inherit()).stdout(Stdio::inherit()).stderr(Stdio::inherit()).spawn()?;
     #[cfg(windows)]
     let _job = {
@@ -68,6 +95,16 @@ pub fn run_attached(mut cmd: std::process::Command) -> std::io::Result<i32> {
 
 /// `CREATE_NO_WINDOW`: um CLI aberto pelo OpenDoo não mostra janela de console.
 pub const NO_WINDOW: u32 = 0x0800_0000;
+
+/// Sem janela de console, para um `std::process::Command` (os que não precisam de async).
+pub fn std_hidden(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(NO_WINDOW);
+    }
+    cmd
+}
 
 /// Sem janela, e o processo morre se o `Child` sair de escopo.
 pub fn hidden(cmd: &mut Command) -> &mut Command {
@@ -241,6 +278,23 @@ mod lines_tests {
         assert_eq!(read_line_lossy(&mut reader, &mut buf).await.as_deref(), Some("terceira"));
         assert_eq!(read_line_lossy(&mut reader, &mut buf).await, None);
     }
+
+    /// Uma linha maior que o teto volta cortada com a marca; o resto dela some e a próxima linha vem inteira.
+    #[tokio::test]
+    async fn long_lines_are_cut() {
+        let mut input = b"curta\n".to_vec();
+        input.extend(std::iter::repeat_n(b'x', 200_000));
+        input.extend(b"\nseguinte\n");
+        let mut reader = BufReader::new(input.as_slice());
+        let mut buf = Vec::new();
+        assert_eq!(read_line_capped(&mut reader, &mut buf, 10).await.as_deref(), Some("curta"));
+        assert_eq!(read_line_capped(&mut reader, &mut buf, 10).await, Some(format!("xxxxxxxxxx{}", crate::limits::LINE_CUT_MARK)));
+        assert!(buf.capacity() < 1000, "guardou a linha inteira: {}", buf.capacity());
+        assert_eq!(read_line_capped(&mut reader, &mut buf, 10).await.as_deref(), Some("seguinte"));
+        // Exatamente no teto, com o `\n`, não é corte.
+        let mut reader = BufReader::new(&b"0123456789\n"[..]);
+        assert_eq!(read_line_capped(&mut reader, &mut buf, 10).await.as_deref(), Some("0123456789"));
+    }
 }
 
 #[cfg(all(test, windows))]
@@ -286,6 +340,19 @@ mod tests {
         cmd.args(["/c", "echo oi"]);
         let out = output(&mut cmd, Duration::from_secs(10)).await.expect("echo");
         assert!(out.status.success() && String::from_utf8_lossy(&out.stdout).trim() == "oi");
+    }
+
+    /// Como as ferramentas do `--mcp` chamam: fora do runtime, separando "não abriu" de "passou do prazo".
+    #[test]
+    fn output_blocking_tells_late_from_missing() {
+        let mut cmd = std::process::Command::new("cmd");
+        cmd.args(["/c", "echo oi"]);
+        let out = output_blocking(cmd, Duration::from_secs(10)).expect("abriu").expect("no prazo");
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "oi");
+        let mut cmd = std::process::Command::new("cmd");
+        cmd.args(["/c", "ping -n 30 127.0.0.1 >nul"]);
+        assert!(output_blocking(cmd, Duration::from_millis(500)).expect("abriu").is_none());
+        assert!(output_blocking(std::process::Command::new("opendoo-nao-existe.exe"), Duration::from_secs(5)).is_err());
     }
 
     #[tokio::test]

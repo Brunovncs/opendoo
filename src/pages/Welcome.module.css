@@ -1,35 +1,3 @@
-.screen {
-  position: relative;
-  height: 100%;
-  overflow-y: auto;
-  background: var(--background);
-}
-
-.column {
-  position: relative;
-  display: grid;
-  gap: var(--space-8);
-  width: 100%;
-  max-width: 820px;
-  margin-inline: auto;
-  padding: var(--space-12) clamp(16px, 4vw, 32px);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
-  font-weight: 500;
-}
-
-.mark {
-  width: 30px;
-  height: 30px;
-  background: url("/opendoo.svg") center / contain no-repeat;
-}
-
 .top {
   display: flex;
   align-items: center;
@@ -52,11 +20,6 @@
   .skip:hover {
     color: var(--foreground);
   }
-}
-
-.hero {
-  display: grid;
-  gap: var(--space-3);
 }
 
 /* ---------- Tudo pronto: o primeiro uso ---------- */
@@ -102,12 +65,6 @@
 .firstSummary {
   color: var(--text-secondary);
   font-size: var(--text-sm);
-}
-
-.readyActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
 }
 
 @media (prefers-reduced-motion: reduce) {

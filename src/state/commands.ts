@@ -1,24 +1,27 @@
-import { chatPrompt, driveAgentRun, providedMcps, type AgentTurn } from "@/agent/agentRunner";
+import { driveAgentRun, type AgentTurn } from "@/agent/agentRunner";
 import { cloudKeyInfo } from "@/agent/bridge";
-import { actionHistory, chatHistory, driveModelRun } from "@/agent/runner";
+import { answerWithText } from "@/agent/control";
+import { actionHistory, chatHistory, driveModelRun } from "@/agent/modelRunner";
+import { agentPrompt, buildPrompt, chatPrompt } from "@/agent/prompts";
 import { agentById, agentName } from "@/data/agents";
-import { actionById } from "@/data/catalog";
+import { actionById, mcpsOf } from "@/data/catalog";
 import { byokProviders, type ByokProvider } from "@/data/connections";
-import { agentPrompt, buildPrompt } from "@/data/prompt";
 import { texts } from "@/i18n";
 import { navigate } from "@/lib/router";
 import { uid } from "@/lib/uid";
 import { isReady } from "./connection";
-import { describeVia, gate, type Gate } from "./metering";
-import { canResume } from "./runMachine";
-import { store } from "./storeRef";
+import { describeVia, gate, planWarning, type Gate } from "./metering";
+import { enqueue, queuedRuns, takeQueue } from "./queue";
+import { canResume, isActive } from "./runMachine";
+import { onStoreChange, store } from "./storeRef";
 import type { ChatMessage, Connection, Run, RunEngine, RunMessage } from "./types";
 
-type Body = Pick<Run, "messages"> & RunEngine;
+type Body = Pick<Run, "messages"> & Exclude<RunEngine, { engine: "none" }>;
 
 const t = texts({
   en: {
     notStarted: "Didn't start",
+    retryTold: "Try again from where you stopped.",
     seeOptions: "See the options",
     agentGone: "This AI left OpenDoo",
     agentGoneDetail: "The conversation started with an AI that OpenDoo no longer offers. Start a new conversation to continue.",
@@ -33,6 +36,7 @@ const t = texts({
   },
   "pt-BR": {
     notStarted: "Não começou",
+    retryTold: "Tente de novo de onde parou.",
     seeOptions: "Ver as opções",
     agentGone: "Esta IA saiu do OpenDoo",
     agentGoneDetail: "A conversa começou com uma IA que o OpenDoo não oferece mais. Comece uma conversa nova para continuar.",
@@ -47,6 +51,7 @@ const t = texts({
   },
   es: {
     notStarted: "No empezó",
+    retryTold: "Intenta de nuevo desde donde te quedaste.",
     seeOptions: "Ver las opciones",
     agentGone: "Esta IA ya no está en OpenDoo",
     agentGoneDetail: "La conversación empezó con una IA que OpenDoo ya no ofrece. Empieza una conversación nueva para continuar.",
@@ -84,7 +89,7 @@ function engineFor(connection: Connection, first: RunMessage, history: () => Cha
 }
 
 /** Começa uma execução com o modo de agora. Se o modo não estiver pronto, a execução fica barrada com o motivo. */
-function start(base: Pick<Run, "actionId" | "title">, build: (connection: Connection) => Body, turn: AgentTurn) {
+function start(base: Pick<Run, "actionId" | "title" | "from">, build: (connection: Connection) => Body, turn: AgentTurn) {
   const { get, dispatch } = store();
   const { connection } = get();
   const id = uid("run");
@@ -92,26 +97,30 @@ function start(base: Pick<Run, "actionId" | "title">, build: (connection: Connec
   const check = gate(connection);
   const startedAt = Date.now();
   if (!check.ok) {
-    // Sem motor pronto, a execução barrada guarda só a mensagem do limite; o motor registrado é o do modo escolhido.
+    // Sem motor pronto, a execução barrada guarda só a mensagem do limite e não tem motor.
     dispatch({
       type: "startRun",
-      run: { ...base, id, startedAt, status: "blocked", engine: "local", history: [], via, costNote: t().notStarted, messages: [{ id: uid("limit"), kind: "limit", ...check.limit }] },
+      run: { ...base, id, startedAt, status: "blocked", engine: "none", via, costNote: t().notStarted, messages: [{ id: uid("limit"), kind: "limit", ...check.limit }] },
     });
   } else {
     const body = build(connection);
     dispatch({ type: "startRun", run: { ...base, id, startedAt, status: "running", via, costNote: "", ...body } });
+    // Uma leitura velha mostrava o plano do agente esgotado: não barra (ele pode ter voltado), mas avisa.
+    const warning = body.engine === "agent" ? planWarning(connection) : null;
+    if (warning) dispatch({ type: "runAppend", runId: id, message: { id: uid("step"), kind: "step", label: warning, status: "done" } });
     if (body.engine === "agent") void driveAgentRun(id, turn);
     else void driveModelRun(id);
   }
   navigate({ name: "run", id });
 }
 
-function runAction(actionId: string) {
+/** `from`: a conversa cujo cartão de próximo passo começou esta. */
+function runAction(actionId: string, from?: string) {
   const action = actionById.get(actionId);
   if (!action) return;
   start(
-    { actionId, title: action.name },
-    connection => engineFor(connection, promptMessage(buildPrompt(action)), () => actionHistory(action), promptMessage(agentPrompt(action, providedMcps(action)))),
+    { actionId, title: action.name, ...(from ? { from } : {}) },
+    connection => engineFor(connection, promptMessage(buildPrompt(action)), () => actionHistory(action), promptMessage(agentPrompt(action, mcpsOf(action)))),
     { kind: "action" },
   );
 }
@@ -150,6 +159,8 @@ function engineGate(connection: Connection, run: Run): Gate | null {
         return gate({ ...connection, mode: "openrouter", openrouter: { ...connection.openrouter, model: { id: run.model, name: run.model } } });
       }
       return connection.byok?.provider === run.provider ? { ok: true } : null;
+    case "none":
+      return null;
   }
 }
 
@@ -166,49 +177,84 @@ async function keyGate(provider: ByokProvider): Promise<Gate> {
 /** Conversas esperando a resposta do cofre: um segundo envio no meio não vira duas mensagens. */
 const checking = new Set<string>();
 
+/**
+ * Uma mensagem nova na conversa. Com a IA trabalhando, ela não se perde: com um cartão de confirmação aberto, responde
+ * no lugar dele (o cartão fica como não permitido); senão espera na fila e vai quando a resposta terminar.
+ */
 function sendFollowUp(runId: string, text: string) {
+  const run = store().get().runs.find(r => r.id === runId);
+  if (!run) return;
+  if (isActive(run.status)) {
+    if (run.wait?.kind === "input") return;
+    if (run.status === "waiting" && answerWithText(runId, text)) return;
+    enqueue(runId, { text, shown: false });
+    return;
+  }
+  resume(runId, text, text);
+}
+
+/** `shown`: o que aparece na conversa como mensagem da pessoa; `null` quando o texto já está nela. */
+function resume(runId: string, text: string, shown: string | null) {
   const { runs, connection } = store().get();
   const run = runs.find(r => r.id === runId);
   if (!run || !canResume(run.status) || checking.has(runId)) return;
   const check = engineGate(connection, run);
   if (check) {
-    continueRun(runId, text, check);
+    continueRun(runId, text, shown, check);
     return;
   }
   if (run.engine !== "cloud" || run.provider === "openrouter") return;
   checking.add(runId);
   void keyGate(run.provider)
-    .then(result => continueRun(runId, text, result))
+    .then(result => continueRun(runId, text, shown, result))
     .finally(() => checking.delete(runId));
 }
 
-function continueRun(runId: string, text: string, check: Gate) {
+/**
+ * A resposta terminou com mensagens esperando: vão todas juntas, numa mensagem só (as da fila aparecem como a
+ * mensagem da pessoa; as escritas no lugar de um cartão já estão na conversa). Cancelada, a fila é descartada: a
+ * pessoa parou a conversa.
+ */
+function flushQueues() {
+  for (const runId of queuedRuns()) {
+    const run = store().get().runs.find(r => r.id === runId);
+    if (run && (isActive(run.status) || checking.has(runId))) continue;
+    const queued = takeQueue(runId);
+    if (run?.status !== "done" && run?.status !== "failed") continue;
+    const hidden = queued.filter(q => !q.shown).map(q => q.text);
+    resume(runId, queued.map(q => q.text).join(PARAGRAPH), hidden.length ? hidden.join(PARAGRAPH) : null);
+  }
+}
+
+const PARAGRAPH = "\n\n";
+
+onStoreChange(flushQueues);
+
+function continueRun(runId: string, text: string, shown: string | null, check: Gate) {
   const { get, dispatch } = store();
   const run = get().runs.find(r => r.id === runId);
   if (!run || !canResume(run.status)) return;
-  const message = { id: uid("user"), kind: "user" as const, text };
+  const message = shown === null ? null : { id: uid("user"), kind: "user" as const, text: shown };
   if (!check.ok) {
-    dispatch({ type: "runAppend", runId, message });
+    if (message) dispatch({ type: "runAppend", runId, message });
     dispatch({ type: "runAppend", runId, message: { id: uid("limit"), kind: "limit", ...check.limit } });
     return;
   }
-  dispatch({ type: "runAppend", runId, message });
-  dispatch({ type: "runEvent", runId, event: "resume" });
   // O que o OpenDoo fez fora da IA (uma escolha aplicada no bloco) vai junto, e só desta vez.
-  const told = run.note ? `${run.note}
-
-${text}` : text;
-  if (run.note) dispatch({ type: "runPatch", runId, patch: { note: null } });
-  if (run.engine === "agent") {
-    void driveAgentRun(runId, { kind: "text", text: chatPrompt(told) });
-    return;
-  }
-  dispatch({ type: "runPatch", runId, patch: { history: [...run.history, { role: "user", content: told }] } });
-  void driveModelRun(runId);
+  const told = run.note ? `${run.note}${PARAGRAPH}${text}` : text;
+  dispatch({ type: "followUp", runId, message, told });
+  if (run.engine === "agent") void driveAgentRun(runId, { kind: "text", text: chatPrompt(told) });
+  else void driveModelRun(runId);
 }
 
 
-const commands = { runAction, askAgent, sendFollowUp };
+/** "Tentar de novo" num erro: a conversa continua com um pedido só para a IA, sem mensagem nova na tela. */
+function retryRun(runId: string) {
+  resume(runId, t().retryTold, null);
+}
+
+/** Os mesmos comandos fora do React (testes, módulos sem tela). */
+export const commands = { runAction, askAgent, sendFollowUp, retryRun };
 
 /**
  * Operações de alto nível usadas pelas telas. Leem o estado na hora do clique, então não assinam o store: quem só

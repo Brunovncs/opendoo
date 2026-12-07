@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"fake-thread-1"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_0","type":"command_execution","command":"Get-ChildItem C:\\Users\\pessoa","aggregated_output":"","status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_0","type":"command_execution","command":"Get-ChildItem C:\\Users\\pessoa","aggregated_output":"Documentos\nDownloads","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Encontrei 2 pastas."}}
+{"type":"turn.completed","usage":{"input_tokens":200,"cached_input_tokens":0,"output_tokens":30}}

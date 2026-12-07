@@ -1,27 +1,35 @@
-import { memo, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Bot, Brain, Check, ChevronDown, CircleAlert, CircleMinus, Eye, Globe, LoaderCircle, ShieldCheck, X } from "lucide-react";
+import { memo, useEffect, useId, useRef, type ReactNode } from "react";
+import { Bot, Brain, Check, CircleAlert, CircleMinus, Eye, Globe, LoaderCircle, ShieldCheck, X } from "lucide-react";
+import { desktop, diagnosticsReport, openLink } from "@/agent/bridge";
 import { answerApproval, answerInput, type InputAnswer } from "@/agent/control";
 import { cleanSearch, isInternalStep, isSearchStep, isTechnicalError } from "@/agent/agentSteps";
 import { argLabel } from "@/agent/tools";
-import { InputView, VisualView } from "./blocks/Blocks";
-import { ChoiceView } from "./blocks/Choice";
-import { mcpVisuals } from "@/agent/visuals/fromTools";
+import { BlockView } from "./blocks";
+import { VisualView } from "./blocks/Blocks";
+import { isUseVisual } from "./blocks/visualKind";
 import { Alert } from "@/components/arc/alert/alert";
 import { Badge } from "@/components/arc/badge/badge";
-import { playKeySound } from "@/lib/keySound";
+import { useDisclosure } from "@/hooks/useDisclosure";
+import { pressKeySound } from "@/components/keySound";
 import { navigate, type Route } from "@/lib/router";
+import { capitalize } from "@/lib/text";
 import { Button } from "@/components/arc/button/button";
 import { actionById, mcps } from "@/data/catalog";
-import { withoutProposal } from "@/data/prompt";
+import { withoutProposal } from "@/agent/proposal";
 import { lang, locale, texts } from "@/i18n";
 import { useCommands } from "@/state/commands";
 import { useStoreSelector } from "@/state/context";
-import { store } from "@/state/storeRef";
-import type { LimitCta, Run, RunMessage, ToolTrace } from "@/state/types";
+import { canResume } from "@/state/runMachine";
+import type { ErrorFix, LimitCta, Run, RunMessage, ToolTrace } from "@/state/types";
 import { TextShimmer } from "@/components/arc/text-shimmer/text-shimmer";
-import { ActionIcon } from "./ActionIcon";
+import { Chevron } from "./Chevron";
+import { CopyButton } from "./CopyButton";
+import { InputMessage } from "./InputMessage";
+import conv from "./layout/convCard.module.css";
 import { Markdown } from "./Markdown";
 import { PromptBlock } from "./PromptBlock";
+import { StartCard } from "./StartCard";
+import { stepVisuals } from "./stepVisuals";
 import { tagTone } from "./statusTone";
 import { TechDetails } from "./TechDetails";
 import styles from "./Transcript.module.css";
@@ -50,11 +58,14 @@ const t = texts({
     done: "Done",
     request: "What the model asked for",
     result: "What came back",
-    addAndStart: "Adds it and starts",
     searched: (n: number) => (n === 1 ? "Searched the web once" : `Searched the web ${n} times`),
     searching: (n: number) => `Searching the web (${n})`,
     noAnswer: "didn't respond",
     failedPlain: "didn't work",
+    fix: (label: FixLabel) => ({ retry: "Try again", reconnect: "Connect again", otherModel: "Choose another model", otherAi: "Use another AI", settings: "Open settings", credits: "Add credits", node: "Download Node.js" })[label],
+    reference: (code: string) => `Error reference: ${code}`,
+    copyDiagnostics: "Copy diagnostics",
+    diagnosticsNote: "The diagnostics only go to your clipboard: nothing leaves your computer unless you paste it somewhere.",
   },
   "pt-BR": {
     conversation: "Conversa com o agente",
@@ -79,11 +90,14 @@ const t = texts({
     done: "Concluído",
     request: "Pedido do modelo",
     result: "O que voltou",
-    addAndStart: "Adiciona e começa",
     searched: (n: number) => (n === 1 ? "Pesquisou na web 1 vez" : `Pesquisou na web ${n} vezes`),
     searching: (n: number) => `Pesquisando na web (${n})`,
     noAnswer: "não respondeu",
     failedPlain: "não deu certo",
+    fix: (label: FixLabel) => ({ retry: "Tentar de novo", reconnect: "Conectar de novo", otherModel: "Escolher outro modelo", otherAi: "Usar outra IA", settings: "Abrir configurações", credits: "Adicionar créditos", node: "Baixar o Node.js" })[label],
+    reference: (code: string) => `Referência do erro: ${code}`,
+    copyDiagnostics: "Copiar diagnóstico",
+    diagnosticsNote: "O diagnóstico vai só para a área de transferência: nada sai do computador, a não ser que você cole em algum lugar.",
   },
   es: {
     conversation: "Conversación con el agente",
@@ -108,11 +122,14 @@ const t = texts({
     done: "Completado",
     request: "Lo que pidió el modelo",
     result: "Lo que volvió",
-    addAndStart: "La agrega y empieza",
     searched: (n: number) => (n === 1 ? "Buscó en la web 1 vez" : `Buscó en la web ${n} veces`),
     searching: (n: number) => `Buscando en la web (${n})`,
     noAnswer: "no respondió",
     failedPlain: "no funcionó",
+    fix: (label: FixLabel) => ({ retry: "Intentar de nuevo", reconnect: "Conectar de nuevo", otherModel: "Elegir otro modelo", otherAi: "Usar otra IA", settings: "Abrir la configuración", credits: "Agregar créditos", node: "Descargar Node.js" })[label],
+    reference: (code: string) => `Referencia del error: ${code}`,
+    copyDiagnostics: "Copiar diagnóstico",
+    diagnosticsNote: "El diagnóstico solo va al portapapeles: nada sale de tu computadora a menos que lo pegues en algún lugar.",
   },
 });
 
@@ -140,8 +157,8 @@ export function Transcript({ run }: { run: Run }) {
 type StepMessage = Extract<RunMessage, { kind: "step" }>;
 
 /** Buscas seguidas de um agente viram um grupo só ("Pesquisou na web 10 vezes"); uma busca sozinha fica como passo. */
-function grouped(messages: RunMessage[]): (RunMessage | StepMessage[])[] {
-  const out: (RunMessage | StepMessage[])[] = [];
+function grouped(messages: RunMessage[]): (RunMessage | [StepMessage, ...StepMessage[]])[] {
+  const out: (RunMessage | [StepMessage, ...StepMessage[]])[] = [];
   for (const m of messages) {
     const last = out[out.length - 1];
     if (isSearchStep(m) && Array.isArray(last)) last.push(m as StepMessage);
@@ -198,19 +215,14 @@ const MessageView = memo(function MessageView({ message, runId }: { message: Run
     case "step":
       return <StepView message={message} runId={runId} />;
     case "error":
-      return (
-        <div className={styles.limit}>
-          <Alert tone="danger" title={message.title}>
-            {message.detail}
-          </Alert>
-        </div>
-      );
+      return <ErrorView message={message} runId={runId} />;
     case "approval":
       return <ApprovalView message={message} runId={runId} />;
     case "input":
       return <InputMessageView message={message} runId={runId} />;
     case "visual":
-      return <VisualView visual={message.visual} />;
+      // Mensagens antigas, de antes dos blocos ficarem no passo: só os de ler; um de usar precisa do passo que o montou.
+      return isUseVisual(message.visual) ? null : <VisualView visual={message.visual} />;
     case "suggestions":
       return <SuggestionsView actionIds={message.actionIds} />;
     case "limit":
@@ -227,18 +239,66 @@ const MessageView = memo(function MessageView({ message, runId }: { message: Run
   }
 });
 
+/**
+ * Um erro com a ação que resolve (só no último, com a conversa parada: um botão velho no meio da conversa confunde) e,
+ * nos detalhes técnicos, a referência do erro e o diagnóstico para copiar.
+ */
+function ErrorView({ message, runId }: { message: Extract<RunMessage, { kind: "error" }>; runId: string }) {
+  const last = useStoreSelector(state => {
+    const run = state.runs.find(r => r.id === runId);
+    return Boolean(run && canResume(run.status) && run.messages.at(-1)?.id === message.id);
+  });
+  const { retryRun } = useCommands();
+  const diagnostics = desktop ? diagnosticsReport : null;
+  const fix = message.fix;
+  const s = t();
+  const apply = () => {
+    if (!fix) return;
+    if (fix.kind === "retry") retryRun(runId);
+    else if (fix.kind === "route") navigate(ctaRoute[fix.to]);
+    else openLink(fix.url);
+  };
+  return (
+    <div className={styles.limit}>
+      <Alert tone="danger" title={message.title}>
+        {message.detail}
+      </Alert>
+      {last && fix && (
+        <div>
+          <Button onClick={apply}>{s.fix(fix.kind === "retry" ? "retry" : fix.label)}</Button>
+        </div>
+      )}
+      {(message.reference || diagnostics) && (
+        <TechDetails>
+          {message.reference && <pre className={styles.approvalTech}>{s.reference(message.reference)}</pre>}
+          {diagnostics && (
+            <>
+              <p className={styles.approvalDetail}>{s.diagnosticsNote}</p>
+              <div>
+                <CopyButton value={diagnostics} label={s.copyDiagnostics} />
+              </div>
+            </>
+          )}
+        </TechDetails>
+      )}
+    </div>
+  );
+}
+
+type FixLabel = "retry" | Exclude<ErrorFix, { kind: "retry" }>["label"];
+
 /** Para onde leva o botão de um aviso de limite: conectar uma IA, ou as configurações. */
 const ctaRoute: Record<LimitCta, Route> = { connect: { name: "connect" }, settings: { name: "settings" } };
 
 function PromptView({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
+  const { open, buttonProps, panelProps } = useDisclosure();
   return (
     <div className={styles.prompt}>
-      <button type="button" className={styles.promptToggle} aria-expanded={open} onClick={() => setOpen(v => !v)}>
+      <button type="button" className={styles.promptToggle} {...buttonProps}>
         <span className={styles.promptTitle}>{t().actionInstructions}</span>
-        <ChevronDown size={16} strokeWidth={1.75} className={styles.chevron} data-open={open} aria-hidden="true" />
+        <Chevron open={open} className={styles.chevron} />
       </button>
-      {open && <PromptBlock text={text} />}
+      {open && <PromptBlock text={text} {...panelProps} />}
     </div>
   );
 }
@@ -265,12 +325,12 @@ function ApprovalView({ message, runId }: { message: Extract<RunMessage, { kind:
     <section
       ref={ref}
       tabIndex={-1}
-      className={styles.approval}
+      className={`${conv.card} ${styles.approval}`}
       data-status={message.status}
       role="group"
       aria-roledescription={s.approvalRole}
       aria-labelledby={titleId}
-      aria-describedby={detailId}
+      aria-describedby={message.detail ? detailId : undefined}
     >
       <div className={styles.approvalHead}>
         <ShieldCheck size={20} strokeWidth={1.75} className={styles.approvalIcon} aria-hidden="true" />
@@ -285,9 +345,11 @@ function ApprovalView({ message, runId }: { message: Extract<RunMessage, { kind:
               </Badge>
             )}
           </div>
-          <p id={detailId} className={styles.approvalDetail}>
-            {message.detail}
-          </p>
+          {message.detail && (
+            <p id={detailId} className={styles.approvalDetail}>
+              {message.detail}
+            </p>
+          )}
         </div>
       </div>
       {message.items && message.items.length > 0 && (
@@ -308,7 +370,7 @@ function ApprovalView({ message, runId }: { message: Extract<RunMessage, { kind:
             <Button
               variant="key"
               onClick={() => {
-                if (store().get().settings.keySound) playKeySound();
+                pressKeySound();
                 resolve(true);
               }}
             >
@@ -353,8 +415,8 @@ function approvalItemParts(label: string): { title: string; effect?: string; tag
     tags.push(tag.trim());
     return "";
   }).trim();
-  const split = /^([^:]{3,70}?):\s+(.+)$/.exec(text);
-  if (split && !/[\\/]/.test(split[1])) return { title: split[1], effect: split[2], tags };
+  const [, title, effect] = /^([^:]{3,70}?):\s+(.+)$/.exec(text) ?? [];
+  if (title && effect && !/[\\/]/.test(title)) return { title, effect, tags };
   return { title: text || label, tags };
 }
 
@@ -365,7 +427,7 @@ function ApprovalItem({ label, meta }: { label: string; meta?: string }) {
   const below = meta && meta.length > 40 ? meta : undefined;
   const side = below ? undefined : meta;
   const effectText = [parts.effect, below].filter(Boolean).join(" ");
-  const effect = effectText ? effectText[0].toUpperCase() + effectText.slice(1) : undefined;
+  const effect = effectText ? capitalize(effectText) : undefined;
   return (
     <li className={styles.approvalItem}>
       <span className={styles.approvalItemText}>
@@ -387,37 +449,27 @@ function ApprovalItem({ label, meta }: { label: string; meta?: string }) {
 }
 
 function InputMessageView({ message, runId }: { message: Extract<RunMessage, { kind: "input" }>; runId: string }) {
-  return <InputView message={message} onAnswer={(value: InputAnswer | null) => answerInput(runId, value)} />;
+  return <InputMessage message={message} onAnswer={(value: InputAnswer | null) => answerInput(runId, value)} />;
 }
 
 function ThinkingView({ message }: { message: Extract<RunMessage, { kind: "thinking" }> }) {
-  const [open, setOpen] = useState(false);
+  const { open, buttonProps, panelProps } = useDisclosure();
   const running = message.status === "running";
   const seconds = message.ms ? `${(message.ms / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 })} s` : null;
   return (
     <div className={styles.thinking}>
-      <button type="button" className={styles.thinkingToggle} aria-expanded={open} onClick={() => setOpen(v => !v)}>
+      <button type="button" className={styles.thinkingToggle} {...buttonProps}>
         <Brain size={16} strokeWidth={1.75} className={styles.thinkingIcon} aria-hidden="true" />
         {running ? <TextShimmer>{t().thinking}</TextShimmer> : <span>{t().reasoning}{seconds ? ` · ${seconds}` : ""}</span>}
-        <ChevronDown size={16} strokeWidth={1.75} className={styles.chevron} data-open={open} aria-hidden="true" />
+        <Chevron open={open} className={styles.chevron} />
       </button>
-      {open && <p className={styles.thinkingText}>{message.text}</p>}
+      {open && (
+        <p className={styles.thinkingText} {...panelProps}>
+          {message.text}
+        </p>
+      )}
     </div>
   );
-}
-
-/**
- * Os blocos de um passo: refeitos do resultado guardado (acompanham melhorias no desenho) ou os salvos. Um resultado
- * grande é guardado cortado, vira texto e não rende nada de novo: aí valem os blocos montados do resultado inteiro.
- */
-function stepVisuals(tool: ToolTrace) {
-  // Execuções de antes de `mcpId` só tinham MCPs do npm com resultado guardado.
-  const owner = tool.mcpId ?? mcps.find(m => m.runtime.kind === "npm" && m.tools.includes(tool.name))?.id;
-  if (tool.source === "mcp" && owner && tool.result !== undefined && typeof tool.result !== "number") {
-    const redrawn = mcpVisuals(owner, tool.name, tool.result);
-    if (redrawn.length) return redrawn;
-  }
-  return tool.visuals ?? [];
 }
 
 /** Execuções antigas guardaram o título em inglês que o MCP anuncia; o rótulo traduzido do catálogo vale mais. */
@@ -428,8 +480,7 @@ function stepLabel(label: string, tool?: ToolTrace): string {
   return notAllowedSuffixes.some(suffix => label.endsWith(suffix)) ? `${known} ${t().notAllowed}` : known;
 }
 
-function StepView({ message, runId }: { message: Extract<RunMessage, { kind: "step" }>; runId: string }) {
-  const [open, setOpen] = useState(false);
+function StepView({ message, runId }: { message: StepMessage; runId: string }) {
   const tool = message.tool;
   const s = t();
   const icon =
@@ -453,12 +504,13 @@ function StepView({ message, runId }: { message: Extract<RunMessage, { kind: "st
       </div>
     );
   }
-  const hasArgs = Boolean(tool.args && typeof tool.args === "object" && Object.keys(tool.args).length > 0);
   const visuals = message.status === "done" ? stepVisuals(tool) : message.status === "error" ? (tool.visuals ?? []) : [];
   return (
     <div className={styles.toolBlock}>
-      <ToolStepRow message={message} tool={tool} icon={icon} hasArgs={hasArgs} open={open} setOpen={setOpen} />
-      {visuals.map((visual, i) => (visual.type === "choice" ? <ChoiceView key={i} visual={visual} runId={runId} /> : <VisualView key={i} visual={visual} />))}
+      <ToolStepRow message={message} tool={tool} icon={icon} />
+      {visuals.map((visual, i) => (
+        <BlockView key={i} visual={visual} runId={runId} stepId={message.id} />
+      ))}
     </div>
   );
 }
@@ -470,22 +522,22 @@ function failureText(detail: string, search: boolean): string {
 }
 
 function SearchGroup({ steps }: { steps: StepMessage[] }) {
-  const [open, setOpen] = useState(false);
+  const { open, buttonProps, panelProps } = useDisclosure();
   const s = t();
   const running = steps.some(step => step.status === "running");
   return (
     <div className={styles.toolStep}>
-      <button type="button" className={styles.step} data-status={running ? "running" : "done"} aria-expanded={open} onClick={() => setOpen(v => !v)}>
+      <button type="button" className={styles.step} data-status={running ? "running" : "done"} {...buttonProps}>
         {running ? (
           <LoaderCircle size={16} strokeWidth={1.75} className={styles.spinner} aria-label={s.running} />
         ) : (
           <Globe size={16} strokeWidth={1.75} className={styles.done} aria-hidden="true" />
         )}
         <span className={styles.stepLabel}>{running ? s.searching(steps.length) : s.searched(steps.length)}</span>
-        <ChevronDown size={14} strokeWidth={1.75} className={styles.chevron} data-open={open} aria-hidden="true" />
+        <Chevron open={open} size={14} className={styles.chevron} />
       </button>
       {open && (
-        <ul className={styles.searchList}>
+        <ul className={styles.searchList} {...panelProps}>
           {steps.map(step => (
             <li key={step.id} data-status={step.status}>
               {cleanSearch(step.label)}
@@ -498,31 +550,20 @@ function SearchGroup({ steps }: { steps: StepMessage[] }) {
   );
 }
 
-function ToolStepRow({
-  message,
-  tool,
-  icon,
-  hasArgs,
-  open,
-  setOpen,
-}: {
-  message: Extract<RunMessage, { kind: "step" }>;
-  tool: ToolTrace;
-  icon: ReactNode;
-  hasArgs: boolean;
-  open: boolean;
-  setOpen: (fn: (v: boolean) => boolean) => void;
-}) {
+/** A linha do passo abre o pedido e a resposta da ferramenta; abrir não desenha de novo os blocos que vêm embaixo. */
+function ToolStepRow({ message, tool, icon }: { message: StepMessage; tool: ToolTrace; icon: ReactNode }) {
+  const { open, buttonProps, panelProps } = useDisclosure();
+  const hasArgs = Boolean(tool.args && typeof tool.args === "object" && Object.keys(tool.args).length > 0);
   return (
     <div className={styles.toolStep}>
-      <button type="button" className={styles.step} data-status={message.status} aria-expanded={open} onClick={() => setOpen(v => !v)}>
+      <button type="button" className={styles.step} data-status={message.status} {...buttonProps}>
         {icon}
         <span className={styles.stepLabel}>{stepLabel(message.label, tool)}</span>
         {tool.ms !== undefined && tool.ms >= 2000 && <span className={styles.stepMs}>{`${Math.round(tool.ms / 1000).toLocaleString(locale())} s`}</span>}
-        <ChevronDown size={14} strokeWidth={1.75} className={styles.chevron} data-open={open} aria-hidden="true" />
+        <Chevron open={open} size={14} className={styles.chevron} />
       </button>
       {open && (
-        <div className={styles.toolDetail}>
+        <div className={styles.toolDetail} {...panelProps}>
           <p className={styles.toolName}>{tool.name}</p>
           {hasArgs && <JsonBox title={t().request} value={tool.args} />}
           {tool.result !== undefined && <JsonBox title={t().result} value={tool.result} />}
@@ -544,31 +585,13 @@ function JsonBox({ title, value }: { title: string; value: unknown }) {
 }
 
 function SuggestionsView({ actionIds }: { actionIds: string[] }) {
-  const { runAction } = useCommands();
-  const installedIds = useStoreSelector(s => s.installed);
+  const installedById = useStoreSelector(s => s.installed);
   return (
     <div className={styles.suggestions}>
       {actionIds.map(id => {
         const action = actionById.get(id);
-        if (!action || installedIds[id]?.enabled === false) return null;
-        const installed = Boolean(installedIds[id]);
-        return (
-          <button
-            key={id}
-            type="button"
-            className={styles.suggestion}
-            onClick={() => {
-              if (!installed) store().dispatch({ type: "install", ids: [id] });
-              runAction(id);
-            }}
-          >
-            <ActionIcon name={action.icon} className={styles.suggestionIcon} />
-            <span className={styles.suggestionText}>
-              <span className={styles.suggestionName}>{action.name}</span>
-              <span className={styles.suggestionSummary}>{installed ? action.summary : t().addAndStart}</span>
-            </span>
-          </button>
-        );
+        if (!action || installedById[id]?.enabled === false) return null;
+        return <StartCard key={id} actionId={id} caption={action.summary} />;
       })}
     </div>
   );

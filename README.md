@@ -22,7 +22,7 @@ The app is available in English, Portuguese and Spanish.
   [agenticdisk](https://www.npmjs.com/package/agenticdisk), the official
   [filesystem server](https://github.com/modelcontextprotocol/servers), DuckDuckGo search, Fetch and Open-Meteo.
 - **Nothing changes without a yes.** Every change shows exactly what it will do first, and approving a list
-  allows that list and nothing more. Your files only ever go to the Recycle Bin. Windows settings changed through
+  allows that list and nothing more. Files you remove only ever go to the Recycle Bin. Windows settings changed through
   agenticdisk are journaled and can be undone; caches and temporary files it clears are deleted for good, and the
   preview says so.
 - **Pictures, not logs.** Disk breakdowns, memory meters, blue screens per month, driver ages, weather
@@ -69,14 +69,17 @@ Download `OpenDoo_<version>_x64-setup.exe` from the
 
 ```powershell
 npm install
-npm run tauri dev        # the desktop app, with hot reload
+npm run tauri:dev        # the desktop app, with hot reload, under a separate dev profile
 ```
+
+The dev profile (`src-tauri/tauri.dev.conf.json`) has its own identifier, so it keeps its data folder and Credential
+Manager entries apart from an installed OpenDoo. Notes for coding agents are in [AGENTS.md](AGENTS.md).
 
 You need [Node.js](https://nodejs.org) 22 or newer, [rustup](https://rustup.rs) (it installs the Rust version pinned
 in `rust-toolchain.toml`), and the Visual Studio Build Tools with the C++ workload. CI runs the same checks as:
 
 ```powershell
-npm run typecheck; npm run lint; npm test; npm run build
+npm run typecheck; npm run lint; npm run knip; npm test; npm run build
 cd src-tauri; cargo fmt --check; cargo clippy --locked --all-targets -- -D warnings; cargo test --locked --lib
 ```
 
@@ -107,7 +110,13 @@ contacts no one. What leaves your computer depends on what you choose:
 - Installing an AI agent from inside OpenDoo downloads the vendor's official program: from npm (Claude Code, Codex,
   GitHub Copilot, OpenCode), from GitHub releases (Antigravity) or from Cursor's servers (`downloads.cursor.com`,
   found through the ACP registry on GitHub).
-- Update checks and update downloads go to GitHub.
+- Update checks and update downloads go to GitHub, and so does the list of agent versions with known problems
+  (`agent-blocklist.json` in this repository), read before installing or checking an agent.
+- The cost estimate for your own API key reads OpenRouter's public model prices, without an account or key.
+
+OpenDoo keeps a small log on your computer (`%LOCALAPPDATA%\app.opendoo.desktop\logs`) with what ran, how long it
+took and why it failed, never what you wrote or what the AI answered. It is never sent; "Copy diagnostics" puts a
+report on the clipboard for you to paste into an issue if you want.
 
 ## Reporting a problem
 

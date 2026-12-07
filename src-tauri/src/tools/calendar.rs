@@ -8,7 +8,7 @@ use std::{
 
 use serde_json::{Value, json};
 
-use super::{arg_str, civil_from_days, tidy, user_folder};
+use super::{arg_str, civil_from_days, tidy};
 
 pub struct Reminder<'a> {
     pub title: &'a str,
@@ -177,13 +177,12 @@ fn ics_app() -> Option<String> {
 fn open(path: &std::path::Path) -> Result<String, String> {
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
         let app = ics_app().ok_or(tr!(
             "no calendar app is set up to open .ics files on this computer",
             "nenhum app de calendário está configurado para abrir arquivos .ics neste computador",
             "ninguna app de calendario está configurada para abrir archivos .ics en esta computadora"
         ))?;
-        std::process::Command::new(super::windows_exe("explorer.exe")).arg(path).creation_flags(crate::process::NO_WINDOW).spawn().map_err(|e| {
+        crate::shell::explorer(path, false).map_err(|e| {
             tr!(format!("Windows didn't open the file: {e}"), format!("o Windows não abriu o arquivo: {e}"), format!("Windows no abrió el archivo: {e}"))
         })?;
         Ok(app)
@@ -243,7 +242,7 @@ pub fn reminder(args: &Value) -> Result<Value, String> {
     }
     let reminder = Reminder { title, date, time, repeat, notice_days, description };
 
-    let folder: PathBuf = user_folder("Documents").join("OpenDoo").join("Lembretes");
+    let folder: PathBuf = super::known(super::Folder::Documents).join("OpenDoo").join("Lembretes");
     std::fs::create_dir_all(&folder).map_err(|e| {
         let folder = tidy(&folder);
         tr!(format!("Couldn't create {folder}: {e}"), format!("Não consegui criar {folder}: {e}"), format!("No pude crear {folder}: {e}"))

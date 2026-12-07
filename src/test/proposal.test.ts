@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseProposal } from "@/data/prompt";
+import { parseProposal } from "@/agent/proposal";
 
 const H = "## Mudanças propostas";
 

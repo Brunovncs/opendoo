@@ -1,13 +1,13 @@
 //! IA na nuvem: OpenRouter (login pelo navegador) e a chave de API da própria pessoa (OpenAI, Anthropic, Gemini).
 //!
 //! O laço do agente é o mesmo da IA local: o chat sai pela API compatível com OpenAI de cada provedor, com os mesmos
-//! eventos e o mesmo resultado de `local_chat`, e o cancelamento passa por `local_cancel`. As chaves ficam no cofre do
+//! eventos e o mesmo resultado de `local_chat`, e o cancelamento passa por `chat_cancel`. As chaves ficam no cofre do
 //! sistema e só o Rust as lê: depois de colada, nenhuma volta para o webview (só os 4 últimos caracteres).
 
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    sync::{Arc, Mutex, OnceLock},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use base64::Engine;
@@ -19,12 +19,29 @@ use tauri::{State, ipc::Channel};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
-    sync::Notify,
 };
 
-use crate::local::{Accumulator, ChatEvent, ChatOutcome, LocalAi, StreamEnd, pump};
+use crate::{
+    local::{ChatEvent, ChatOutcome, ToolChoice, local_cause, s, stream_outcome},
+    runs::{CancelToken, Chats, CmdError, FailCause, Failure, Registry},
+};
 
-const KEYRING_SERVICE: &str = crate::legacy::IDENTIFIER;
+/// O nome das chaves no Gerenciador de Credenciais: o identificador do app (`init`). O perfil de desenvolvimento
+/// (`tauri.dev.conf.json`) tem outro, e as chaves dele não se misturam com as do app instalado.
+static KEYRING_SERVICE: OnceLock<String> = OnceLock::new();
+
+pub fn init(identifier: &str) {
+    let _ = KEYRING_SERVICE.set(identifier.to_owned());
+}
+
+fn keyring_service() -> &'static str {
+    KEYRING_SERVICE.get().map(String::as_str).unwrap_or(crate::legacy::IDENTIFIER)
+}
+
+/// As chaves do Doable só são adotadas pelo app instalado, nunca pelo perfil de desenvolvimento.
+fn adopts_legacy_keys() -> bool {
+    keyring_service() == crate::legacy::IDENTIFIER
+}
 /// Identificam o OpenDoo no OpenRouter (página do app e ranking).
 const APP_URL: &str = "https://github.com/Brunovncs/opendoo";
 const APP_TITLE: &str = "OpenDoo";
@@ -38,6 +55,7 @@ const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(600);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum Provider {
     Openrouter,
@@ -92,7 +110,10 @@ pub struct CloudAi {
     keys: Mutex<HashMap<Provider, String>>,
     /// Modelos (`provedor/modelo`) que recusaram o pedido completo e só aceitam o enxuto (ver `chat_body`).
     lenient: Mutex<HashSet<String>>,
-    sign_in: Mutex<Option<Arc<Notify>>>,
+    /// O login em andamento: um por vez, e começar outro cancela o anterior.
+    sign_in: Registry<()>,
+    /// Os preços públicos do OpenRouter e quando foram lidos (`public_prices`).
+    prices: Mutex<Option<(Instant, Arc<Vec<PublicPrice>>)>>,
 }
 
 impl CloudAi {
@@ -102,10 +123,17 @@ impl CloudAi {
             .user_agent(concat!("OpenDoo/", env!("CARGO_PKG_VERSION")))
             .build()
             .expect("cliente HTTP");
-        Self { http, keys: Mutex::new(HashMap::new()), lenient: Mutex::new(HashSet::new()), sign_in: Mutex::new(None) }
+        Self { http, keys: Mutex::new(HashMap::new()), lenient: Mutex::new(HashSet::new()), sign_in: Registry::default(), prices: Mutex::default() }
+    }
+
+    pub fn cancel_sign_in(&self) {
+        self.sign_in.cancel(&());
     }
 
     fn cache(&self, provider: Provider, key: Option<&str>) {
+        if let Some(key) = key {
+            crate::redact::register_secret(key);
+        }
         if let Ok(mut keys) = self.keys.lock() {
             match key {
                 Some(k) => keys.insert(provider, k.to_owned()),
@@ -157,81 +185,146 @@ fn error_detail(text: &str) -> String {
 }
 
 /// Traduz a resposta de erro do provedor numa mensagem para a pessoa. `model`: o modelo pedido, quando há um.
-pub fn http_error(provider: Provider, status: u16, body: &str, model: Option<&str>) -> String {
-    let detail = error_detail(body);
-    let low = body.to_ascii_lowercase();
-    let the = if provider.feminine() { "A" } else { "O" };
-    let name = provider.name();
+/// Por que o provedor recusou um pedido, pelo código HTTP e pelo corpo da resposta.
+#[derive(Debug, PartialEq)]
+pub enum ProviderError {
+    Moderation(String),
+    BadKey,
+    NoCredits,
+    RateLimited,
+    Down,
+    /// O modelo não aceita ferramentas (OpenRouter).
+    NoTools(String),
+    NoModel(String),
+    /// A recusa genérica do pedido (400 ou 422): a única que vale a segunda tentativa, enxuta (ver `open_stream`).
+    Refused(String),
+    Other {
+        detail: String,
+        status: u16,
+    },
+}
 
-    if low.contains("flagged") || low.contains("moderation") {
-        return tr!(
-            format!("{name} refused the request through content moderation: {detail}"),
-            format!("{the} {name} recusou o pedido pela moderação de conteúdo: {detail}"),
-            format!("{name} rechazó la solicitud por la moderación de contenido: {detail}")
-        );
+impl ProviderError {
+    pub fn classify(status: u16, body: &str, model: Option<&str>) -> Self {
+        let detail = error_detail(body);
+        let low = body.to_ascii_lowercase();
+        if low.contains("flagged") || low.contains("moderation") {
+            return Self::Moderation(detail);
+        }
+        // O Gemini responde 400 (e não 401) para chave inválida.
+        if status == 401 || status == 403 || low.contains("api_key_invalid") || low.contains("api key not valid") || low.contains("api key expired") {
+            return Self::BadKey;
+        }
+        // A OpenAI avisa a falta de saldo com 429 e a Anthropic com 400; o OpenRouter usa o 402.
+        if status == 402 || low.contains("insufficient_quota") || low.contains("credit balance is too low") || low.contains("insufficient credits") {
+            return Self::NoCredits;
+        }
+        if status == 429 {
+            return Self::RateLimited;
+        }
+        if status >= 500 {
+            return Self::Down;
+        }
+        if let Some(model) = model {
+            if low.contains("no endpoints found") && low.contains("tool") {
+                return Self::NoTools(model.to_owned());
+            }
+            let missing = ["not found", "does not exist", "not a valid model", "no endpoints found", "unknown model", "model_not_found"];
+            if status == 404 || (low.contains("model") && missing.iter().any(|m| low.contains(m))) {
+                return Self::NoModel(model.to_owned());
+            }
+        }
+        if status == 400 || status == 422 {
+            return Self::Refused(detail);
+        }
+        Self::Other { detail, status }
     }
-    // O Gemini responde 400 (e não 401) para chave inválida.
-    if status == 401 || status == 403 || low.contains("api_key_invalid") || low.contains("api key not valid") || low.contains("api key expired") {
-        return tr!(
-            format!("The key was refused by {name}."),
-            format!("A chave foi recusada {}.", provider.with("pelo", "pela")),
-            format!("La clave fue rechazada por {name}.")
-        );
-    }
-    // A OpenAI avisa a falta de saldo com 429 e a Anthropic com 400; o OpenRouter usa o 402.
-    if status == 402 || low.contains("insufficient_quota") || low.contains("credit balance is too low") || low.contains("insufficient credits") {
-        return tr!(
-            format!("No credits on {name}. Add credits to your account and try again."),
-            format!("Sem créditos {}. Adicione créditos na conta e tente de novo.", provider.with("no", "na")),
-            format!("Sin créditos en {name}. Agrega créditos a la cuenta e inténtalo de nuevo.")
-        );
-    }
-    if status == 429 {
-        return tr!(
-            format!("{name} usage limit reached; try again in a moment."),
-            format!("Limite de uso {} atingido; tente em instantes.", provider.with("do", "da")),
-            format!("Se alcanzó el límite de uso de {name}; inténtalo en unos instantes.")
-        );
-    }
-    if status >= 500 {
-        return tr!(
-            format!("{name} is down or overloaded right now. Try again in a moment."),
-            format!("{the} {name} está fora do ar ou sobrecarregado agora. Tente de novo em instantes."),
-            format!("{name} está caído o sobrecargado ahora. Inténtalo de nuevo en unos instantes.")
-        );
-    }
-    if let Some(model) = model {
-        if low.contains("no endpoints found") && low.contains("tool") {
-            return tr!(
+
+    pub fn message(&self, provider: Provider) -> String {
+        let the = if provider.feminine() { "A" } else { "O" };
+        let name = provider.name();
+        match self {
+            Self::Moderation(detail) => tr!(
+                format!("{name} refused the request through content moderation: {detail}"),
+                format!("{the} {name} recusou o pedido pela moderação de conteúdo: {detail}"),
+                format!("{name} rechazó la solicitud por la moderación de contenido: {detail}")
+            ),
+            Self::BadKey => tr!(
+                format!("The key was refused by {name}."),
+                format!("A chave foi recusada {}.", provider.with("pelo", "pela")),
+                format!("La clave fue rechazada por {name}.")
+            ),
+            Self::NoCredits => tr!(
+                format!("No credits on {name}. Add credits to your account and try again."),
+                format!("Sem créditos {}. Adicione créditos na conta e tente de novo.", provider.with("no", "na")),
+                format!("Sin créditos en {name}. Agrega créditos a la cuenta e inténtalo de nuevo.")
+            ),
+            Self::RateLimited => tr!(
+                format!("{name} usage limit reached; try again in a moment."),
+                format!("Limite de uso {} atingido; tente em instantes.", provider.with("do", "da")),
+                format!("Se alcanzó el límite de uso de {name}; inténtalo en unos instantes.")
+            ),
+            Self::Down => tr!(
+                format!("{name} is down or overloaded right now. Try again in a moment."),
+                format!("{the} {name} está fora do ar ou sobrecarregado agora. Tente de novo em instantes."),
+                format!("{name} está caído o sobrecargado ahora. Inténtalo de nuevo en unos instantes.")
+            ),
+            Self::NoTools(model) => tr!(
                 format!("The model {model} doesn't support tools on OpenRouter. Choose another model."),
                 format!("O modelo {model} não aceita ferramentas no OpenRouter. Escolha outro modelo."),
                 format!("El modelo {model} no admite herramientas en OpenRouter. Elige otro modelo.")
-            );
-        }
-        let missing = ["not found", "does not exist", "not a valid model", "no endpoints found", "unknown model", "model_not_found"];
-        if status == 404 || (low.contains("model") && missing.iter().any(|m| low.contains(m))) {
-            return tr!(
+            ),
+            Self::NoModel(model) => tr!(
                 format!("The model {model} doesn't exist on {name}, or your account doesn't have access to it."),
                 format!("O modelo {model} não existe {}, ou a sua conta não tem acesso a ele.", provider.with("no", "na")),
                 format!("El modelo {model} no existe en {name}, o tu cuenta no tiene acceso a él.")
-            );
+            ),
+            Self::Refused(detail) => tr!(
+                format!("{name} refused the request: {detail}"),
+                format!("{the} {name} recusou o pedido: {detail}"),
+                format!("{name} rechazó la solicitud: {detail}")
+            ),
+            Self::Other { detail, status } => tr!(
+                format!("{name} error: {detail} ({status})"),
+                format!("Erro {}: {detail} ({status})", provider.with("do", "da")),
+                format!("Error de {name}: {detail} ({status})")
+            ),
         }
     }
-    if status == 400 || status == 422 {
-        return refused(provider, &detail);
-    }
-    tr!(
-        format!("{name} error: {detail} ({status})"),
-        format!("Erro {}: {detail} ({status})", provider.with("do", "da")),
-        format!("Error de {name}: {detail} ({status})")
-    )
 }
 
-/// A recusa genérica do pedido: a única que vale a segunda tentativa, enxuta (ver `open_stream`).
-fn refused(provider: Provider, detail: &str) -> String {
-    let name = provider.name();
-    let the = if provider.feminine() { "A" } else { "O" };
-    tr!(format!("{name} refused the request: {detail}"), format!("{the} {name} recusou o pedido: {detail}"), format!("{name} rechazó la solicitud: {detail}"))
+impl ProviderError {
+    /// A causa, para a tela. `retry_after`: o `Retry-After` da resposta, em segundos.
+    pub fn cause(&self, retry_after: Option<u64>) -> FailCause {
+        match self {
+            Self::Moderation(_) => FailCause::Moderation,
+            Self::BadKey => FailCause::Auth,
+            Self::NoCredits => FailCause::Credits,
+            Self::RateLimited => FailCause::RateLimit { retry_after_s: retry_after },
+            Self::Down => FailCause::Down,
+            Self::NoTools(_) => FailCause::NoTools,
+            Self::NoModel(_) => FailCause::NoModel,
+            Self::Refused(detail) | Self::Other { detail, .. } => match local_cause(None, detail) {
+                FailCause::ContextTooLong => FailCause::ContextTooLong,
+                _ => FailCause::Unknown,
+            },
+        }
+    }
+}
+
+pub fn http_error(provider: Provider, status: u16, body: &str, model: Option<&str>) -> String {
+    ProviderError::classify(status, body, model).message(provider)
+}
+
+/// O `Retry-After` em segundos (a forma com data não é usada pelos provedores de IA).
+fn retry_after(headers: &reqwest::header::HeaderMap) -> Option<u64> {
+    headers.get(reqwest::header::RETRY_AFTER)?.to_str().ok()?.trim().parse().ok()
+}
+
+/// A falha de rede, com a causa.
+fn net_failure(provider: Provider, err: &reqwest::Error) -> Failure {
+    let cause = if err.is_timeout() { FailCause::Timeout } else { FailCause::Network };
+    Failure::new(net_error(provider, err), cause)
 }
 
 fn net_error(provider: Provider, err: &reqwest::Error) -> String {
@@ -304,6 +397,7 @@ fn validation_request(http: &reqwest::Client, provider: Provider, key: &str) -> 
 // ---------- Cofre de chaves ----------
 
 #[derive(Debug, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct KeyInfo {
     pub provider: Provider,
@@ -328,7 +422,7 @@ async fn with_entry<T: Send + 'static>(
     provider: Provider,
     f: impl FnOnce(keyring::v1::Entry) -> Result<T, keyring::v1::Error> + Send + 'static,
 ) -> Result<T, keyring::v1::Error> {
-    tauri::async_runtime::spawn_blocking(move || f(keyring::v1::Entry::new(KEYRING_SERVICE, provider.id())?))
+    tauri::async_runtime::spawn_blocking(move || f(keyring::v1::Entry::new(keyring_service(), provider.id())?))
         .await
         .map_err(|e| keyring::v1::Error::PlatformFailure(Box::new(e)))?
 }
@@ -336,7 +430,8 @@ async fn with_entry<T: Send + 'static>(
 async fn load_key(provider: Provider) -> Result<Option<String>, String> {
     match with_entry(provider, |e| e.get_password()).await {
         Ok(k) => Ok(Some(k)),
-        Err(keyring::v1::Error::NoEntry) => adopt_legacy_key(provider).await.map_err(keyring_error),
+        Err(keyring::v1::Error::NoEntry) if adopts_legacy_keys() => adopt_legacy_key(provider).await.map_err(keyring_error),
+        Err(keyring::v1::Error::NoEntry) => Ok(None),
         Err(e) => Err(keyring_error(e)),
     }
 }
@@ -350,7 +445,7 @@ async fn adopt_legacy_key(provider: Provider) -> Result<Option<String>, keyring:
             Err(keyring::v1::Error::NoEntry) => return Ok(None),
             Err(e) => return Err(e),
         };
-        keyring::v1::Entry::new(KEYRING_SERVICE, provider.id())?.set_password(&key)?;
+        keyring::v1::Entry::new(keyring_service(), provider.id())?.set_password(&key)?;
         let _ = old.delete_credential();
         Ok(Some(key))
     })
@@ -390,6 +485,7 @@ pub async fn cloud_key_save(cloud: State<'_, CloudAi>, provider: Provider, key: 
 }
 
 #[derive(Debug, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct SavedKey {
     pub saved: bool,
@@ -407,9 +503,12 @@ pub async fn cloud_key_info(cloud: State<'_, CloudAi>, provider: Provider) -> Re
 pub async fn cloud_key_delete(cloud: State<'_, CloudAi>, provider: Provider) -> Result<(), String> {
     cloud.cache(provider, None);
     // Uma chave do Doable que nunca foi lida voltaria na próxima leitura.
-    let _ =
-        tauri::async_runtime::spawn_blocking(move || keyring::v1::Entry::new(crate::legacy::OLD_IDENTIFIER, provider.id()).and_then(|e| e.delete_credential()))
-            .await;
+    if adopts_legacy_keys() {
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            keyring::v1::Entry::new(crate::legacy::OLD_IDENTIFIER, provider.id()).and_then(|e| e.delete_credential())
+        })
+        .await;
+    }
     match with_entry(provider, |e| e.delete_credential()).await {
         Ok(()) | Err(keyring::v1::Error::NoEntry) => Ok(()),
         Err(e) => Err(keyring_error(e)),
@@ -465,7 +564,8 @@ fn parse_callback(target: &str, expected_state: &str) -> Callback {
     match (pairs.get("code").filter(|c| !c.is_empty()), pairs.get("state")) {
         (Some(code), Some(state)) if state == expected_state => Callback::Code(code.clone()),
         (Some(_), _) => Callback::Invalid,
-        (None, _) if pairs.contains_key("error") => Callback::Denied,
+        // A recusa também precisa do `state`: sem ele, qualquer página aberta no navegador encerraria o login.
+        (None, Some(state)) if state == expected_state && pairs.contains_key("error") => Callback::Denied,
         (None, _) => Callback::Invalid,
     }
 }
@@ -562,7 +662,9 @@ async fn exchange_code(cloud: &CloudAi, code: &str, verifier: &str) -> Result<St
 }
 
 #[derive(Debug, Serialize, Clone)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[cfg_attr(test, ts(rename = "OpenRouterSignInEvent"))]
 pub enum SignInEvent {
     /// O endereço de autorização, para o botão "Abrir de novo".
     Url { url: String },
@@ -571,23 +673,15 @@ pub enum SignInEvent {
 }
 
 #[tauri::command]
-pub async fn openrouter_sign_in(cloud: State<'_, CloudAi>, on_event: Channel<SignInEvent>) -> Result<KeyInfo, String> {
-    let cancel = Arc::new(Notify::new());
-    // Um login por vez: começar outro cancela o anterior.
-    if let Some(old) = cloud.sign_in.lock().ok().and_then(|mut s| s.replace(cancel.clone())) {
-        old.notify_one();
-    }
-    let result = sign_in_flow(&cloud, &on_event, &cancel).await;
-    if let Ok(mut s) = cloud.sign_in.lock()
-        && s.as_ref().is_some_and(|c| Arc::ptr_eq(c, &cancel))
-    {
-        *s = None;
-    }
-    let key = result?;
-    store_key(&cloud, Provider::Openrouter, &key).await
+pub async fn openrouter_sign_in(cloud: State<'_, CloudAi>, on_event: Channel<SignInEvent>) -> Result<KeyInfo, CmdError> {
+    let key = {
+        let (_running, cancel) = cloud.sign_in.start_alone(());
+        sign_in_flow(&cloud, &on_event, &cancel).await.map_err(|e| CmdError::or_cancelled(e, &cancel))?
+    };
+    Ok(store_key(&cloud, Provider::Openrouter, &key).await?)
 }
 
-async fn sign_in_flow(cloud: &CloudAi, on_event: &Channel<SignInEvent>, cancel: &Notify) -> Result<String, String> {
+async fn sign_in_flow(cloud: &CloudAi, on_event: &Channel<SignInEvent>, cancel: &CancelToken) -> Result<String, String> {
     let emit = |e: SignInEvent| {
         let _ = on_event.send(e);
     };
@@ -609,7 +703,7 @@ async fn sign_in_flow(cloud: &CloudAi, on_event: &Channel<SignInEvent>, cancel: 
     let state = random_token(16)?;
     let url = authorize_url(&format!("http://localhost:{port}/callback"), &pkce_challenge(&verifier), &state);
     emit(SignInEvent::Url { url: url.clone() });
-    crate::agents::open_link(url).await?;
+    crate::shell::open_https(&url)?;
 
     let wait = async {
         loop {
@@ -676,35 +770,43 @@ async fn sign_in_flow(cloud: &CloudAi, on_event: &Channel<SignInEvent>, cancel: 
             )
             .into())
         }),
-        _ = cancel.notified() => Err("cancelado".into()),
+        _ = cancel.cancelled() => Err("cancelado".into()),
     }
 }
 
 #[tauri::command]
 pub fn openrouter_sign_in_cancel(cloud: State<'_, CloudAi>) {
-    if let Some(c) = cloud.sign_in.lock().ok().and_then(|s| s.clone()) {
-        c.notify_one();
-    }
+    cloud.sign_in.cancel(&());
 }
 
 // ---------- Créditos do OpenRouter ----------
 
 #[derive(Debug, Serialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Credits {
     /// Total comprado na conta (`account`) ou limite da chave (`key`; `None` = chave sem limite).
     pub total: Option<f64>,
     pub used: f64,
     pub remaining: Option<f64>,
-    /// `account`: saldo da conta. `key`: só o que esta chave gastou, quando o OpenRouter não mostra a conta para ela.
-    pub scope: &'static str,
+    pub scope: CreditScope,
+}
+
+#[derive(Debug, Serialize, PartialEq, Clone, Copy)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum CreditScope {
+    /// O saldo da conta.
+    Account,
+    /// Só o que esta chave gastou, quando o OpenRouter não mostra a conta para ela.
+    Key,
 }
 
 fn parse_account_credits(v: &Value) -> Option<Credits> {
     let d = v.get("data")?;
     let total = d.get("total_credits")?.as_f64()?;
     let used = d.get("total_usage")?.as_f64()?;
-    Some(Credits { total: Some(total), used, remaining: Some(total - used), scope: "account" })
+    Some(Credits { total: Some(total), used, remaining: Some(total - used), scope: CreditScope::Account })
 }
 
 fn parse_key_credits(v: &Value) -> Option<Credits> {
@@ -713,7 +815,7 @@ fn parse_key_credits(v: &Value) -> Option<Credits> {
         total: d.get("limit").and_then(Value::as_f64),
         used: d.get("usage")?.as_f64()?,
         remaining: d.get("limit_remaining").and_then(Value::as_f64),
-        scope: "key",
+        scope: CreditScope::Key,
     })
 }
 
@@ -747,6 +849,7 @@ fn no_credits_info() -> String {
 // ---------- Modelos ----------
 
 #[derive(Debug, Serialize, Clone, PartialEq, Default)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct CloudModel {
     pub id: String,
@@ -757,10 +860,6 @@ pub struct CloudModel {
     pub price_in: Option<f64>,
     /// Dólares por milhão de tokens de saída.
     pub price_out: Option<f64>,
-}
-
-fn s(v: &Value, key: &str) -> Option<String> {
-    v.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
 /// Preço do OpenRouter (dólares por token, em texto) em dólares por milhão. Negativo quer dizer "varia" (roteadores).
@@ -883,7 +982,11 @@ pub async fn cloud_models(cloud: State<'_, CloudAi>, provider: Provider) -> Resu
     let http = &cloud.http;
     match provider {
         // Pública: dá para escolher o modelo antes de entrar.
-        Provider::Openrouter => Ok(parse_openrouter_models(&get_json(provider, openrouter_headers(http.get(format!("{OPENROUTER_API}/models")))).await?)),
+        Provider::Openrouter => {
+            let v = get_json(provider, openrouter_headers(http.get(format!("{OPENROUTER_API}/models")))).await?;
+            cloud.keep_prices(parse_public_prices(&v));
+            Ok(parse_openrouter_models(&v))
+        }
         Provider::Openai => {
             let key = cloud.key(provider).await?;
             Ok(parse_openai_models(&get_json(provider, http.get("https://api.openai.com/v1/models").bearer_auth(&key)).await?))
@@ -914,9 +1017,62 @@ pub async fn cloud_models(cloud: State<'_, CloudAi>, provider: Provider) -> Resu
     }
 }
 
+// ---------- Preços públicos ----------
+
+/// O preço de um modelo no catálogo público do OpenRouter, em dólares por token.
+#[derive(Debug, Serialize, Clone, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PublicPrice {
+    pub id: String,
+    pub price_in: f64,
+    pub price_out: f64,
+}
+
+/// O catálogo público muda pouco: lido de novo a cada dia.
+const PRICES_FOR: Duration = Duration::from_secs(24 * 60 * 60);
+
+pub fn parse_public_prices(v: &Value) -> Vec<PublicPrice> {
+    let per_token = |p: Option<&Value>| match p? {
+        Value::String(t) => t.trim().parse::<f64>().ok().filter(|n| n.is_finite() && *n >= 0.0),
+        Value::Number(n) => n.as_f64().filter(|n| *n >= 0.0),
+        _ => None,
+    };
+    let Some(list) = v.get("data").and_then(Value::as_array) else { return vec![] };
+    list.iter()
+        .filter_map(|m| {
+            Some(PublicPrice { id: s(m, "id")?, price_in: per_token(m.pointer("/pricing/prompt"))?, price_out: per_token(m.pointer("/pricing/completion"))? })
+        })
+        .collect()
+}
+
+impl CloudAi {
+    fn keep_prices(&self, prices: Vec<PublicPrice>) {
+        if !prices.is_empty()
+            && let Ok(mut kept) = self.prices.lock()
+        {
+            *kept = Some((Instant::now(), Arc::new(prices)));
+        }
+    }
+}
+
+/// Os preços públicos dos modelos do OpenRouter, sem chave nem conta: para estimar quanto uma tarefa custaria pela API.
+/// Vazio quando não deu para ler.
+#[tauri::command]
+pub async fn public_prices(cloud: State<'_, CloudAi>) -> Result<Vec<PublicPrice>, String> {
+    if let Some(prices) = cloud.prices.lock().ok().and_then(|p| p.as_ref().filter(|(at, _)| at.elapsed() < PRICES_FOR).map(|(_, l)| l.clone())) {
+        return Ok(prices.as_ref().clone());
+    }
+    let read = get_json(Provider::Openrouter, openrouter_headers(cloud.http.get(format!("{OPENROUTER_API}/models")))).await;
+    let prices = read.map(|v| parse_public_prices(&v)).unwrap_or_default();
+    cloud.keep_prices(prices.clone());
+    Ok(prices)
+}
+
 // ---------- Chat com streaming ----------
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct CloudChatRequest {
     pub run_id: String,
@@ -924,12 +1080,15 @@ pub struct CloudChatRequest {
     pub model: String,
     pub messages: Vec<Value>,
     #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
     pub tools: Vec<Value>,
+    #[cfg_attr(test, ts(optional))]
     pub temperature: Option<f64>,
+    #[cfg_attr(test, ts(optional))]
     pub max_tokens: Option<u32>,
-    /// `"none"`, `"auto"` ou `"required"`.
     #[serde(default)]
-    pub tool_choice: Option<String>,
+    #[cfg_attr(test, ts(optional))]
+    pub tool_choice: Option<ToolChoice>,
 }
 
 /// O corpo do chat para cada provedor. `lenient` é a segunda tentativa depois de um 400: sem `stream_options`, sem
@@ -945,8 +1104,8 @@ pub fn chat_body(req: &CloudChatRequest, lenient: bool) -> Value {
     }
     if !req.tools.is_empty() {
         body["tools"] = json!(req.tools);
-        if let Some(choice) = req.tool_choice.as_deref().filter(|c| matches!(*c, "none" | "auto" | "required")) {
-            body["tool_choice"] = json!(if lenient && choice == "required" { "auto" } else { choice });
+        if let Some(choice) = req.tool_choice {
+            body["tool_choice"] = json!(if lenient && choice == ToolChoice::Required { ToolChoice::Auto } else { choice });
         }
     }
     // Os Claude a partir do 4.7 recusam temperatura abaixo de 1 pela API compatível; o padrão deles já serve.
@@ -960,18 +1119,78 @@ pub fn chat_body(req: &CloudChatRequest, lenient: bool) -> Value {
     body
 }
 
-/// Abre a conexão com o provedor. `None`: a execução foi cancelada antes de a resposta começar.
-async fn open_stream(cloud: &CloudAi, req: &CloudChatRequest, key: &str, cancel: &Notify) -> Result<Option<reqwest::Response>, String> {
+/// Tentativas de abrir o chat: a primeira e mais duas, só antes de a resposta começar.
+const CHAT_ATTEMPTS: u32 = 3;
+/// A espera antes da 2ª e da 3ª tentativa (mais até 25%, para pedidos simultâneos não voltarem juntos).
+const RETRY_WAITS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(6)];
+/// Um `Retry-After` maior que isto não vale esperar com a pessoa olhando: a falha vai para a tela com o tempo.
+const MAX_RETRY_AFTER: u64 = 30;
+
+/// Quanto esperar depois da tentativa `attempt` (1, 2…) que falhou com `cause`; `None`: não tenta de novo. Chave,
+/// saldo, modelo e moderação não mudam com outra tentativa. `jitter`, de 0 a 1.
+fn retry_wait(cause: &FailCause, attempt: u32, jitter: f64) -> Option<Duration> {
+    if !cause.transient() || attempt >= CHAT_ATTEMPTS {
+        return None;
+    }
+    if let FailCause::RateLimit { retry_after_s: Some(s) } = cause {
+        return (*s <= MAX_RETRY_AFTER).then(|| Duration::from_secs(*s));
+    }
+    RETRY_WAITS.get(attempt as usize - 1).map(|base| base.mul_f64(1.0 + 0.25 * jitter.clamp(0.0, 1.0)))
+}
+
+fn jitter() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.subsec_nanos() % 1000).unwrap_or(0) as f64 / 1000.0
+}
+
+/// Roda `attempt` até dar certo ou a falha não valer outra tentativa (`retry_wait`), avisando cada espera por
+/// `on_retry(próxima tentativa, causa, segundos)`. `Ok(None)`: cancelado (também durante a espera).
+async fn with_retries<T, Fut>(cancel: &CancelToken, on_retry: impl Fn(u32, &FailCause, u64), mut attempt: impl FnMut() -> Fut) -> Result<Option<T>, Failure>
+where
+    Fut: std::future::Future<Output = Result<Option<T>, Failure>>,
+{
+    let mut tried = 1;
+    loop {
+        let failure = match attempt().await {
+            Err(failure) => failure,
+            done => return done,
+        };
+        let Some(wait) = retry_wait(&failure.cause, tried, jitter()) else { return Err(failure) };
+        tried += 1;
+        on_retry(tried, &failure.cause, wait.as_millis().div_ceil(1000) as u64);
+        tokio::select! {
+            _ = cancel.cancelled() => return Ok(None),
+            _ = tokio::time::sleep(wait) => {}
+        }
+    }
+}
+
+/// Abre a conexão com o provedor, tentando de novo nas falhas passageiras. `None`: cancelado antes de a resposta
+/// começar.
+async fn open_stream(
+    cloud: &CloudAi,
+    req: &CloudChatRequest,
+    key: &str,
+    cancel: &CancelToken,
+    on_event: &Channel<ChatEvent>,
+) -> Result<Option<reqwest::Response>, Failure> {
+    let on_retry = |attempt, cause: &FailCause, wait_s| {
+        let _ = on_event.send(ChatEvent::Retrying { attempt, max: CHAT_ATTEMPTS, cause: cause.clone(), wait_s });
+    };
+    with_retries(cancel, on_retry, || open_once(cloud, req, key, cancel)).await
+}
+
+/// Uma tentativa de abrir a conexão (com a segunda forma, enxuta, depois de um 400 genérico).
+async fn open_once(cloud: &CloudAi, req: &CloudChatRequest, key: &str, cancel: &CancelToken) -> Result<Option<reqwest::Response>, Failure> {
     let p = req.provider;
     let remembered = format!("{}/{}", p.id(), req.model);
     let known = cloud.lenient.lock().is_ok_and(|s| s.contains(&remembered));
     let attempts: &[bool] = if known { &[true] } else { &[false, true] };
-    let mut last_error = String::new();
+    let mut last_error = Failure::from("");
     for &lenient in attempts {
         let send = bearer(cloud.http.post(p.chat_url()), p, key).json(&chat_body(req, lenient)).send();
         let resp = tokio::select! {
-            _ = cancel.notified() => return Ok(None),
-            resp = send => resp.map_err(|e| net_error(p, &e))?,
+            _ = cancel.cancelled() => return Ok(None),
+            resp = send => resp.map_err(|e| net_failure(p, &e))?,
         };
         let status = resp.status();
         if status.is_success() {
@@ -983,10 +1202,12 @@ async fn open_stream(cloud: &CloudAi, req: &CloudChatRequest, key: &str, cancel:
             }
             return Ok(Some(resp));
         }
+        let wait = retry_after(resp.headers());
         let text = resp.text().await.unwrap_or_default();
-        last_error = http_error(p, status.as_u16(), &text, Some(&req.model));
+        let error = ProviderError::classify(status.as_u16(), &text, Some(&req.model));
+        last_error = Failure::new(error.message(p), error.cause(wait)).reference(format!("http/{}", status.as_u16()));
         // Só um 400 genérico vale a segunda tentativa; chave, saldo e modelo inexistente não mudam com ela.
-        if status != reqwest::StatusCode::BAD_REQUEST || last_error != refused(p, &error_detail(&text)) {
+        if status != reqwest::StatusCode::BAD_REQUEST || !matches!(error, ProviderError::Refused(_)) {
             break;
         }
     }
@@ -995,30 +1216,29 @@ async fn open_stream(cloud: &CloudAi, req: &CloudChatRequest, key: &str, cancel:
 
 #[tauri::command]
 pub async fn cloud_chat(
-    ai: State<'_, LocalAi>,
+    chats: State<'_, Chats>,
     cloud: State<'_, CloudAi>,
     request: CloudChatRequest,
     on_event: Channel<ChatEvent>,
-) -> Result<ChatOutcome, String> {
+) -> Result<ChatOutcome, CmdError> {
     if request.model.trim().is_empty() {
-        return Err(tr!("Choose a model.", "Escolha um modelo.", "Elige un modelo.").into());
+        return Err(Failure::new(tr!("Choose a model.", "Escolha um modelo.", "Elige un modelo."), FailCause::NoModel).into());
     }
-    let (_guard, cancel) = ai.track(&request.run_id);
+    let cancel = CancelToken::default();
+    let _running = chats.0.add(request.run_id.clone(), cancel.clone());
     let started = Instant::now();
-    let elapsed_ms = || started.elapsed().as_millis() as u64;
-    let key = cloud.key(request.provider).await?;
-
-    let Some(resp) = open_stream(&cloud, &request, &key, &cancel).await? else {
-        return Ok(ChatOutcome { cancelled: true, elapsed_ms: elapsed_ms(), ..Default::default() });
-    };
-    let mut acc = Accumulator::default();
-    let (end, ttft) = pump(resp, &cancel, &on_event, &mut acc, started).await?;
-
-    let mut out = acc.finish();
-    out.ttft_ms = ttft;
-    out.cancelled = end == StreamEnd::Cancelled;
-    out.elapsed_ms = elapsed_ms();
-    Ok(out)
+    let result = async {
+        let key = cloud.key(request.provider).await.map_err(|message| {
+            // Sem chave guardada é como uma chave recusada: a tela leva a conectar de novo.
+            let cause = if message == no_key(request.provider) { FailCause::Auth } else { FailCause::Storage };
+            Failure::new(message, cause)
+        })?;
+        let resp = open_stream(&cloud, &request, &key, &cancel, &on_event).await?;
+        stream_outcome(resp, &cancel, &on_event, started).await
+    }
+    .await;
+    crate::diagnostics::command("cloud_chat", started, result.as_ref().err().map(|f| &f.cause));
+    Ok(result?)
 }
 
 #[cfg(test)]
@@ -1034,7 +1254,7 @@ mod tests {
             tools: vec![json!({ "type": "function", "function": { "name": "f", "parameters": {} } })],
             temperature: Some(0.3),
             max_tokens: Some(1000),
-            tool_choice: Some("required".into()),
+            tool_choice: Some(ToolChoice::Required),
         }
     }
 
@@ -1068,7 +1288,7 @@ mod tests {
         assert!(b.get("temperature").is_none());
         assert_eq!(b["tool_choice"], json!("auto"));
         let mut r = req(Provider::Openai);
-        r.tool_choice = Some("none".into());
+        r.tool_choice = Some(ToolChoice::None);
         assert_eq!(chat_body(&r, true)["tool_choice"], json!("none"));
         r.tools.clear();
         assert!(chat_body(&r, false).get("tool_choice").is_none());
@@ -1100,7 +1320,9 @@ mod tests {
         assert_eq!(parse_callback("/callback?code=xyz", "s1"), Callback::Invalid);
         assert_eq!(parse_callback("/callback?code=&state=s1", "s1"), Callback::Invalid);
         assert_eq!(parse_callback("/callback", "s1"), Callback::Invalid);
-        assert_eq!(parse_callback("/callback?error=access_denied", "s1"), Callback::Denied);
+        assert_eq!(parse_callback("/callback?error=access_denied&state=s1", "s1"), Callback::Denied);
+        assert_eq!(parse_callback("/callback?error=access_denied", "s1"), Callback::Invalid);
+        assert_eq!(parse_callback("/callback?error=access_denied&state=other", "s1"), Callback::Invalid);
         assert_eq!(parse_callback("/favicon.ico", "s1"), Callback::NotFound);
     }
 
@@ -1128,6 +1350,82 @@ mod tests {
             e(Provider::Openai, 400, r#"{"error":{"message":"Unsupported parameter: 'temperature'"}}"#),
             "OpenAI refused the request: Unsupported parameter: 'temperature'"
         );
+    }
+
+    #[test]
+    fn causes_from_provider_errors() {
+        let cause = |s, b: &str| ProviderError::classify(s, b, Some("x/y")).cause(None);
+        assert_eq!(cause(401, "{}"), FailCause::Auth);
+        assert_eq!(cause(402, "{}"), FailCause::Credits);
+        assert_eq!(cause(429, r#"{"error":{"code":"insufficient_quota"}}"#), FailCause::Credits);
+        assert_eq!(ProviderError::classify(429, "{}", None).cause(Some(12)), FailCause::RateLimit { retry_after_s: Some(12) });
+        assert_eq!(cause(503, "{}"), FailCause::Down);
+        assert_eq!(cause(404, "{}"), FailCause::NoModel);
+        assert_eq!(cause(400, r#"{"error":{"message":"This model's maximum context length is 8192 tokens"}}"#), FailCause::ContextTooLong);
+        assert_eq!(cause(400, r#"{"error":{"message":"Unsupported parameter"}}"#), FailCause::Unknown);
+    }
+
+    /// Só o que é passageiro ganha outra tentativa: 2 s e 6 s (mais até 25%), ou o `Retry-After` até 30 s.
+    #[test]
+    fn retry_waits() {
+        let rate = |s| FailCause::RateLimit { retry_after_s: s };
+        assert_eq!(retry_wait(&FailCause::Down, 1, 0.0), Some(Duration::from_secs(2)));
+        assert_eq!(retry_wait(&FailCause::Network, 2, 1.0), Some(Duration::from_millis(7500)));
+        assert_eq!(retry_wait(&FailCause::Timeout, 3, 0.0), None);
+        assert_eq!(retry_wait(&rate(Some(10)), 1, 0.5), Some(Duration::from_secs(10)));
+        assert_eq!(retry_wait(&rate(Some(31)), 1, 0.0), None);
+        assert_eq!(retry_wait(&rate(None), 1, 0.0), Some(Duration::from_secs(2)));
+        for never in [FailCause::Credits, FailCause::Auth, FailCause::NoModel, FailCause::Moderation, FailCause::Unknown] {
+            assert_eq!(retry_wait(&never, 1, 0.0), None, "{never:?}");
+        }
+    }
+
+    /// Com o relógio parado: duas falhas passageiras, avisadas como tentativa 2/3 e 3/3, e a terceira dá certo; uma
+    /// falha que não é passageira volta na hora; o cancelamento durante a espera para tudo.
+    #[tokio::test(start_paused = true)]
+    async fn retries_wait_and_stop() {
+        let cancel = CancelToken::default();
+        let tries = std::cell::Cell::new(0);
+        let seen = std::sync::Mutex::new(Vec::new());
+        let on_retry = |attempt, cause: &FailCause, wait_s| seen.lock().unwrap().push((attempt, cause.clone(), wait_s));
+        let started = tokio::time::Instant::now();
+        let result = with_retries(&cancel, on_retry, || {
+            tries.set(tries.get() + 1);
+            let n = tries.get();
+            async move { if n < 3 { Err(Failure::new("caiu", FailCause::Down)) } else { Ok(Some(n)) } }
+        })
+        .await;
+        assert_eq!(result, Ok(Some(3)));
+        let seen = seen.into_inner().unwrap();
+        assert_eq!(seen.iter().map(|(a, c, _)| (*a, c.clone())).collect::<Vec<_>>(), [(2, FailCause::Down), (3, FailCause::Down)]);
+        assert!(started.elapsed() >= Duration::from_secs(8) && started.elapsed() <= Duration::from_secs(10));
+
+        let tries = std::cell::Cell::new(0);
+        let result: Result<Option<()>, _> = with_retries(
+            &cancel,
+            |_, _, _| {},
+            || {
+                tries.set(tries.get() + 1);
+                async { Err(Failure::new("sem saldo", FailCause::Credits)) }
+            },
+        )
+        .await;
+        assert_eq!((result.unwrap_err().cause, tries.get()), (FailCause::Credits, 1));
+
+        let canceller = cancel.clone();
+        let result: Result<Option<()>, _> =
+            with_retries(&cancel, move |_, _, _| canceller.cancel(), || async { Err(Failure::new("x", FailCause::Network)) }).await;
+        assert_eq!(result, Ok(None));
+    }
+
+    #[test]
+    fn public_prices_per_token() {
+        let v = json!({ "data": [
+            { "id": "a/b", "pricing": { "prompt": "0.000003", "completion": "0.000015" } },
+            { "id": "openrouter/auto", "pricing": { "prompt": "-1", "completion": "-1" } },
+            { "id": "sem/preco" }
+        ]});
+        assert_eq!(parse_public_prices(&v), vec![PublicPrice { id: "a/b".into(), price_in: 0.000003, price_out: 0.000015 }]);
     }
 
     #[test]
@@ -1201,14 +1499,14 @@ mod tests {
     #[test]
     fn credits_from_account_or_key() {
         let acc = parse_account_credits(&json!({ "data": { "total_credits": 10.0, "total_usage": 2.5 } })).unwrap();
-        assert_eq!(acc, Credits { total: Some(10.0), used: 2.5, remaining: Some(7.5), scope: "account" });
+        assert_eq!(acc, Credits { total: Some(10.0), used: 2.5, remaining: Some(7.5), scope: CreditScope::Account });
         let key = parse_key_credits(&json!({ "data": { "limit": null, "usage": 1.25, "limit_remaining": null } })).unwrap();
-        assert_eq!(key, Credits { total: None, used: 1.25, remaining: None, scope: "key" });
+        assert_eq!(key, Credits { total: None, used: 1.25, remaining: None, scope: CreditScope::Key });
     }
 
     #[test]
     fn accumulator_reads_cost_and_gemini_signatures() {
-        let mut acc = Accumulator::default();
+        let mut acc = crate::local::Accumulator::default();
         let mut ev = vec![];
         let chunks = [
             r#"{"choices":[{"index":0,"delta":{"tool_calls":[{"id":"a","type":"function","function":{"name":"f","arguments":"{}"},"extra_content":{"google":{"thought_signature":"sig"}}}]}}]}"#,
@@ -1243,7 +1541,7 @@ mod tests {
     #[test]
     #[ignore]
     fn keyring_roundtrip() {
-        let entry = keyring::v1::Entry::new(KEYRING_SERVICE, "opendoo-test").unwrap();
+        let entry = keyring::v1::Entry::new(keyring_service(), "opendoo-test").unwrap();
         entry.set_password("segredo-de-teste").unwrap();
         assert_eq!(entry.get_password().unwrap(), "segredo-de-teste");
         entry.delete_credential().unwrap();
@@ -1282,9 +1580,9 @@ mod tests {
             r.model = model;
             r.tool_choice = None;
             r.messages = vec![json!({ "role": "user", "content": "Responda só: ok" })];
-            let cancel = Notify::new();
-            let resp = open_stream(&cloud, &r, &key, &cancel).await.unwrap().unwrap();
-            let mut acc = Accumulator::default();
+            let cancel = CancelToken::default();
+            let resp = open_once(&cloud, &r, &key, &cancel).await.unwrap().unwrap();
+            let mut acc = crate::local::Accumulator::default();
             let mut ev = vec![];
             let mut parser = crate::local::SseParser::default();
             let bytes = resp.bytes().await.unwrap();

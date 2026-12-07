@@ -93,7 +93,7 @@ export interface LocalRuntime {
   start: string;
 }
 
-export const localRuntimes: LocalRuntime[] = [
+export const localRuntimes: [LocalRuntime, ...LocalRuntime[]] = [
   {
     id: "lmstudio",
     name: "LM Studio",

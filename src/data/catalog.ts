@@ -50,7 +50,7 @@ export const mcps: Mcp[] = [
     name: "Diagnóstico do PC",
     publisher: "OpenDoo",
     verified: true,
-    description: "Lê o processador, a memória, os discos, os programas que abrem com o Windows e o histórico de travamentos. Só lê: não muda nada.",
+    description: "Lê o processador, a memória, os discos, os programas que abrem com o Windows e o histórico de travamentos. Não muda nada.",
     tools: ["pc_overview", "pc_startup", "pc_stability"],
     runtime: { kind: "builtin", group: "pc" },
     readOnly: ["pc_overview", "pc_startup", "pc_stability"],
@@ -66,7 +66,7 @@ export const mcps: Mcp[] = [
     publisher: "OpenDoo",
     verified: true,
     description:
-      "Confere os adaptadores de rede, o sinal e a faixa do Wi-Fi, o tempo de resposta até a internet, o DNS (o serviço que traduz o nome dos sites) e a velocidade. Só lê: não muda nenhuma configuração.",
+      "Confere os adaptadores de rede, o sinal e a faixa do Wi-Fi, o tempo de resposta até a internet, o DNS (o serviço que traduz o nome dos sites) e a velocidade. Não muda nenhuma configuração.",
     tools: ["net_adapters", "net_wifi", "net_ping", "net_dns", "net_speedtest"],
     runtime: { kind: "builtin", group: "net" },
     readOnly: ["net_adapters", "net_wifi", "net_ping", "net_dns", "net_speedtest"],
@@ -85,14 +85,19 @@ export const mcps: Mcp[] = [
     verified: true,
     description:
       "Mede as suas pastas, acha cópias comparando o conteúdo e copia ou move arquivos para a Lixeira, sempre com a sua confirmação. Nunca apaga de vez, e não copia as pastas onde os programas guardam senhas e configurações.",
-    tools: ["files_scan", "files_duplicates", "files_to_recycle_bin", "files_copy"],
+    // As mesmas do grupo "files" do Rust (opendoo_mcp.rs); o teste de contrato confere.
+    tools: ["files_scan", "files_duplicates", "files_to_recycle_bin", "files_copy", "files_find", "files_organize", "files_move", "files_backup_plan"],
     runtime: { kind: "builtin", group: "files" },
-    readOnly: ["files_scan", "files_duplicates"],
+    readOnly: ["files_scan", "files_duplicates", "files_find", "files_organize", "files_backup_plan"],
     labels: {
       files_scan: "Medindo as suas pastas",
       files_duplicates: "Comparando arquivos para achar cópias",
       files_to_recycle_bin: "Movendo para a Lixeira",
       files_copy: "Copiando arquivos",
+      files_find: "Procurando o arquivo",
+      files_organize: "Separando os Downloads por tipo",
+      files_move: "Guardando os arquivos nas pastas",
+      files_backup_plan: "Planejando o backup",
     },
   },
   {
@@ -141,6 +146,53 @@ export const mcps: Mcp[] = [
     readOnly: [],
     labels: { calendar_reminder: "Criando os lembretes" },
   },
+  {
+    id: "file-finder",
+    name: "Encontrar arquivos",
+    publisher: "OpenDoo",
+    verified: true,
+    description:
+      "Procura arquivos pelo nome, pelo tipo e pela data na sua pasta de usuário e na Lixeira. Só lê: vê nomes, tamanhos e datas, não o conteúdo, e não move nem apaga nada.",
+    tools: ["files_find"],
+    runtime: { kind: "builtin", group: "find" },
+    readOnly: ["files_find"],
+    labels: { files_find: "Procurando o arquivo" },
+  },
+  {
+    id: "downloads-organizer",
+    name: "Arrumar Downloads",
+    publisher: "OpenDoo",
+    verified: true,
+    description:
+      "Separa os arquivos soltos da pasta Downloads por tipo e guarda cada tipo numa pasta dentro de Downloads, com a sua confirmação. Nunca apaga nem sobrescreve, e dá para desfazer.",
+    tools: ["files_organize", "files_move"],
+    runtime: { kind: "builtin", group: "organize" },
+    readOnly: ["files_organize"],
+    labels: { files_organize: "Separando os Downloads por tipo", files_move: "Guardando os arquivos nas pastas" },
+  },
+  {
+    id: "backup-copier",
+    name: "Backup das pastas",
+    publisher: "OpenDoo",
+    verified: true,
+    description:
+      "Mede as suas pastas pessoais, confere os discos ligados e o espaço livre e copia as pastas que você escolher para o destino que você indicar, com a sua confirmação. Não move nem apaga nada, e não copia as pastas onde os programas guardam senhas.",
+    tools: ["files_backup_plan", "files_copy"],
+    runtime: { kind: "builtin", group: "backup" },
+    readOnly: ["files_backup_plan"],
+    labels: { files_backup_plan: "Planejando o backup", files_copy: "Copiando as pastas" },
+  },
+  {
+    id: "step-guide",
+    name: "Passos na tela",
+    publisher: "OpenDoo",
+    verified: true,
+    description: 'Mostra os passos que só você pode fazer como uma lista para marcar, com a pergunta "Resolveu?" no fim. Não lê nem muda nada no computador.',
+    tools: ["show_steps"],
+    runtime: { kind: "builtin", group: "guide" },
+    readOnly: ["show_steps"],
+    labels: { show_steps: "Mostrando os passos" },
+  },
   // MCPs públicos que o app desktop roda com o npx. Versões fixas: só a versão revisada é instalada.
   {
     id: "agenticdisk",
@@ -169,29 +221,11 @@ export const mcps: Mcp[] = [
     },
   },
   {
-    id: "filesystem",
-    name: "Filesystem",
-    publisher: "Model Context Protocol (oficial)",
-    verified: true,
-    description: "Organiza arquivos só dentro da pasta Downloads: listar, criar pastas e mover. Não apaga nada, e mover, renomear ou criar pastas sempre pede confirmação.",
-    tools: ["list_allowed_directories", "list_directory", "directory_tree", "get_file_info", "search_files", "move_file", "create_directory"],
-    // Sem a oferta, o servidor entregaria também write_file, edit_file e copy_file, que nenhuma ação usa.
-    runtime: {
-      kind: "npm",
-      package: "@modelcontextprotocol/server-filesystem@2.2.0",
-      node: 24,
-      args: ["{downloads}"],
-      offer: ["list_allowed_directories", "list_directory", "directory_tree", "get_file_info", "search_files", "move_file", "create_directory"],
-    },
-    readOnly: filesystemReadOnly,
-    labels: filesystemLabels,
-  },
-  {
     id: "filesystem-documentos",
     name: "Filesystem (Documentos)",
     publisher: "Model Context Protocol (oficial)",
     verified: true,
-    description: "Organiza arquivos só dentro da pasta Documentos: listar, criar pastas e mover. Não apaga nada, e mover ou criar sempre pede confirmação.",
+    description: "Organiza arquivos só dentro da pasta Documentos: listar, criar pastas e mover. Não apaga nada; mover, renomear ou criar pastas pede a sua confirmação.",
     tools: ["list_allowed_directories", "list_directory", "directory_tree", "get_file_info", "search_files", "move_file", "create_directory"],
     runtime: {
       kind: "npm",
@@ -202,30 +236,6 @@ export const mcps: Mcp[] = [
     },
     readOnly: filesystemReadOnly,
     labels: filesystemLabels,
-  },
-  {
-    id: "filesystem-leitura",
-    name: "Filesystem (só leitura)",
-    publisher: "Model Context Protocol (oficial)",
-    verified: true,
-    description:
-      "Procura arquivos pelo nome em Documentos, Área de Trabalho e Downloads. Roda no modo só leitura do servidor oficial: não cria, não move e não apaga nada, e a IA não recebe a ferramenta de abrir o conteúdo.",
-    tools: ["list_allowed_directories", "search_files", "list_directory", "get_file_info"],
-    runtime: {
-      kind: "npm",
-      package: "@modelcontextprotocol/server-filesystem@2.2.0",
-      node: 24,
-      args: ["--read-only", "{documents}", "{desktop}", "{downloads}"],
-      offer: ["list_allowed_directories", "search_files", "list_directory", "get_file_info"],
-    },
-    // Só a oferta: os agentes liberam sem perguntar o que está aqui, e esta ação promete não abrir o conteúdo.
-    readOnly: ["list_allowed_directories", "search_files", "list_directory", "get_file_info"],
-    labels: {
-      list_allowed_directories: "Vendo as pastas liberadas",
-      search_files: "Procurando pelo nome",
-      list_directory: "Olhando a pasta",
-      get_file_info: "Vendo tamanho e data do arquivo",
-    },
   },
   {
     id: "web-search",
@@ -250,8 +260,8 @@ export const mcps: Mcp[] = [
     name: "Fetch",
     publisher: "zcaceres (comunidade)",
     verified: false,
-    description: "Busca uma página da internet ou a legenda de um vídeo do YouTube e devolve o texto, para a IA ler e resumir.",
-    tools: ["fetch_readable", "fetch_markdown", "fetch_youtube_transcript"],
+    description: "Busca uma página da internet ou a legenda de um vídeo do YouTube e devolve o texto.",
+    tools: ["fetch_readable", "fetch_markdown", "fetch_txt", "fetch_youtube_transcript"],
     // Sem o HTML cru e o JSON, que enchem o contexto de um modelo pequeno sem ajudar a ler a página.
     runtime: {
       kind: "npm",
@@ -298,7 +308,7 @@ export const actions: Action[] = [
     name: "Faxina segura no disco",
     summary: "Libere espaço limpando caches e arquivos temporários do Windows, com prévia de tudo.",
     description:
-      "A IA usa o agenticdisk para achar caches, arquivos temporários e pastas que programas de programação criam e recriam sozinhos. Você vê a lista com o tamanho de cada item, escolhe o que limpar e confirma o texto exato antes de qualquer mudança. Caches e temporários são apagados de vez, sem passar pela Lixeira: o Windows e os programas os recriam quando precisam. Seus arquivos pessoais não são tocados. Esvaziar a Lixeira ou limpar a pasta Downloads só acontece se você escolher.",
+      "A IA acha caches, arquivos temporários e pastas que programas de programação recriam sozinhos. Você vê o tamanho de cada item, escolhe o que limpar e confirma a prévia antes de qualquer mudança. Caches e temporários são apagados de vez, sem passar pela Lixeira: o Windows e os programas os recriam quando precisam.",
     category: "computador",
     icon: "hard-drive",
     publisher: "OpenDoo",
@@ -319,14 +329,14 @@ export const actions: Action[] = [
     name: "Por que meu PC está lento?",
     summary: "Inicialização, memória, disco e serviços, com o que resolver primeiro.",
     description:
-      "A IA monta um plano de desempenho com o agenticdisk: programas que abrem com o Windows, disco quase cheio, configurações que pesam. Você recebe o que mais pesa, em ordem, escolhe o que mudar e vê a prévia antes. Configurações mudadas dá para desfazer. Para só olhar, sem mudar nada, use a ação Analisar meu PC.",
+      "A IA aponta o que mais pesa, em ordem: programas que abrem com o Windows, disco quase cheio, configurações pesadas. Você escolhe o que mudar e vê a prévia antes; dá para desfazer. Para só olhar, sem mudar nada, use a ação Analisar meu PC.",
     category: "computador",
     icon: "gauge",
     publisher: "OpenDoo",
     verified: true,
-    mcps: ["agenticdisk"],
+    mcps: ["agenticdisk", "pc-doctor"],
     steps: [
-      "Monte o plano de desempenho (objetivo speed).",
+      "Use pc_overview para ver a memória, os discos e o que mais pesa agora, e monte o plano de desempenho (objetivo speed).",
       "Explique os três pontos que mais pesam, do maior para o menor, e o que cada mudança faria. Faça as perguntas que o plano trouxer e deixe que eu escolha; não responda por mim.",
       "Depois que eu escolher os itens, gere a prévia e mostre o texto dela exatamente como veio.",
       "Só aplique depois que eu disser sim a essa prévia. No fim, diga o que mudou e que dá para desfazer pela ação Desfazer uma mudança.",
@@ -345,10 +355,10 @@ export const actions: Action[] = [
     icon: "shield-alert",
     publisher: "OpenDoo",
     verified: true,
-    mcps: ["agenticdisk"],
+    mcps: ["agenticdisk", "step-guide"],
     steps: [
       "Inspecione a estabilidade do sistema com pc_inspect (área stability).",
-      "Explique o padrão das quedas (quando, quantas vezes, com qual código de erro) e a causa mais provável. Fale só do que a ferramenta trouxe: telas azuis, desligamentos inesperados, erros de hardware e serviços que falham ao ligar.",
+      "Explique o padrão das quedas (quando, quantas vezes, com qual código de erro) e a causa mais provável. Fale só do que a ferramenta trouxe: telas azuis, desligamentos inesperados, erros de hardware e serviços que falham ao ligar. Se houver algo para eu fazer ou conferir, mostre com show_steps e a pergunta \"Parou de cair?\".",
       "Não sugira apagar os arquivos de despejo de memória (os registros que o Windows grava quando trava): eles ajudam um técnico a achar a causa.",
     ],
     can: ["Ler o histórico de erros do Windows", "Ver a lista de drivers"],
@@ -360,16 +370,16 @@ export const actions: Action[] = [
     name: "Conferir os drivers",
     summary: "Ache os drivers com problema, esquecidos ou muito antigos.",
     description:
-      "A IA lê todos os drivers do computador com o agenticdisk: aparelhos que não funcionam, drivers de programas já desinstalados, a proteção contra drivers vulneráveis e a versão e a data dos drivers de vídeo, rede, áudio e Bluetooth. Para os antigos, ela confere a versão mais nova no site oficial do fabricante. Nada é instalado por ela: você baixa do site oficial.",
+      "A IA lê os drivers do computador: aparelhos que não funcionam, drivers de programas já desinstalados, a proteção contra drivers vulneráveis e a versão e a data dos drivers de vídeo, rede, áudio e Bluetooth. Para os antigos, ela confere a versão mais nova no site oficial do fabricante, de onde você mesmo baixa.",
     category: "computador",
     icon: "cpu",
     publisher: "OpenDoo",
     verified: true,
-    mcps: ["agenticdisk", "web-search", "web-fetch"],
+    mcps: ["agenticdisk", "web-search", "web-fetch", "step-guide"],
     steps: [
       "Inspecione os drivers com pc_inspect (área drivers, com full ligado para ver versão e data de cada um).",
       "Explique em português simples: os aparelhos com problema e o que o código de erro quer dizer, os drivers que ficaram de programas desinstalados, se a proteção contra drivers vulneráveis está desligada e a idade dos drivers de vídeo, rede, áudio e Bluetooth.",
-      "Para o driver de vídeo e qualquer outro com mais de um ano, pesquise a versão mais nova no site oficial do fabricante (NVIDIA, AMD, Intel, Realtek ou o da placa-mãe) e compare com a instalada. Diga onde baixar no site oficial. Nunca indique sites ou programas de \"atualizar drivers\".",
+      "Para o driver de vídeo e qualquer outro com mais de um ano, pesquise a versão mais nova no site oficial do fabricante (NVIDIA, AMD, Intel, Realtek ou o da placa-mãe) e compare com a instalada. Mostre como baixar e instalar pelo site oficial com show_steps e a pergunta \"Deu certo?\". Nunca indique sites ou programas de \"atualizar drivers\".",
       "Para corrigir algo, monte o plano do agenticdisk (pc_plan com o objetivo stability para aparelhos com problema, ou security para a proteção contra drivers vulneráveis) e ofereça só o que vier nele, com a prévia e a minha confirmação. O que não vier no plano é só conselho.",
     ],
     can: ["Ver os drivers instalados, com versão e data", "Ver os aparelhos com problema", "Pesquisar a versão mais nova no site do fabricante", "Corrigir o que você confirmar, com prévia"],
@@ -381,27 +391,32 @@ export const actions: Action[] = [
     name: "Organizar meus Downloads",
     summary: "Separe instaladores, documentos e mídias em pastas.",
     description:
-      "A IA olha a pasta Downloads com a ferramenta oficial de arquivos, agrupa por tipo e propõe uma organização. Nada é movido sem você confirmar cada mudança, e ela só enxerga a pasta Downloads.",
+      "A IA separa os arquivos soltos da pasta Downloads por tipo (documentos, imagens, vídeos, músicas, compactados e instaladores) e mostra quantos são e para qual pasta dentro de Downloads cada tipo vai. Você marca os tipos que quer guardar, e dá para desfazer.",
     category: "arquivos",
     icon: "folder-down",
     publisher: "OpenDoo",
     verified: true,
-    mcps: ["filesystem"],
+    mcps: ["downloads-organizer"],
     steps: [
-      "Use list_allowed_directories para saber o caminho completo da pasta Downloads e use sempre caminhos completos a partir dele.",
-      "Liste o que há na pasta Downloads e agrupe por tipo (instaladores, documentos, imagens, vídeos, compactados).",
-      "Proponha pastas e diga quantos arquivos iriam para cada uma.",
-      "Só mova arquivos depois que eu disser quais grupos quero organizar.",
+      "Use files_organize para agrupar os arquivos soltos em Downloads por tipo.",
+      "Os grupos aparecem na tela como um bloco para marcar: não repita a lista. Diga em uma frase quantos arquivos são e o que mais ocupa espaço.",
+      "Instaladores vêm desmarcados: lembre que os antigos podem ir para a Lixeira pela ação Liberar espaço nas minhas pastas.",
+      "Não mova nada por conta própria: quem move é o bloco, depois que eu marcar e confirmar. Se eu pedir pela conversa, use files_move só com os arquivos e as pastas que o files_organize trouxe.",
     ],
-    can: ["Ver os arquivos da pasta Downloads", "Mover arquivos e criar pastas que você confirmar"],
-    never: ["Mexer em outras pastas além de Downloads"],
+    can: [
+      "Ver os arquivos soltos da pasta Downloads",
+      "Guardar em pastas dentro de Downloads os tipos que você marcar",
+    ],
+    never: [
+      "Apagar ou sobrescrever arquivos",
+    ],
     tags: ["downloads", "bagunça", "organizar", "pastas", "arquivos"],
   },
   {
     id: "resumir-pagina",
     name: "Resumir uma página",
     summary: "Cole um link e receba o essencial em poucas linhas.",
-    description: "A IA busca a página com uma ferramenta de leitura da web e resume em português simples: do que se trata, os pontos principais e o que fazer com aquilo.",
+    description: "A IA lê a página e resume em português simples: do que se trata, os pontos principais e o que fazer com aquilo.",
     category: "trabalho",
     icon: "newspaper",
     publisher: "OpenDoo",
@@ -428,8 +443,8 @@ export const actions: Action[] = [
   {
     id: "previsao-tempo",
     name: "Previsão do tempo",
-    summary: "Chuva, temperatura e qualidade do ar para qualquer cidade.",
-    description: "A IA acha a cidade e consulta o Open-Meteo, um serviço aberto de previsão. Você recebe os próximos dias em linguagem simples e se vale levar guarda-chuva.",
+    summary: "Chuva e temperatura dos próximos dias em qualquer cidade.",
+    description: "A IA consulta o Open-Meteo, um serviço aberto de previsão, e resume os próximos 3 dias e se vale levar guarda-chuva.",
     category: "casa",
     icon: "cloud-sun",
     publisher: "OpenDoo",
@@ -459,7 +474,7 @@ export const actions: Action[] = [
     name: "Pesquisar na internet",
     summary: "Faça uma pergunta e receba a resposta com os sites de onde ela veio.",
     description:
-      "A IA busca no DuckDuckGo, abre as páginas mais confiáveis e responde só com o que leu nelas. No fim, mostra de quais sites veio cada informação, para você conferir. Se as fontes discordarem ou não trouxerem a resposta, ela diz isso em vez de chutar.",
+      "A IA busca no DuckDuckGo, abre as páginas mais confiáveis e responde só com o que leu nelas, dizendo de qual site veio cada informação. Se as fontes discordarem ou não trouxerem a resposta, ela diz isso em vez de chutar.",
     category: "internet",
     icon: "search",
     publisher: "OpenDoo",
@@ -519,7 +534,7 @@ export const actions: Action[] = [
     id: "noticias-assunto",
     name: "Notícias sobre um assunto",
     summary: "As notícias da semana sobre o que você quiser, sem repetição.",
-    description: "Diga o assunto. A IA busca as notícias recentes, junta as que falam do mesmo fato e mostra as cinco mais importantes, cada uma em uma frase, com o veículo e a data.",
+    description: "A IA busca as notícias recentes, junta as que falam do mesmo fato e mostra as cinco mais importantes, cada uma em uma frase, com o veículo e a data.",
     category: "internet",
     icon: "rss",
     publisher: "OpenDoo",
@@ -579,7 +594,7 @@ export const actions: Action[] = [
     name: "Vale a pena comprar?",
     summary: "Pontos fortes, defeitos que se repetem e a faixa de preço de um produto.",
     description:
-      "Diga o produto. A IA lê análises e relatos de quem comprou e conta para quem ele serve, o que tem de bom, do que as pessoas reclamam e quanto costuma custar. Ela não acompanha preço em tempo real: diz de quando é a informação que achou.",
+      "A IA lê análises e relatos de quem comprou e conta para quem ele serve, o que tem de bom, do que as pessoas reclamam e quanto costuma custar. Ela não acompanha preço em tempo real: diz de quando é a informação que achou.",
     category: "compras",
     icon: "shopping-cart",
     publisher: "OpenDoo",
@@ -609,7 +624,7 @@ export const actions: Action[] = [
     name: "Esta loja é confiável?",
     summary: "Antes de pagar, veja o que dizem da loja e os sinais de golpe.",
     description:
-      "Diga o nome ou o site da loja. A IA analisa o endereço sem entrar no site (idade do domínio, nome que imita outra loja), procura reclamações e relatos de clientes e aponta os sinais de alerta. Entrar no site para procurar CNPJ e atendimento só se você aceitar. Ela nunca garante que uma loja é segura: diz o que encontrou e como comprar com menos risco.",
+      "A IA analisa o endereço da loja sem entrar no site (idade do domínio, nome que imita outra loja), procura reclamações e relatos de clientes e aponta os sinais de alerta. Entrar no site para procurar CNPJ e atendimento só se você aceitar. Ela nunca garante que uma loja é segura: diz o que encontrou e como comprar com menos risco.",
     category: "seguranca",
     icon: "store",
     publisher: "OpenDoo",
@@ -633,7 +648,7 @@ export const actions: Action[] = [
       label: "Loja",
       placeholder: "Ex.: megaofertas-eletro.com",
       submitLabel: "Conferir a loja",
-      note: "A busca é feita no DuckDuckGo com o que você escrever. O site da loja só é visitado se você aceitar. Nada é comprado nem preenchido.",
+      note: "A busca é feita no DuckDuckGo com o que você escrever. O site da loja só é visitado se você aceitar.",
     },
   },
   {
@@ -646,12 +661,12 @@ export const actions: Action[] = [
     icon: "circle-alert",
     publisher: "OpenDoo",
     verified: true,
-    mcps: ["web-search", "web-fetch"],
+    mcps: ["web-search", "web-fetch", "step-guide"],
     steps: [
       "Pesquise a mensagem de erro entre aspas com duckduckgo_web_search (limit 6). Se vier pouco, pesquise de novo sem aspas, junto com o nome do programa.",
       "Leia com fetch_readable até 2 páginas, dando preferência ao suporte oficial do fabricante.",
       "Explique em uma frase o que o erro quer dizer.",
-      "Dê até 5 passos para resolver, numerados, do mais simples e seguro para o mais trabalhoso, dizendo o que cada um faz.",
+      "Mostre até 5 passos para resolver com show_steps, do mais simples e seguro para o mais trabalhoso, com a pergunta \"Resolveu?\". Não escreva os passos de novo no texto. Se eu responder que não resolveu, sugira o próximo caminho.",
       "Não mande baixar programas de conserto nem editar o Registro do Windows. Se a solução exigir isso ou parecer arriscada, diga para procurar um técnico. Liste os sites lidos.",
     ],
     can: ["Pesquisar e ler páginas na internet", "Enviar a mensagem de erro ao DuckDuckGo"],
@@ -701,7 +716,7 @@ export const actions: Action[] = [
     name: "Montar um roteiro de passeio",
     summary: "O que fazer em uma cidade, dia por dia, de acordo com a previsão do tempo.",
     description:
-      "Diga o destino e os dias. A IA consulta a previsão do tempo, procura o que fazer no lugar e monta o roteiro por período, deixando as atividades ao ar livre para quando não chove. Horários e ingressos mudam, então ela avisa o que conferir antes de ir.",
+      "A IA consulta a previsão do tempo, procura o que fazer no destino e monta o roteiro por período, deixando as atividades ao ar livre para quando não chove. Horários e ingressos mudam, então ela avisa o que conferir antes de ir.",
     category: "viagem",
     icon: "map-pinned",
     publisher: "OpenDoo",
@@ -732,21 +747,26 @@ export const actions: Action[] = [
     name: "Encontrar um arquivo perdido",
     summary: "Diga o que lembra do arquivo e veja onde ele está.",
     description:
-      "A IA procura pelo nome em Documentos, na Área de Trabalho e em Downloads com a ferramenta oficial de arquivos, no modo só leitura. Ela vê nomes, tamanhos e datas, não o conteúdo, e não consegue mover nem apagar nada.",
+      "A IA procura pelo que você lembra do nome, do tipo e da época em toda a sua pasta de usuário e na Lixeira. Cada arquivo achado aparece com os botões Mostrar na pasta e Abrir.",
     category: "arquivos",
     icon: "file-search",
     publisher: "OpenDoo",
     verified: true,
-    mcps: ["filesystem-leitura"],
+    mcps: ["file-finder"],
     steps: [
-      "Veja as pastas liberadas com list_allowed_directories.",
-      "Procure em cada pasta com search_files, com padrões como **/*palavra*. A busca diferencia maiúsculas de minúsculas e acentos: use colchetes na primeira letra, como **/*[cC]ontrato*, e tente também sem acento e pela extensão, como **/*.pdf.",
-      "Se vierem muitos resultados, use get_file_info nos mais prováveis para ver o tamanho e a data.",
-      "Mostre até 8 arquivos, do mais provável ao menos provável, com o nome, a pasta e a data da última mudança.",
-      "Se não achar, diga em quais pastas procurou e peça outro jeito de descrever o arquivo.",
+      "Separe do que eu disse as palavras do nome, o tipo de arquivo e a época. Ex.: \"a planilha do orçamento da reforma, do ano passado\" vira nome \"orçamento reforma\", extensões xlsx, ods e csv, e desde/até cobrindo o ano passado.",
+      "Procure com files_find. Deixe de fora do nome palavras como arquivo, planilha ou documento; acento e maiúscula não importam.",
+      "Os achados aparecem na tela com os botões Mostrar na pasta e Abrir: não repita a lista. Diga em uma frase qual parece ser o certo e por quê.",
+      "Se um arquivo estiver na Lixeira, diga de onde ele saiu e que dá para restaurar pela Lixeira.",
+      "Se não achar, procure de novo com menos palavras ou só pelo tipo e pela época. Depois diga onde procurou e peça outro jeito de descrever o arquivo.",
     ],
-    can: ["Ver nomes, tamanhos e datas em Documentos, Área de Trabalho e Downloads"],
-    never: ["Abrir o conteúdo dos arquivos", "Criar, mover ou apagar arquivos"],
+    can: [
+      "Ver nomes, tamanhos e datas na sua pasta de usuário e na Lixeira",
+    ],
+    never: [
+      "Mostrar o conteúdo dos arquivos à IA",
+      "Mover ou apagar arquivos",
+    ],
     tags: ["arquivo", "achar", "encontrar", "procurar", "perdi", "sumiu", "documento", "onde está", "salvei"],
     input: {
       kind: "message",
@@ -761,9 +781,9 @@ export const actions: Action[] = [
   {
     id: "privacidade-windows",
     name: "Menos rastreamento no Windows",
-    summary: "Desligue a coleta de dados e os anúncios do Windows, com como desfazer.",
+    summary: "Desligue a coleta de dados e os anúncios do Windows. Dá para desfazer.",
     description:
-      "A IA usa o agenticdisk para ver o que o Windows coleta e mostra hoje: dados de diagnóstico, identificador de anúncios, histórico de atividades, Bing no menu Iniciar. Ela explica o que cada mudança desliga e o que você perde com ela. Nada muda sem a sua escolha, e dá para desfazer.",
+      "A IA vê o que o Windows coleta e mostra hoje: dados de diagnóstico, identificador de anúncios, histórico de atividades, Bing no menu Iniciar. Ela explica o que cada mudança desliga e o que você perde com ela.",
     category: "seguranca",
     icon: "eye-off",
     publisher: "OpenDoo",
@@ -783,7 +803,7 @@ export const actions: Action[] = [
     name: "Tirar programas que vieram com o PC",
     summary: "Remova testes grátis, jogos e anúncios que você nunca pediu.",
     description:
-      "A IA usa o agenticdisk para listar o que veio instalado de fábrica, os apps que o Windows instala sozinho e os anúncios do menu Iniciar e da tela de bloqueio. Ela diz o que é cada item, você escolhe o que sai, e nada é removido sem a sua confirmação.",
+      "A IA lista o que veio instalado de fábrica, os apps que o Windows instala sozinho e os anúncios do menu Iniciar e da tela de bloqueio. Ela diz o que é cada item, e você escolhe o que sai.",
     category: "computador",
     icon: "package-x",
     publisher: "OpenDoo",
@@ -804,7 +824,7 @@ export const actions: Action[] = [
     name: "Check-up de segurança do PC",
     summary: "Antivírus, firewall, programas suspeitos e pontos fracos, em ordem de gravidade.",
     description:
-      "A IA usa o agenticdisk para conferir se o antivírus e o firewall estão ligados, se há ameaças ativas, programas que se instalaram para abrir sozinhos e proteções desligadas. Ela diz o que foi conferido e o que não deu para conferir, e nunca afirma que o computador está 100% seguro.",
+      "A IA confere se o antivírus e o firewall estão ligados, se há ameaças ativas, programas que se instalaram para abrir sozinhos e proteções desligadas. Ela diz o que foi conferido e o que não deu para conferir, e nunca afirma que o computador está 100% seguro.",
     category: "seguranca",
     icon: "shield-check",
     publisher: "OpenDoo",
@@ -826,7 +846,7 @@ export const actions: Action[] = [
     name: "Deixar o PC melhor para jogos",
     summary: "Veja o que rouba desempenho dos jogos e o que vale mudar.",
     description:
-      "A IA usa o agenticdisk para olhar gravação em segundo plano, programas que disputam o processador, falta de memória e a idade do driver de vídeo. Ela explica o que mais pesa e você decide o que mudar. Não promete ganho em quadros por segundo.",
+      "A IA olha a gravação em segundo plano, programas que disputam o processador, falta de memória e a idade do driver de vídeo. Ela explica o que mais pesa e você decide o que mudar. Não promete ganho em quadros por segundo.",
     category: "computador",
     icon: "gamepad",
     publisher: "OpenDoo",
@@ -846,7 +866,7 @@ export const actions: Action[] = [
     name: "Posso apagar esta pasta?",
     summary: "Descubra o que é uma pasta, quanto ocupa e se é seguro apagar.",
     description:
-      "Cole o caminho de uma pasta ou arquivo. A IA usa o agenticdisk para dizer o que é aquilo, quanto ocupa, há quanto tempo ninguém mexe e se dá para apagar sem quebrar nada. Esta ação só explica: ela não apaga.",
+      "Cole o caminho de uma pasta ou arquivo. A IA diz o que é, quanto ocupa, há quanto tempo ninguém mexe e se dá para apagar sem quebrar nada.",
     category: "arquivos",
     icon: "folder-search",
     publisher: "OpenDoo",
@@ -875,7 +895,7 @@ export const actions: Action[] = [
     name: "Desfazer uma mudança",
     summary: "Veja o que o OpenDoo já mudou no Windows e volte atrás.",
     description:
-      "A IA lista as mudanças que o agenticdisk aplicou neste computador, da mais recente para a mais antiga, e diz quais dá para desfazer. Você escolhe uma e confirma. Configurações voltam ao que eram; arquivos de cache apagados não voltam, porque são recriados sozinhos.",
+      "A IA lista as mudanças já feitas, da mais recente para a mais antiga, e diz quais dá para desfazer. Configurações voltam ao que eram; arquivos de cache apagados não voltam, porque são recriados sozinhos.",
     category: "computador",
     icon: "undo",
     publisher: "OpenDoo",
@@ -895,7 +915,7 @@ export const actions: Action[] = [
     name: "O que levar na mala",
     summary: "A lista da mala feita com a previsão do tempo do destino.",
     description:
-      "Diga para onde vai e em quais dias. A IA consulta a previsão do Open-Meteo para cada dia da viagem e monta a lista por tipo, com quantidades. Se a viagem ainda está longe demais para ter previsão, ela avisa em vez de adivinhar.",
+      "A IA consulta a previsão do Open-Meteo para cada dia da viagem e monta a lista por tipo, com quantidades. Se a viagem ainda está longe demais para ter previsão, ela avisa em vez de adivinhar.",
     category: "viagem",
     icon: "luggage",
     publisher: "OpenDoo",
@@ -926,7 +946,7 @@ export const actions: Action[] = [
     name: "Dá para fazer atividade ao ar livre?",
     summary: "Chuva, calor, sol forte e qualidade do ar, com o melhor horário para sair.",
     description:
-      "Diga onde e quando. A IA consulta hora a hora a chuva, a temperatura, o vento, o índice de sol (UV) e a qualidade do ar, e responde se dá para ir, em quais horários e o que levar.",
+      "A IA consulta hora a hora a chuva, a temperatura, o vento, o índice de sol (UV) e a qualidade do ar, e responde se dá para ir, em quais horários e o que levar.",
     category: "casa",
     icon: "sun",
     publisher: "OpenDoo",
@@ -956,7 +976,7 @@ export const actions: Action[] = [
     name: "Analisar meu PC",
     summary: "Descubra o que deixa o computador lento ou instável.",
     description:
-      "A IA lê o processador, a memória, os discos, os programas que abrem com o Windows, o histórico de travamentos e os programas que fecham sozinhos com erro. Você recebe as três coisas mais importantes, explicadas sem termos técnicos, e o que fazer com cada uma. Esta ação só lê e funciona sem instalar nada: para mudar algo, ela indica a ação certa.",
+      "A IA lê o processador, a memória, os discos, os programas que abrem com o Windows, o histórico de travamentos e os programas que fecham sozinhos com erro. Você recebe as três coisas mais importantes, sem termos técnicos, e o que fazer com cada uma. Para mudar algo, ela indica a ação certa.",
     category: "computador",
     icon: "monitor",
     publisher: "OpenDoo",
@@ -966,7 +986,7 @@ export const actions: Action[] = [
       "Use pc_overview para levantar processador, memória, discos e os programas que mais usam memória.",
       "Use pc_startup para ver o que abre com o Windows e pc_stability para checar telas azuis e desligamentos inesperados dos últimos 90 dias e os programas que mais fecharam com erro nos últimos 30.",
       "Explique os três problemas mais importantes em português simples, do mais grave para o menos grave.",
-      'Esta ação não muda nada. Para liberar espaço, indique a ação "Faxina segura no disco"; para a inicialização, "Por que meu PC está lento?"; para travamentos, "Telas azuis e travamentos".',
+      "Esta ação não muda nada. Quando um problema tiver ação própria, a tela já mostra o botão dela: diga qual em uma frase. Para liberar espaço, \"Faxina segura no disco\"; para a inicialização, \"Por que meu PC está lento?\"; para travamentos, \"Telas azuis e travamentos\".",
     ],
     can: ["Ver informações do sistema e do hardware", "Ver os programas que abrem com o Windows", "Ler o histórico de erros do Windows"],
     never: ["Mudar qualquer configuração", "Apagar arquivos"],
@@ -977,7 +997,7 @@ export const actions: Action[] = [
     name: "Liberar espaço nas minhas pastas",
     summary: "Ache os arquivos grandes e os instaladores esquecidos nas suas pastas.",
     description:
-      "A IA mede Downloads, Documentos, Imagens, Vídeos, Músicas e a Área de Trabalho e mostra os maiores arquivos e os instaladores antigos (os arquivos que você baixou para instalar um programa e não precisa mais). Você escolhe o que tirar, e tudo vai para a Lixeira, de onde dá para restaurar. Funciona sem instalar nada. Para caches e arquivos do Windows, use a Faxina segura no disco.",
+      "A IA mede Downloads, Documentos, Imagens, Vídeos, Músicas e a Área de Trabalho e mostra os maiores arquivos e os instaladores antigos (os arquivos que você baixou para instalar um programa e não precisa mais). Você escolhe o que tirar, e tudo vai para a Lixeira, de onde dá para restaurar. Para caches e arquivos do Windows, use a Faxina segura no disco.",
     category: "arquivos",
     icon: "hard-drive",
     publisher: "OpenDoo",
@@ -997,16 +1017,16 @@ export const actions: Action[] = [
     name: "Diagnosticar minha internet",
     summary: "Descubra se o problema é no Wi-Fi, no roteador ou na operadora.",
     description:
-      "A IA confere o adaptador de rede, testa a resposta da internet e do DNS (o serviço que traduz o nome dos sites, como gov.br, para o endereço do servidor) e mede a velocidade. Em uma frase, ela diz onde parece estar o problema e o que fazer: reiniciar o roteador, trocar o DNS ou ligar para a operadora. Funciona sem instalar nada.",
+      "A IA confere o adaptador de rede, testa a resposta da internet e do DNS (o serviço que traduz o nome dos sites, como gov.br, para o endereço do servidor) e mede a velocidade. Ela diz onde parece estar o problema e o que fazer: reiniciar o roteador, trocar o DNS ou ligar para a operadora.",
     category: "internet",
     icon: "wifi",
     publisher: "OpenDoo",
     verified: true,
-    mcps: ["net-probe"],
+    mcps: ["net-probe", "step-guide"],
     steps: [
       "Use net_adapters para ver qual conexão está em uso.",
-      "Use net_ping e net_dns para testar a resposta da internet e do DNS, e net_speedtest para medir a velocidade.",
-      "Diga em uma frase onde está o problema e qual é o próximo passo. Se tudo estiver normal, diga isso.",
+      "Use net_ping e net_dns para testar o roteador, a resposta da internet e o DNS, e net_speedtest para medir a velocidade.",
+      "Diga em uma frase onde está o problema. Se houver algo para eu fazer (reiniciar o roteador, trocar o cabo, ligar para a operadora), mostre os passos com show_steps e a pergunta \"Resolveu?\". Se tudo estiver normal, diga isso.",
     ],
     can: ["Ver os adaptadores de rede", "Testar a conexão e medir a velocidade"],
     never: ["Mudar configurações de rede"],
@@ -1017,18 +1037,18 @@ export const actions: Action[] = [
     name: "Descobrir por que o Wi-Fi está lento",
     summary: "Veja se o problema é o sinal, o roteador ou a velocidade contratada.",
     description:
-      "A IA lê o sinal do Wi-Fi, a faixa (2,4, 5 ou 6 GHz) e o canal em uso, mede a resposta e a velocidade de verdade e compara com a velocidade que você contrata. Você recebe a causa mais provável e o que testar primeiro: chegar mais perto do roteador, trocar de faixa ou falar com a operadora. Funciona sem instalar nada.",
+      "A IA lê o sinal do Wi-Fi, a faixa (2,4, 5 ou 6 GHz) e o canal em uso, mede a resposta e a velocidade e compara com a velocidade que você contrata. Você recebe a causa mais provável e o que testar primeiro: chegar mais perto do roteador, trocar de faixa ou falar com a operadora.",
     category: "internet",
     icon: "router",
     publisher: "OpenDoo",
     verified: true,
-    mcps: ["net-probe"],
+    mcps: ["net-probe", "step-guide"],
     steps: [
       "Use net_wifi para ler a rede em uso: o sinal em %, a faixa (2,4, 5 ou 6 GHz), o canal, o padrão do Wi-Fi e a velocidade da ligação com o roteador. Se o computador não estiver no Wi-Fi, diga isso e use net_adapters para ver a conexão em uso.",
-      "Use net_ping para medir a resposta e net_speedtest para medir a velocidade de download e upload.",
+      "Use net_ping para medir a resposta e net_speedtest para medir a velocidade de download e upload. Se eu disse quanto contrato, passe em contratado_mbps: a tela compara o plano, a ligação do Wi-Fi e o medido.",
       "Compare a velocidade medida com a que eu contrato, que eu informei. Se eu não souber, diga onde achar (na conta da internet ou no app da operadora) e compare só com a velocidade da ligação com o roteador. Nunca chute a velocidade contratada.",
       "Explique em linguagem simples: sinal abaixo de uns 50% costuma ser fraco; a faixa de 2,4 GHz alcança mais longe mas é mais lenta, a de 5 GHz é mais rápida perto do roteador; se a ligação com o roteador já é lenta, o problema é o Wi-Fi, e se ela é rápida mas a internet não, o problema tende a ser a operadora.",
-      "Diga a causa mais provável e até três testes simples, em ordem. Não invente dados que as ferramentas não trouxeram.",
+      "Diga a causa mais provável e mostre até três testes simples, em ordem, com show_steps e a pergunta \"Resolveu?\". Não invente dados que as ferramentas não trouxeram.",
     ],
     can: ["Ver o sinal, a faixa e o canal do Wi-Fi", "Medir a resposta e a velocidade da internet"],
     never: ["Mudar configurações de rede ou do roteador"],
@@ -1048,7 +1068,7 @@ export const actions: Action[] = [
     name: "Encontrar arquivos duplicados",
     summary: "Ache cópias repetidas de fotos, vídeos e documentos.",
     description:
-      "A IA compara o conteúdo dos arquivos, não só o nome, e mostra os grupos de cópias. Você escolhe o que manter. O resto vai para a Lixeira, de onde dá para restaurar. Funciona sem instalar nada.",
+      "A IA compara o conteúdo dos arquivos, não só o nome, e mostra os grupos de cópias. Você escolhe o que manter. O resto vai para a Lixeira, de onde dá para restaurar.",
     category: "arquivos",
     icon: "copy",
     publisher: "OpenDoo",
@@ -1068,7 +1088,7 @@ export const actions: Action[] = [
     name: "Organizar meus documentos",
     summary: "Separe contas, contratos, comprovantes e documentos pessoais em pastas.",
     description:
-      "A IA lê os documentos soltos na pasta Documentos, entende o que cada um é e propõe uma organização em pastas. Nada é movido sem você confirmar, e ela só mexe dentro de Documentos.",
+      "A IA lê os documentos soltos na pasta Documentos, entende o que cada um é e propõe uma organização em pastas.",
     category: "arquivos",
     icon: "folder-tree",
     publisher: "OpenDoo",
@@ -1088,7 +1108,7 @@ export const actions: Action[] = [
     id: "analisar-planilha",
     name: "Analisar uma planilha",
     summary: "Entenda os números de uma planilha sem saber fórmulas.",
-    description: "Diga qual planilha (Excel ou CSV). A IA lê os dados, explica o que tem nela, aponta tendências e valores fora do normal, e responde perguntas sobre eles.",
+    description: "A IA lê a planilha (Excel ou CSV), explica o que tem nela, aponta tendências e valores fora do normal e responde perguntas sobre os dados.",
     category: "trabalho",
     icon: "table",
     publisher: "OpenDoo",
@@ -1197,7 +1217,7 @@ export const actions: Action[] = [
     name: "Comparar preços",
     summary: "Encontre o menor preço de um produto em lojas conhecidas.",
     description:
-      "Diga o que quer comprar. A IA pesquisa o produto na internet, abre as páginas das lojas e compara só os preços que leu nelas, com o endereço de cada oferta para você conferir. Preço que ela não leu numa página não entra na comparação. Preços mudam rápido: confira na loja antes de pagar.",
+      "A IA pesquisa o produto, abre as páginas das lojas e compara só os preços que leu nelas, com o endereço de cada oferta. Preços mudam rápido: confira na loja antes de pagar.",
     category: "compras",
     icon: "tag",
     publisher: "OpenDoo",
@@ -1228,7 +1248,7 @@ export const actions: Action[] = [
     name: "Preparar documentos para uma viagem",
     summary: "Saiba quais documentos, vistos e vacinas você precisa.",
     description:
-      "Diga para onde vai. A IA pesquisa as exigências do destino em fontes oficiais (Itamaraty, consulados, Anvisa) e monta uma lista do que providenciar, com o link de cada fonte. Regras mudam: confira no site oficial antes de viajar.",
+      "A IA pesquisa as exigências do destino em fontes oficiais (Itamaraty, consulados, Anvisa) e monta uma lista do que providenciar, com o link de cada fonte. Regras mudam: confira no site oficial antes de viajar.",
     category: "viagem",
     icon: "plane",
     publisher: "OpenDoo",
@@ -1258,7 +1278,7 @@ export const actions: Action[] = [
     id: "impressora",
     name: "Consertar a impressora",
     summary: "Destrave a fila de impressão e resolva erros comuns.",
-    description: "A IA vê as impressoras instaladas, se estão conectadas e o que está parado na fila. Se a fila travou, ela pede para limpar, e você confirma antes.",
+    description: "A IA vê as impressoras instaladas, se estão conectadas e o que está parado na fila. Se a fila travou, ela limpa depois da sua confirmação.",
     category: "computador",
     icon: "printer",
     publisher: "OpenDoo",
@@ -1278,7 +1298,7 @@ export const actions: Action[] = [
     name: "Fazer backup das minhas fotos",
     summary: "Copie suas fotos para um HD externo, pen drive ou pasta da nuvem.",
     description:
-      "Diga para onde copiar: um HD externo, um pen drive ou a pasta do OneDrive ou do Google Drive no computador. A IA confere se o destino está ligado e tem espaço, e copia depois da sua confirmação, pulando o que já está lá igual. Nada é apagado nem movido. Funciona sem instalar nada.",
+      "A IA confere se o destino (HD externo, pen drive ou a pasta do OneDrive ou do Google Drive) está ligado e tem espaço e copia a pasta Imagens depois da sua confirmação, pulando o que já está lá igual. Na pasta da nuvem, o limite é o espaço da sua conta, que a IA não vê.",
     category: "casa",
     icon: "images",
     publisher: "OpenDoo",
@@ -1358,7 +1378,7 @@ export const actions: Action[] = [
     name: "Conferir um link antes de clicar",
     summary: "Saiba se um link é de confiança sem abrir a página.",
     description:
-      "Cole o link. A IA analisa o endereço sem entrar em contato com o site: o nome verdadeiro do site por trás do link, letras trocadas que imitam um banco ou uma loja, encurtadores e há quanto tempo o domínio existe. Visitar o site só acontece se você aceitar. Funciona sem instalar nada.",
+      "A IA analisa o endereço sem entrar em contato com o site: o nome verdadeiro do site por trás do link, letras trocadas que imitam um banco ou uma loja, encurtadores e há quanto tempo o domínio existe.",
     category: "seguranca",
     icon: "link",
     publisher: "OpenDoo",
@@ -1372,7 +1392,7 @@ export const actions: Action[] = [
       "Se eu quiser saber para onde o link leva ou ver o certificado de segurança, explique antes que visitar avisa o dono do site de que alguém abriu o link. Use link_visit só se eu aceitar depois desse aviso.",
     ],
     can: ["Analisar o endereço sem tocar no site", "Visitar o site, se você aceitar"],
-    never: ["Visitar o site sem você aceitar", "Preencher ou enviar algo no site"],
+    never: ["Preencher ou enviar algo no site"],
     tags: ["link", "site", "golpe", "phishing", "confiável", "clicar", "endereço", "url", "seguro"],
     input: {
       kind: "message",
@@ -1389,7 +1409,7 @@ export const actions: Action[] = [
     name: "Este boleto é verdadeiro?",
     summary: "Antes de pagar, confira quem recebe o dinheiro e os sinais de boleto falso.",
     description:
-      "Diga qual é o boleto (o PDF no computador) ou cole a linha digitável. A IA lê o boleto, confere se o banco e o valor batem com os números da linha digitável, pesquisa o CNPJ de quem recebe e analisa os links sem visitar. Ela nunca paga nada e nunca garante que o boleto é verdadeiro: diz o que encontrou e como confirmar.",
+      "A IA lê o boleto (o PDF no computador ou a linha digitável), confere se o banco e o valor batem com os números da linha digitável, pesquisa o CNPJ de quem recebe e analisa os links sem visitar. Ela nunca garante que o boleto é verdadeiro: diz o que encontrou e como confirmar.",
     category: "financas",
     icon: "receipt",
     publisher: "OpenDoo",
@@ -1422,7 +1442,7 @@ export const actions: Action[] = [
     name: "A operadora entrega o que eu pago?",
     summary: "Meça a velocidade três vezes, compare com a regra da Anatel e receba a reclamação pronta.",
     description:
-      "Diga a operadora e a velocidade contratada. A IA mede a velocidade três vezes, confere a regra da Anatel sobre a velocidade mínima e diz se a operadora está abaixo dela. Se estiver, ela escreve a reclamação para você mandar à operadora e, se não resolver, à Anatel. A medição é deste computador: no Wi-Fi ela sai menor que no cabo.",
+      "A IA mede a velocidade três vezes e diz se ela fica abaixo do mínimo que a Anatel exige. Se ficar, ela escreve a reclamação para você mandar à operadora e, se não resolver, à Anatel. A medição é deste computador: no Wi-Fi ela sai menor que no cabo.",
     category: "internet",
     icon: "gauge",
     publisher: "OpenDoo",
@@ -1430,8 +1450,8 @@ export const actions: Action[] = [
     mcps: ["net-probe", "web-search", "web-fetch"],
     steps: [
       "Use net_adapters para ver se o computador está no cabo ou no Wi-Fi. Se for Wi-Fi, use net_wifi e avise que o sinal fraco puxa a medição para baixo: o ideal é medir com o computador ligado no roteador por cabo.",
-      "Use net_speedtest três vezes seguidas e anote o download, o upload e a latência de cada medição, com a hora.",
-      'Confira a regra atual da Anatel sobre velocidade mínima da banda larga fixa: pesquise com duckduckgo_web_search (region "br-pt") "Anatel velocidade mínima banda larga fixa percentual contratado" e leia com fetch_readable uma página do gov.br/anatel. A regra conhecida é de no mínimo 40% da velocidade contratada a cada medição e 80% na média do mês; use os números que a página confirmar e diga de onde vieram.',
+      "Use net_speedtest três vezes seguidas, com a velocidade contratada em contratado_mbps, e anote o download, o upload e a latência de cada medição, com a hora.",
+      "Confira a regra atual da Anatel sobre velocidade mínima da banda larga fixa: pesquise com duckduckgo_web_search (region \"br-pt\") \"Anatel velocidade mínima banda larga fixa percentual contratado\" e leia com fetch_readable uma página do gov.br/anatel. A regra conhecida é de no mínimo 40% da velocidade contratada a cada medição e 80% na média do mês; use os números que a página confirmar e diga de onde vieram.",
       "Compare as três medições com a velocidade contratada e com a regra. Diga em uma frase se está dentro ou abaixo. Explique que três medições de agora não são a média do mês, e que a prova mais forte para a Anatel é a medição feita com a ferramenta oficial que o site dela indica.",
       "Se estiver abaixo, escreva uma reclamação curta, educada e pronta para copiar, com a operadora, o plano, a velocidade contratada, as três medições com data e hora e o pedido de solução. Diga para registrar primeiro com a operadora e anotar o protocolo, e só depois, se não resolver, reclamar na Anatel (site, app Anatel Consumidor ou telefone 1331).",
     ],
@@ -1453,7 +1473,7 @@ export const actions: Action[] = [
     name: "Entender um contrato",
     summary: "O que você está assinando, em linguagem simples: prazos, multas, renovação e cancelamento.",
     description:
-      "Diga qual é o contrato (PDF ou Word no computador). A IA lê e explica em português simples o que ele diz: quanto e quando você paga, por quanto tempo vale, se renova sozinho, quanto custa sair e o que merece atenção. Não é um parecer de advogado: para valores altos, procure um advogado, o Procon ou a Defensoria Pública.",
+      "A IA lê o contrato (PDF ou Word) e explica em português simples: quanto e quando você paga, por quanto tempo vale, se renova sozinho, quanto custa sair e o que merece atenção. Não é um parecer de advogado: para valores altos, procure um advogado, o Procon ou a Defensoria Pública.",
     category: "casa",
     icon: "file-text",
     publisher: "OpenDoo",
@@ -1484,7 +1504,7 @@ export const actions: Action[] = [
     name: "O que é este programa? Posso desinstalar?",
     summary: "Descubra o que é um programa instalado e se faz falta.",
     description:
-      "Diga o nome do programa. A IA confere se ele está instalado, quem fez e quando foi instalado, pesquisa para que ele serve e diz se dá para desinstalar sem problema. Esta ação só explica: ela diz como desinstalar, mas não desinstala nada.",
+      "A IA confere se o programa está instalado, quem fez e quando foi instalado, pesquisa para que ele serve e diz se dá para desinstalar sem problema, e como.",
     category: "computador",
     icon: "package-x",
     publisher: "OpenDoo",
@@ -1514,7 +1534,7 @@ export const actions: Action[] = [
     name: "Meu PC aguenta este jogo ou programa?",
     summary: "Compare o seu computador com os requisitos oficiais antes de comprar ou baixar.",
     description:
-      "Diga o jogo ou o programa. A IA lê o processador, a memória, o espaço livre e a versão do Windows deste computador, pesquisa os requisitos mínimos e recomendados no site oficial e compara item por item, inclusive a placa de vídeo.",
+      "A IA lê o processador, a memória, o espaço livre e a versão do Windows deste computador, pesquisa os requisitos mínimos e recomendados no site oficial e compara item por item, inclusive a placa de vídeo.",
     category: "computador",
     icon: "gamepad",
     publisher: "OpenDoo",
@@ -1545,7 +1565,7 @@ export const actions: Action[] = [
     name: "Lembrar de IPVA, CNH e licenciamento",
     summary: "As datas do seu estado viram lembretes no calendário, todo ano.",
     description:
-      "Diga o estado, o final da placa e a validade da CNH. A IA procura o calendário do IPVA e do licenciamento no site oficial do seu estado e cria lembretes no calendário que você já usa, com aviso antes. As datas mudam um pouco a cada ano: o lembrete diz onde conferir.",
+      "A IA procura o calendário do IPVA e do licenciamento no site oficial do seu estado e cria lembretes, com aviso antes, para essas datas e para a validade da CNH, no calendário que você já usa. As datas mudam um pouco a cada ano: o lembrete diz onde conferir.",
     category: "casa",
     icon: "car",
     publisher: "OpenDoo",
@@ -1576,21 +1596,25 @@ export const actions: Action[] = [
     name: "Backup antes de formatar",
     summary: "Copie documentos, fotos, Área de Trabalho e Downloads para um HD externo antes de formatar.",
     description:
-      "Diga para onde copiar. A IA mede as suas pastas pessoais, confere se o HD externo está ligado e tem espaço, e copia o que você escolher, depois da sua confirmação. Ela também lembra o que não fica nessas pastas, como os favoritos do navegador. Nada é apagado nem movido. Funciona sem instalar nada.",
+      "A IA mede as suas pastas pessoais, confere se o HD externo está ligado e tem espaço e copia as pastas que você marcar. Ela também lembra o que não fica nessas pastas, como os favoritos do navegador.",
     category: "computador",
     icon: "archive",
     publisher: "OpenDoo",
     verified: true,
-    mcps: ["file-scout", "pc-doctor"],
+    mcps: ["backup-copier"],
     steps: [
-      "Use files_scan para medir Documentos, Imagens, Área de Trabalho, Downloads, Vídeos e Músicas e pegar o caminho de cada uma.",
-      "Mostre o tamanho de cada pasta e pergunte quais eu quero copiar. Sugira todas, menos o que for só instalador antigo em Downloads.",
-      "Use pc_overview para conferir se a unidade do destino aparece na lista de discos e quanto espaço livre ela tem. Se o espaço livre for menor que o total escolhido mais uns 10%, avise e não copie.",
-      "Explique o que fica fora dessas pastas e precisa ser salvo à parte: favoritos e senhas do navegador (entre na conta do navegador para sincronizar, ou exporte os favoritos pelo menu de favoritos), conversas do WhatsApp (pelo backup do celular), e-mails guardados no computador e jogos salvos. Isso é só orientação: a IA não copia esses itens.",
-      "Use files_copy com os caminhos das pastas escolhidas e o destino só depois que eu confirmar. Se files_copy disser que a pasta de destino não existe, peça para eu criá-la no Explorador de Arquivos e tente de novo.",
-      "No fim, diga quantos arquivos foram copiados e quais falharam, e recomende abrir alguns arquivos no HD antes de formatar.",
+      "Use files_backup_plan com o destino que eu disse (por exemplo E:\\ ou E:\\Backup). Se eu não disse, use sem destino e pergunte para onde copiar, mostrando os discos que ele listou.",
+      "As pastas aparecem na tela como um bloco para marcar, com o espaço do destino: não repita a lista. Diga em uma frase o total e se cabe.",
+      "Se o destino não existir ou não couber, diga isso e não copie. Se faltar a pasta de destino, peça para eu criá-la no Explorador de Arquivos e chame files_backup_plan de novo.",
+      "Explique o que fica fora dessas pastas e precisa ser salvo à parte, usando a lista fora_das_pastas: favoritos e senhas do navegador (entre na conta do navegador para sincronizar, ou exporte), conversas do WhatsApp (pelo backup do celular), jogos salvos e chaves de programas. Isso é só orientação: a IA não copia esses itens.",
+      "Não copie por conta própria: quem copia é o bloco, depois que eu marcar e confirmar. Se eu pedir pela conversa, use files_copy só com as pastas que eu escolhi e o destino conferido.",
+      "No fim, diga quantos arquivos foram copiados e quais falharam, e recomende abrir alguns arquivos no destino antes de formatar.",
     ],
-    can: ["Medir as suas pastas pessoais", "Ver os discos ligados e o espaço livre", "Copiar as pastas para o destino que você indicar, com a sua confirmação"],
+    can: [
+      "Medir as suas pastas pessoais",
+      "Ver os discos ligados e o espaço livre",
+      "Copiar as pastas que você marcar para o destino que você indicar",
+    ],
     never: ["Formatar o computador", "Mover ou excluir os seus arquivos", "Enviar arquivos para a internet"],
     tags: ["backup", "formatar", "copiar", "hd externo", "pen drive", "trocar de pc", "reinstalar", "salvar arquivos"],
     input: {
@@ -1639,7 +1663,7 @@ export const actions: Action[] = [
     name: "Alerta de temporal",
     summary: "Chuva forte e ventania nas próximas horas, hora a hora.",
     description:
-      "Diga a cidade. A IA consulta o Open-Meteo hora a hora e avisa se vem chuva forte, trovoada ou rajadas de vento nas próximas 48 horas, em que horários e o que fazer. É uma previsão, não um alerta oficial: para os alertas da Defesa Civil, mande o seu CEP por SMS para 40199.",
+      "A IA consulta o Open-Meteo hora a hora e avisa se vem chuva forte, trovoada ou rajadas de vento nas próximas 48 horas, em que horários e o que fazer. É uma previsão, não um alerta oficial: para os alertas da Defesa Civil, mande o seu CEP por SMS para 40199.",
     category: "casa",
     icon: "cloud-lightning",
     publisher: "OpenDoo",
@@ -1672,7 +1696,7 @@ export const collections: Collection[] = [
   {
     id: "de-verdade",
     name: "Prontas para usar",
-    description: "Do PC lento à previsão do tempo: ações completas para começar, primeiro as que funcionam sem instalar nada.",
+    description: "Do PC lento à previsão do tempo, começando pelas que funcionam sem instalar nada.",
     actionIds: [
       "analisar-pc",
       "liberar-espaco",
@@ -1698,7 +1722,7 @@ export const collections: Collection[] = [
   {
     id: "windows-em-ordem",
     name: "Windows em ordem",
-    description: "Segurança, privacidade, programas de fábrica e como voltar atrás, tudo com a sua confirmação.",
+    description: "Segurança, privacidade, drivers, programas de fábrica e como voltar atrás.",
     actionIds: ["checkup-seguranca", "drivers", "privacidade-windows", "tirar-bloatware", "o-que-e-programa", "pc-para-jogos", "posso-apagar", "resolver-erro", "desfazer-mudanca"],
   },
   {
@@ -1722,13 +1746,13 @@ export const collections: Collection[] = [
   {
     id: "meu-trabalho",
     name: "Meu trabalho",
-    description: "Planilhas, documentos, contratos e currículo sem perder tempo.",
+    description: "Planilhas, documentos, contratos, currículo e páginas para resumir.",
     actionIds: ["analisar-planilha", "organizar-documentos", "entender-contrato", "curriculo", "resumir-pagina"],
   },
   {
     id: "seguranca-familia",
     name: "Segurança da família",
-    description: "Golpes, boletos falsos, senhas vazadas e um PC sem surpresas.",
+    description: "Golpes, links e boletos falsos, lojas suspeitas, senhas vazadas e o check-up do PC.",
     actionIds: ["golpe", "conferir-link", "boleto-verdadeiro", "senha-vazada", "checkup-seguranca", "loja-confiavel"],
   },
 ];
@@ -1743,7 +1767,7 @@ export const collectionById = new Map(collections.map(c => [c.id, c]));
  * (PC lento, disco cheio, internet, link suspeito, senha, contas). Primeiro as que rodam só com as ferramentas do
  * próprio OpenDoo, sem o Node.js que a maioria das pessoas não tem; as que precisam dele vêm no fim.
  */
-export const recommendedIds = ["analisar-pc", "liberar-espaco", "diagnosticar-internet", "conferir-link", "senha-vazada", "contas-casa", "golpe", "previsao-tempo"];
+const recommendedIds = ["analisar-pc", "liberar-espaco", "diagnosticar-internet", "conferir-link", "senha-vazada", "contas-casa", "golpe", "previsao-tempo"];
 export const recommendedActions: Action[] = recommendedIds.map(id => actionById.get(id)).filter((a): a is Action => Boolean(a));
 
 /**
@@ -1753,11 +1777,13 @@ export const recommendedActions: Action[] = recommendedIds.map(id => actionById.
  */
 const mcpTier: Record<string, number> = {
   agenticdisk: 0,
-  filesystem: 0,
-  "filesystem-leitura": 0,
   "filesystem-documentos": 0,
   "pc-doctor": 0,
   "file-scout": 0,
+  "file-finder": 0,
+  "downloads-organizer": 0,
+  "backup-copier": 0,
+  "step-guide": 0,
   "printer-fix": 0,
   "net-probe": 1,
   "doc-reader": 1,
@@ -1790,9 +1816,12 @@ export function needsNode(action: Action): boolean {
   return action.mcps.some(id => mcpById.get(id)?.runtime.kind === "npm");
 }
 
-export const actionTier = (a: Action) => (a.mcps.length ? Math.max(...a.mcps.map(id => mcpTier[id] ?? 4)) : 1);
+const actionTier = (a: Action) => (a.mcps.length ? Math.max(...a.mcps.map(id => mcpTier[id] ?? 4)) : 1);
 
 export const rankedActions: Action[] = actions
   .map((a, i) => ({ a, key: actionTier(a) * 1000 + (leading.includes(a.id) ? leading.indexOf(a.id) : 100 + i) }))
   .sort((x, y) => x.key - y.key)
   .map(x => x.a);
+
+/** Os MCPs de uma ação que existem no catálogo, na ordem dela. */
+export const mcpsOf = (action: Action): Mcp[] => action.mcps.map(id => mcpById.get(id)).filter((m): m is Mcp => Boolean(m));

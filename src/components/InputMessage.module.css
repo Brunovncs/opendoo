@@ -1,0 +1,83 @@
+/* Pedido: o cartão da conversa (layout/convCard.module.css), igual à confirmação: borda de destaque enquanto espera. */
+.input {
+  --conv-card-border: var(--border-strong);
+  display: grid;
+  gap: var(--space-4);
+}
+
+.input[data-status="pending"] {
+  --conv-card-border: var(--accent);
+}
+
+.inputHead {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.inputIcon {
+  flex: none;
+  color: var(--accent);
+}
+
+.input:not([data-status="pending"]) .inputIcon {
+  color: var(--text-muted);
+}
+
+.inputText {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.note {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.noteIcon {
+  flex: none;
+  color: var(--success);
+}
+
+.masked {
+  color: var(--text-secondary);
+  font-size: var(--text-lg);
+  letter-spacing: 0.2em;
+}
+
+.sent {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.title {
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+
+.caption {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.detail {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}

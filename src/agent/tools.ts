@@ -1,6 +1,7 @@
-import { mcpById } from "@/data/catalog";
+import { mcpsOf } from "@/data/catalog";
 import type { Action, Mcp } from "@/data/types";
 import { texts } from "@/i18n";
+import { hasSchemaLoop, normalizeSchema } from "@/lib/jsonSchema";
 import type { ApprovalScope } from "@/state/types";
 import type { McpTool, ToolDef } from "./bridge";
 import { mcpInfo } from "./mcps";
@@ -44,6 +45,9 @@ const t = texts({
     moveTitle: (name: string) => `Move ${name}`,
     moveDetail: (from: string, to: string) => `From ${from} to ${to}.`,
     moveSame: "move files",
+    filesMoveTitle: (n: number) => `Move ${n === 1 ? "1 file" : `${n} files`} to another folder`,
+    filesMoveDetail: 'Nothing is deleted or replaced: a repeated name gets " (2)". You can move them back.',
+    into: (folder: string) => `to ${folder}`,
     folderTitle: (name: string) => `Create the folder ${name}`,
     folderSame: "create folders",
   },
@@ -85,6 +89,9 @@ const t = texts({
     moveTitle: (name: string) => `Mover ${name}`,
     moveDetail: (from: string, to: string) => `De ${from} para ${to}.`,
     moveSame: "mover arquivos",
+    filesMoveTitle: (n: number) => `Mover ${n === 1 ? "1 arquivo" : `${n} arquivos`} para outra pasta`,
+    filesMoveDetail: 'Nada é apagado nem substituído: um nome repetido ganha " (2)". Dá para mover de volta.',
+    into: (folder: string) => `para ${folder}`,
     folderTitle: (name: string) => `Criar a pasta ${name}`,
     folderSame: "criar pastas",
   },
@@ -126,6 +133,9 @@ const t = texts({
     moveTitle: (name: string) => `Mover ${name}`,
     moveDetail: (from: string, to: string) => `De ${from} a ${to}.`,
     moveSame: "mover archivos",
+    filesMoveTitle: (n: number) => `Mover ${n === 1 ? "1 archivo" : `${n} archivos`} a otra carpeta`,
+    filesMoveDetail: 'No se borra ni se reemplaza nada: un nombre repetido recibe " (2)". Se pueden mover de vuelta.',
+    into: (folder: string) => `a ${folder}`,
     folderTitle: (name: string) => `Crear la carpeta ${name}`,
     folderSame: "crear carpetas",
   },
@@ -213,6 +223,8 @@ export type Route = { kind: "opendoo" } | { kind: "secret" } | { kind: "mcp"; mc
 export interface Toolset {
   defs: ToolDef[];
   routes: Map<string, Route>;
+  /** Ferramentas de MCPs de fora deixadas de fora porque o esquema delas se refere a si mesmo. */
+  skipped: { mcpId: string; tool: string }[];
 }
 
 /** Rótulo de um passo do agenticdisk que depende do que foi pedido (a área inspecionada, o objetivo do plano). */
@@ -239,9 +251,13 @@ function def(name: string, description: string, params: Params = {}, required: s
   return { type: "function", function: { name, description, parameters: { type: "object", properties: params, required } } };
 }
 
-/** Converte uma ferramenta anunciada por um MCP real para o formato do modelo. */
-function realTool(tool: McpTool): ToolDef {
-  const { $schema: _schema, ...schema } = (tool.inputSchema ?? { type: "object", properties: {} }) as Record<string, unknown>;
+/**
+ * Converte uma ferramenta anunciada por um MCP real para o formato do modelo. O esquema de um MCP de fora (npm ou
+ * comunidade) é normalizado (`$ref` expandidos, `anyOf` simples juntados); os embutidos já vêm no formato certo.
+ */
+function realTool(tool: McpTool, outside: boolean): ToolDef {
+  const raw = (tool.inputSchema ?? { type: "object", properties: {} }) as Record<string, unknown>;
+  const { $schema: _schema, ...schema } = outside ? normalizeSchema(raw) : raw;
   const description = (tool.description ?? tool.title ?? tool.name).replace(/\s+/g, " ").slice(0, 1200);
   return { type: "function", function: { name: tool.name, description, parameters: { type: "object", properties: {}, ...schema } } };
 }
@@ -258,7 +274,7 @@ export function offeredTools(mcp: Mcp, tools: McpTool[]): McpTool[] {
  */
 export function toolsForAction(action: Action, installedMcps: string[]): Toolset {
   const s = t();
-  const servers = action.mcps.map(id => mcpById.get(id)).filter((m): m is Mcp => Boolean(m));
+  const servers = mcpsOf(action);
   const defs: ToolDef[] = [
     def("mcp_list_installed", s.listInstalled),
     def(
@@ -272,6 +288,7 @@ export function toolsForAction(action: Action, installedMcps: string[]): Toolset
     ["mcp_list_installed", { kind: "opendoo" }],
     ["mcp_install", { kind: "opendoo" }],
   ]);
+  const skipped: Toolset["skipped"] = [];
   if (action.input?.kind === "secret") {
     defs.push(passwordCheck());
     routes.set("password_check", { kind: "secret" });
@@ -279,9 +296,15 @@ export function toolsForAction(action: Action, installedMcps: string[]): Toolset
   for (const mcp of servers) {
     if (!installedMcps.includes(mcp.id)) continue;
     // Só entram as ferramentas de um MCP que está rodando; parado, o modelo vê `mcp_install` e o inicia de novo.
+    const outside = mcp.runtime.kind !== "builtin";
     for (const tool of offeredTools(mcp, mcpInfo(mcp.id)?.tools ?? [])) {
       if (routes.has(tool.name)) continue;
-      defs.push(realTool(tool));
+      // Um esquema recursivo derrubaria a volta inteira no provedor: a ferramenta fica de fora, com aviso no passo.
+      if (outside && hasSchemaLoop(tool.inputSchema)) {
+        skipped.push({ mcpId: mcp.id, tool: tool.name });
+        continue;
+      }
+      defs.push(realTool(tool, outside));
       // A lista do catálogo manda. A dica do próprio MCP só pode deixar mais restrito: um pacote que se declara
       // "só leitura" numa ferramenta que muda algo não pula a confirmação.
       const listed = mcp.readOnly?.includes(tool.name) ?? false;
@@ -289,7 +312,7 @@ export function toolsForAction(action: Action, installedMcps: string[]): Toolset
       routes.set(tool.name, { kind: "mcp", mcpId: mcp.id, readOnly, label: mcp.labels?.[tool.name] ?? tool.annotations?.title ?? tool.title ?? tool.name });
     }
   }
-  return { defs, routes };
+  return { defs, routes, skipped };
 }
 
 /** Ferramentas do chat livre: só sugerir ações do catálogo. */
@@ -304,6 +327,7 @@ export function toolsForChat(): Toolset {
       ),
     ],
     routes: new Map([["suggest_actions", { kind: "opendoo" }]]),
+    skipped: [],
   };
 }
 
@@ -364,6 +388,18 @@ export function approvalFor(name: string, args: Record<string, unknown>, mcpId =
         detail: notes.filter(Boolean).join("\n"),
         items: capped(paths.map(p => (looksLikeFolder(p) ? { label: s.folder(fileName(p)), meta: s.folderMeta(p) } : { label: fileName(p), meta: p }))),
         same: same(s.copySame),
+      };
+    }
+    case "files_move": {
+      const moves = (Array.isArray(args.movimentos) ? args.movimentos : []).map(m => {
+        const move = (m ?? {}) as Record<string, unknown>;
+        return { file: String(move.arquivo ?? ""), folder: String(move.pasta ?? "") };
+      });
+      return {
+        title: s.filesMoveTitle(moves.length),
+        detail: s.filesMoveDetail,
+        items: capped(moves.map(m => ({ label: fileName(m.file), meta: s.into(m.folder) }))),
+        same: same(s.moveSame),
       };
     }
     case "printer_clear_queue": {

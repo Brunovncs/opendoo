@@ -8,11 +8,13 @@ import type { AppState } from "./types";
  */
 let state: AppState | null = null;
 let damaged: Loaded["damaged"] = null;
+let newer: number | null = null;
 const listeners = new Set<(state: AppState) => void>();
 
 function init(): AppState {
   const loaded = load();
   damaged = loaded.damaged;
+  newer = loaded.newer ?? null;
   return loaded.state;
 }
 
@@ -22,6 +24,12 @@ const get = () => (state ??= init());
 export function loadDamage() {
   get();
   return damaged;
+}
+
+/** O salvo veio de um OpenDoo mais novo: nada é gravado por cima dele nesta sessão. */
+export function loadedNewer(): number | null {
+  get();
+  return newer;
 }
 
 /** A cópia de segurança já foi guardada: dali em diante dá para gravar por cima do salvo. */

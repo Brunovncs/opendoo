@@ -6,7 +6,8 @@ import { Textarea } from "@/components/arc/textarea/textarea";
 import { actionById } from "@/data/catalog";
 import { locale, texts } from "@/i18n";
 import { uid } from "@/lib/uid";
-import { useStore } from "@/state/context";
+import { useDispatch } from "@/state/context";
+import { store } from "@/state/storeRef";
 import { CopyButton } from "./CopyButton";
 import styles from "./ShareCollection.module.css";
 
@@ -22,7 +23,7 @@ const t = texts({
     shareDescription: "Send this code to someone. In OpenDoo, they paste it in My actions, Import collection.",
     copyCode: "Copy code",
     shareNote: (n: number) => `${n} ${n === 1 ? "action" : "actions"}. The code only carries the list of actions, none of your data.`,
-    invalid: "This code isn't from a OpenDoo collection, or its actions don't exist in this version.",
+    invalid: "This code isn't from an OpenDoo collection, or its actions don't exist in this version.",
     importedName: (name: string) => `${name} (imported)`,
     done: (name: string, n: number) => `${name}: ${n} ${n === 1 ? "action added" : "actions added"}.`,
     importCollection: "Import collection",
@@ -76,7 +77,7 @@ function parseShareCode(text: string): { name: string; actionIds: string[] } | n
   const prefix = [PREFIX, LEGACY_PREFIX].find(p => text.includes(p));
   if (!prefix) return null;
   try {
-    const raw = atob(text.slice(text.indexOf(prefix) + prefix.length).trim().split(/\s/)[0]);
+    const raw = atob(text.slice(text.indexOf(prefix) + prefix.length).trim().split(/\s/)[0] ?? "");
     const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, c => c.charCodeAt(0)))) as { name?: unknown; actions?: unknown };
     const actionIds = (Array.isArray(data.actions) ? data.actions : []).map(String).filter(id => actionById.has(id));
     const name = typeof data.name === "string" && data.name.trim() ? data.name.trim().slice(0, 60) : t().imported;
@@ -113,31 +114,30 @@ export function ShareCollectionButton({ name, actionIds }: { name: string; actio
 }
 
 /** Cola um código de coleção: as ações entram na biblioteca e a coleção vira uma categoria. */
+/** Ou a pessoa está colando o código (talvez recusado), ou a coleção já entrou. */
+type ImportForm = { status: "editing"; text: string; error?: string } | { status: "done"; message: string };
+
+const blankForm: ImportForm = { status: "editing", text: "" };
+
 export function ImportCollectionButton() {
-  const { state, dispatch } = useStore();
-  const [text, setText] = useState("");
-  const [error, setError] = useState<string>();
-  const [done, setDone] = useState<string | null>(null);
+  const dispatch = useDispatch();
+  const [form, setForm] = useState<ImportForm>(blankForm);
   const s = t();
 
-  const importCode = () => {
+  const importCode = (text: string) => {
     const parsed = parseShareCode(text);
-    if (!parsed) return setError(s.invalid);
-    const taken = state.customCategories.some(c => c.name.toLocaleLowerCase(locale()) === parsed.name.toLocaleLowerCase(locale()));
+    if (!parsed) return setForm({ status: "editing", text, error: s.invalid });
+    const taken = store().get().customCategories.some(c => c.name.toLocaleLowerCase(locale()) === parsed.name.toLocaleLowerCase(locale()));
     const name = taken ? s.importedName(parsed.name) : parsed.name;
     dispatch({ type: "install", ids: parsed.actionIds });
     dispatch({ type: "addCategory", category: { id: uid("cat"), name, actionIds: parsed.actionIds } });
-    setDone(s.done(name, parsed.actionIds.length));
-    setText("");
+    setForm({ status: "done", message: s.done(name, parsed.actionIds.length) });
   };
 
   return (
     <Dialog
       onOpenChange={open => {
-        if (open) return;
-        setText("");
-        setError(undefined);
-        setDone(null);
+        if (!open) setForm(blankForm);
       }}
     >
       <DialogTrigger asChild>
@@ -148,28 +148,25 @@ export function ImportCollectionButton() {
       </DialogTrigger>
       <DialogContent title={s.importCollection} description={s.importDescription}>
         <div className={styles.body}>
-          {done ? (
-            <p className={styles.note}>{done}</p>
+          {form.status === "done" ? (
+            <p className={styles.note}>{form.message}</p>
           ) : (
             <Textarea
               label={s.codeLabel}
               placeholder={`${PREFIX}...`}
-              value={text}
-              error={error}
+              value={form.text}
+              error={form.error}
               rows={4}
-              onChange={event => {
-                setText(event.target.value);
-                setError(undefined);
-              }}
+              onChange={event => setForm({ status: "editing", text: event.target.value })}
             />
           )}
           <div className={styles.actions}>
-            {done ? (
+            {form.status === "done" ? (
               <DialogClose asChild>
                 <Button>{s.ok}</Button>
               </DialogClose>
             ) : (
-              <Button disabled={!text.trim()} onClick={importCode}>
+              <Button disabled={!form.text.trim()} onClick={() => importCode(form.text)}>
                 {s.import}
               </Button>
             )}

@@ -1,6 +1,7 @@
 import type { Mcp } from "@/data/types";
 import { texts } from "@/i18n";
-import { mcpRunning, mcpStart, mcpStop, type McpSpec, type McpStart } from "./bridge";
+import type { McpSpec, McpStart } from "./bridge";
+import { port } from "./port";
 
 const t = texts({
   en: { removedWhileStarting: (name: string) => `${name} was removed while it was starting.` },
@@ -41,11 +42,11 @@ export function startMcp(mcp: Mcp): Promise<McpStart> {
   if (current?.status === "starting") return current.start;
   const session: Session = {
     status: "starting",
-    start: mcpStart(mcpSpec(mcp)).then(
+    start: port().mcpStart(mcpSpec(mcp)).then(
       info => {
         // Removido enquanto iniciava: o processo que acabou de subir não pode ficar rodando sem dono.
         if (sessions.get(mcp.id) !== session) {
-          mcpStop(mcp.id).catch(() => undefined);
+          port().mcpStop(mcp.id).catch(() => undefined);
           throw new Error(t().removedWhileStarting(mcp.name));
         }
         sessions.set(mcp.id, { status: "running", info });
@@ -63,19 +64,19 @@ export function startMcp(mcp: Mcp): Promise<McpStart> {
 
 export async function stopMcp(id: string): Promise<void> {
   sessions.delete(id);
-  await mcpStop(id).catch(() => undefined);
+  await port().mcpStop(id).catch(() => undefined);
 }
 
 /** Para todos, inclusive os que o Rust ainda tem de uma sessão anterior da tela (recarregada sem fechar o app). */
 export async function stopAllMcps(): Promise<void> {
   const ids = new Set(sessions.keys());
-  for (const id of await mcpRunning().catch(() => [])) ids.add(id);
+  for (const id of await port().mcpRunning().catch(() => [])) ids.add(id);
   await Promise.all([...ids].map(stopMcp));
 }
 
 /** Confere com o Rust quais processos continuam vivos e esquece os que morreram. */
 export async function syncMcps(): Promise<void> {
-  const alive = new Set(await mcpRunning());
+  const alive = new Set(await port().mcpRunning());
   for (const [id, session] of sessions) {
     if (session.status === "running" && !alive.has(id)) sessions.delete(id);
   }

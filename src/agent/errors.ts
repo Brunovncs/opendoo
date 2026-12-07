@@ -1,5 +1,8 @@
+import type { CloudProvider } from "@/data/connections";
 import { lang, texts } from "@/i18n";
-import { errorText } from "./bridge";
+import { clockTime } from "@/lib/format";
+import type { ErrorFix } from "@/state/types";
+import { failureOf, type FailCause, type FailKind } from "./failure";
 
 const t = texts({
   en: {
@@ -13,6 +16,21 @@ const t = texts({
     timeout: "The response took too long. Try again in a moment.",
     offline: "No internet connection. Check your network and try again.",
     wrong: "Something went wrong: ",
+    rateWait: (s: number) => `The provider is limiting requests right now. Try again in ${s} s.`,
+    usage: "The plan's usage limit has been reached.",
+    usageBack: (time: string) => `The plan's usage limit has been reached. It comes back at ${time}.`,
+    down: "The provider is down or overloaded right now. Try again in a few minutes.",
+    stalled: "The AI stopped making progress, so OpenDoo stopped it.",
+    stalledStep: (step: string) => `The step "${step}" stopped making progress, so OpenDoo stopped it.`,
+    noModel: "The chosen model isn't available. Choose another model.",
+    noTools: "This model doesn't use tools, which actions need. Choose another model.",
+    moderation: "The provider's content filter blocked the answer.",
+    cutOff: "The answer was cut off before the end.",
+    interrupted: "The connection to the model dropped in the middle of the answer.",
+    emptyAnswer: "The model didn't send any answer.",
+    notInstalled: "The AI program isn't installed. Set it up again in Connect.",
+    storage: "Couldn't write to this computer's disk.",
+    permission: "Windows denied access to this file or folder.",
   },
   "pt-BR": {
     context: "A conversa ficou grande demais para a memória do modelo. Comece uma conversa nova; com a IA local, também dá para aumentar o tamanho do contexto nas configurações dela.",
@@ -25,6 +43,21 @@ const t = texts({
     timeout: "A resposta demorou demais. Tente de novo em instantes.",
     offline: "Sem conexão com a internet. Confira a rede e tente de novo.",
     wrong: "Algo deu errado: ",
+    rateWait: (s: number) => `O provedor está limitando os pedidos agora. Tente de novo em ${s} s.`,
+    usage: "O limite de uso do plano foi atingido.",
+    usageBack: (time: string) => `O limite de uso do plano foi atingido. Ele volta às ${time}.`,
+    down: "O provedor está fora do ar ou sobrecarregado agora. Tente de novo em alguns minutos.",
+    stalled: "A IA parou de avançar, então o OpenDoo a interrompeu.",
+    stalledStep: (step: string) => `O passo "${step}" ficou sem progresso, então o OpenDoo o interrompeu.`,
+    noModel: "O modelo escolhido não está disponível. Escolha outro modelo.",
+    noTools: "Este modelo não usa ferramentas, que as ações precisam. Escolha outro modelo.",
+    moderation: "O filtro de conteúdo do provedor bloqueou a resposta.",
+    cutOff: "A resposta foi cortada antes do fim.",
+    interrupted: "A conexão com o modelo caiu no meio da resposta.",
+    emptyAnswer: "O modelo não mandou nenhuma resposta.",
+    notInstalled: "O programa da IA não está instalado. Prepare de novo em Conectar.",
+    storage: "Não deu para gravar no disco deste computador.",
+    permission: "O Windows negou o acesso a este arquivo ou pasta.",
   },
   es: {
     context: "La conversación se volvió demasiado grande para la memoria del modelo. Empieza una conversación nueva; con la IA local, también puedes aumentar el tamaño del contexto en su configuración.",
@@ -37,6 +70,21 @@ const t = texts({
     timeout: "La respuesta tardó demasiado. Inténtalo de nuevo en unos instantes.",
     offline: "Sin conexión a internet. Revisa la red e inténtalo de nuevo.",
     wrong: "Algo salió mal: ",
+    rateWait: (s: number) => `El proveedor está limitando los pedidos ahora. Inténtalo de nuevo en ${s} s.`,
+    usage: "Se alcanzó el límite de uso del plan.",
+    usageBack: (time: string) => `Se alcanzó el límite de uso del plan. Vuelve a las ${time}.`,
+    down: "El proveedor está caído o sobrecargado ahora. Inténtalo de nuevo en unos minutos.",
+    stalled: "La IA dejó de avanzar, así que OpenDoo la detuvo.",
+    stalledStep: (step: string) => `El paso "${step}" se quedó sin progreso, así que OpenDoo lo detuvo.`,
+    noModel: "El modelo elegido no está disponible. Elige otro modelo.",
+    noTools: "Este modelo no usa herramientas, que las acciones necesitan. Elige otro modelo.",
+    moderation: "El filtro de contenido del proveedor bloqueó la respuesta.",
+    cutOff: "La respuesta quedó cortada antes del final.",
+    interrupted: "La conexión con el modelo se cayó en medio de la respuesta.",
+    emptyAnswer: "El modelo no envió ninguna respuesta.",
+    notInstalled: "El programa de la IA no está instalado. Prepáralo de nuevo en Conectar.",
+    storage: "No se pudo escribir en el disco de esta computadora.",
+    permission: "Windows negó el acceso a este archivo o carpeta.",
   },
 });
 
@@ -47,7 +95,11 @@ const t = texts({
  */
 export function friendlyError(raw: unknown): string {
   const s = t();
-  const text = errorText(raw).trim();
+  const failure = failureOf(raw);
+  // A causa que o Rust classificou vale mais que o texto; o texto cru (CLI, MCP, Node) ainda passa pelas regras abaixo.
+  const byCause = failure.cause ? causeText(failure.cause) : null;
+  if (byCause) return byCause;
+  const text = failure.message.trim();
   const low = text.toLowerCase();
 
   if (contextOverflow(low)) return s.context;
@@ -71,7 +123,98 @@ export function friendlyError(raw: unknown): string {
 }
 
 /** O pedido não coube no contexto do modelo. O runner tenta de novo com o histórico resumido antes de desistir. */
-export const isContextError = (raw: unknown) => contextOverflow(errorText(raw).toLowerCase());
+export function isContextError(raw: unknown): boolean {
+  const failure = failureOf(raw);
+  return failure.cause?.kind === "contextTooLong" || contextOverflow(failure.message.toLowerCase());
+}
+
+/** A hora em que um limite volta, no relógio da pessoa ("14:30"). */
+/** A frase de cada causa. `unknown` não tem: aí vale o texto. */
+function causeText(cause: FailCause): string | null {
+  const s = t();
+  switch (cause.kind) {
+    case "auth":
+      return s.key;
+    case "credits":
+      return s.credits;
+    case "rateLimit":
+      return cause.retryAfterS ? s.rateWait(Math.ceil(cause.retryAfterS)) : s.rate;
+    case "usageLimit":
+      return cause.resetsAt ? s.usageBack(clockTime(cause.resetsAt)) : s.usage;
+    case "down":
+      return s.down;
+    case "network":
+      return s.offline;
+    case "timeout":
+      return s.timeout;
+    case "stalled":
+      return cause.step ? s.stalledStep(cause.step) : s.stalled;
+    case "contextTooLong":
+      return s.context;
+    case "noModel":
+      return s.noModel;
+    case "noTools":
+      return s.noTools;
+    case "moderation":
+      return s.moderation;
+    case "cutOff":
+      return s.cutOff;
+    case "interrupted":
+      return s.interrupted;
+    case "emptyAnswer":
+      return s.emptyAnswer;
+    case "notInstalled":
+      return s.notInstalled;
+    case "nodeMissing":
+      return s.node;
+    case "storage":
+      return s.storage;
+    case "permission":
+      return s.permission;
+    case "unknown":
+      return null;
+  }
+}
+
+/** Onde a execução rodou, para escolher a ação certa depois de um erro. */
+export type FixTarget = { engine: "local" } | { engine: "cloud"; provider: CloudProvider } | { engine: "agent" };
+
+const NODE_URL = "https://nodejs.org/en/download";
+const OPENROUTER_CREDITS = "https://openrouter.ai/settings/credits";
+
+/** A ação de cada causa, com botões e rotas que já existem. Sem ação boa, nenhum botão. */
+export function fixFor(kind: FailKind | undefined, target: FixTarget): ErrorFix | null {
+  switch (kind) {
+    case "auth":
+    case "notInstalled":
+      return target.engine === "local" ? null : { kind: "route", to: "connect", label: "reconnect" };
+    case "credits":
+      return target.engine === "cloud" && target.provider === "openrouter" ? { kind: "link", url: OPENROUTER_CREDITS, label: "credits" } : null;
+    case "rateLimit":
+    case "down":
+    case "network":
+    case "timeout":
+    case "interrupted":
+    case "stalled":
+    case "emptyAnswer":
+      return { kind: "retry" };
+    case "cutOff":
+      return target.engine === "local" ? { kind: "route", to: "settings", label: "settings" } : { kind: "retry" };
+    case "contextTooLong":
+      return target.engine === "local" ? { kind: "route", to: "settings", label: "settings" } : null;
+    case "noModel":
+    case "noTools":
+    case "moderation":
+      if (target.engine === "local") return { kind: "route", to: "settings", label: "otherModel" };
+      return target.engine === "cloud" ? { kind: "route", to: "connect", label: "otherModel" } : null;
+    case "usageLimit":
+      return { kind: "route", to: "connect", label: "otherAi" };
+    case "nodeMissing":
+      return { kind: "link", url: NODE_URL, label: "node" };
+    default:
+      return null;
+  }
+}
 
 /** LM Studio, llama.cpp, Ollama e os provedores avisam o contexto cheio cada um de um jeito. */
 function contextOverflow(low: string): boolean {

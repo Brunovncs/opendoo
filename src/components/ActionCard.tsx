@@ -15,9 +15,9 @@ const t = texts({
   es: { verified: "Verificado", added: "Agregada", add: "Agregar" },
 });
 
-/** Card de uma ação na loja. Memorizado pelo mesmo motivo do ActionTile. */
+/** Card de uma ação na loja. Memorizado: as grades da loja e da home renderizam de novo a cada trecho de uma execução ao vivo. */
 export const ActionCard = memo(function ActionCard({ action }: { action: Action }) {
-  const installed = useStoreSelector(s => Boolean(s.installed[action.id]));
+  const isInstalled = useStoreSelector(s => Boolean(s.installed[action.id]));
   const s = t();
 
   return (
@@ -30,9 +30,9 @@ export const ActionCard = memo(function ActionCard({ action }: { action: Action 
       <div className={styles.footer}>
         <span className={styles.publisher}>
           {action.publisher}
-          {action.verified && <BadgeCheck size={14} strokeWidth={1.75} className={styles.verified} aria-label={s.verified} />}
+          {action.verified && <BadgeCheck size={14} strokeWidth={1.75} className={styles.verified} role="img" aria-label={s.verified} />}
         </span>
-        {installed ? (
+        {isInstalled ? (
           <Button variant="secondary" size="sm" disabled>
             {s.added}
           </Button>

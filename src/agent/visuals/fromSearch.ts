@@ -46,7 +46,7 @@ function fromDense(out: string): Row[] {
     .split("\n")
     .map(line => /^\[\d+\]\s*(.+?)\s*\|.*\|\s*(\S+)\s+(https?:\/\/\S+)/.exec(line))
     .filter((m): m is RegExpExecArray => Boolean(m))
-    .map(m => ({ title: clean(m[1]), host: m[2], url: m[3], when: "" }));
+    .map(([, title = "", host = "", url = ""]) => ({ title: clean(title), host, url, when: "" }));
 }
 
 /** Os títulos vêm com entidades HTML ("&amp;") e com o nome do site repetido no fim ("... - Folha"). */

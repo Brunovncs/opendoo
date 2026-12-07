@@ -1,5 +1,41 @@
 # Changelog
 
+## Não lançado
+
+- O próximo passo no fim de uma análise diz o que a outra ação acrescenta e tem o botão "Começar agora". Depois do clique, o mesmo cartão mostra o andamento e, no fim, o veredito da outra conversa, com o caminho até ela. A conversa começada assim tem no topo o link de volta.
+- Os nomes longos de processador e placa de vídeo em "Analisar meu PC" não são mais cortados: o modelo aparece inteiro, e o fabricante vai para o rótulo.
+- Com o Gemini, os blocos, gráficos e listas voltam a aparecer: "Liberar espaço nas minhas pastas" mostrava só um parágrafo, sem o bloco para marcar.
+- Os blocos não saem mais do cartão com nomes de arquivo longos. Cada arquivo grande mostra a pasta onde está, para separar dois arquivos de mesmo nome, e os muito pequenos aparecem como "< 1 MB".
+- Os maiores arquivos não mostram mais peças de programas guardadas nas suas pastas, como as DLLs de um ambiente Python ou os pacotes de um projeto. Mandar uma delas para a Lixeira quebrava o programa.
+- O Gemini e os outros agentes do tipo dele recebem as ferramentas do OpenDoo só para ler até você confirmar uma mudança. Antes, um "Permitir tudo" numa leitura também liberava mandar arquivos para a Lixeira.
+- O Gemini não pede mais permissão para só ler: medir as pastas, ver o disco e as outras leituras das ações passam direto. Mudanças continuam pedindo o seu sim.
+- "Encontrar um arquivo perdido" procura na sua pasta de usuário inteira e na Lixeira, pelo nome, pelo tipo e pela época, sem diferenciar acento nem maiúscula. Cada arquivo achado tem os botões Mostrar na pasta e Abrir.
+- "Organizar meus Downloads" virou blocos: cada tipo de arquivo aparece com o tamanho e a pasta para onde vai, um botão guarda o que você marcou e outro desfaz. Nada é apagado nem sobrescrito.
+- "Backup antes de formatar" mostra as suas pastas para marcar, se cabem no HD de destino, os discos ligados e o que mora fora das pastas, como as senhas do navegador e o WhatsApp. Um botão copia o que você marcou.
+- Internet: o caminho do seu PC até os sites mostra onde a conexão para (Wi-Fi, roteador, operadora ou DNS), o Wi-Fi vira um quadro com sinal, faixa e velocidade da ligação, e a velocidade medida aparece na mesma régua do seu plano.
+- "Analisar meu PC" mostra o resumo da máquina (disco SSD ou HD, há quanto tempo está ligada) e um botão para a ação que resolve o que achou. Telas azuis e desligamentos aparecem numa linha do tempo, com os códigos de erro explicados.
+- O check-up de segurança mostra um placar da proteção e o que não deu para conferir sem administrador. Os drivers viram uma tabela com a idade de cada um, e os apps que vieram com o Windows separam o que ninguém pediu do que talvez você use.
+- Quando há passos que só você pode fazer, como reiniciar o roteador, eles aparecem como uma lista para marcar, com os botões "Sim, resolveu" e "Não resolveu".
+- O OpenDoo volta a abrir no idioma escolhido no instalador, e as mensagens que vêm do próprio app seguem o idioma da tela. Desde a 0.4.0 essa escolha era ignorada.
+- Parar uma conversa logo no começo, enquanto a IA ainda se prepara, agora para de verdade.
+- Uma limpeza ou arrumação já feita não volta a oferecer o botão depois de reabrir o app com o histórico cheio.
+- Conversas longas não deixam mais o app lento enquanto a IA escreve: cada conversa é salva separada. Uma conversa que não dá para ler fica de fora sozinha, sem levar as outras junto.
+- As ferramentas de uma ação ficam prontas mais rápido, mandar muitos arquivos para a Lixeira de uma vez também, e a busca em Minhas ações e na Loja não diferencia mais acento.
+- Abrir o OpenDoo de novo traz para a frente a janela que já está aberta, em vez de abrir outra. F5, Ctrl+R e F12 não recarregam mais a janela no meio de uma conversa.
+- Quando algo dá errado, a conversa diz o motivo com palavras simples e mostra o botão que resolve: entrar de novo, escolher outro modelo, pôr créditos, usar outra IA ou tentar de novo.
+- Com o provedor sobrecarregado ou a internet instável, o OpenDoo tenta de novo sozinho, até duas vezes, e mostra a espera na conversa.
+- Uma resposta cortada no meio, interrompida ou barrada pelo provedor é avisada, e o que ela pedia para fazer não roda. Na IA local, o aviso sugere aumentar a memória da conversa.
+- Um agente que passa minutos sem dar sinal, ou repete o mesmo passo que falha, é parado com o motivo, em vez de deixar a conversa presa.
+- Você pode escrever enquanto a IA trabalha: a mensagem espera a resposta atual terminar. Com um cartão de confirmação aberto, escrever responde "não permitir" e manda o que você escreveu. Só o clique aprova.
+- Com o OpenDoo em segundo plano, um aviso do Windows diz quando uma conversa pede a sua confirmação ou termina, e clicar nele abre a conversa. Dá para desligar em Configurações.
+- Quando o plano do Claude acaba, o OpenDoo diz a que horas ele volta e oferece usar outra IA.
+- Com a sua própria chave de API, aparece o gasto estimado do mês, pelo preço público do OpenRouter e sempre marcado como estimado.
+- Se um agente não consegue retomar uma conversa, ele recebe um resumo do que já foi conversado, em vez de começar do zero.
+- "Copiar diagnóstico", em Configurações e nos erros, monta um relatório sem senhas nem chaves para pedir ajuda. O OpenDoo guarda um registro só no seu computador, sem o conteúdo das conversas.
+- Versões de agente com defeito conhecido são puladas na instalação, e um agente que você instalou numa delas ganha um aviso.
+- O OpenDoo não reinicia para atualizar no meio de uma conversa, e avisa se uma atualização não terminou. Uma versão antiga aberta depois de uma mais nova não grava por cima do seu histórico.
+- Os detalhes técnicos mostram quanto da memória da conversa já foi usado, e conversas longas com IAs na nuvem também são resumidas para caber. Uma ferramenta da comunidade que os modelos não aceitam fica de fora com aviso, em vez de derrubar a conversa.
+
 ## 0.5.5
 
 - "Liberar espaço nas minhas pastas" também virou blocos: os instaladores antigos de Downloads e os seus maiores arquivos aparecem do tamanho que ocupam, e um botão manda para a Lixeira o que você marcou. Só os instaladores (.exe e .msi) vêm marcados.

@@ -115,8 +115,25 @@ async fn measure() -> Result<Value, String> {
     }))
 }
 
-pub fn speedtest() -> Result<Value, String> {
-    tauri::async_runtime::block_on(measure())
+/// A medida, mais o que a pessoa contratou (se a IA mandou) e a velocidade do link Wi-Fi com o roteador: as três numa
+/// régua só mostram onde a velocidade se perde.
+pub fn speedtest(args: &Value) -> Result<Value, String> {
+    let mut out = tauri::async_runtime::block_on(measure())?;
+    let contracted = match &args["contratado_mbps"] {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) => s.chars().filter(|c| c.is_ascii_digit() || *c == '.' || *c == ',').collect::<String>().replace(',', ".").parse().ok(),
+        _ => None,
+    };
+    if let Some(mbps) = contracted.filter(|v| *v > 0.0) {
+        out["contratado_mbps"] = json!(mbps);
+    }
+    if let Ok(wifi) = wifi()
+        && let Some(link) = wifi["interfaces"].as_array().and_then(|l| l.iter().find(|w| w["conectado"] == json!(true)))
+    {
+        out["wifi_link_mbps"] = link["recepcao_mbps"].clone();
+        out["wifi_sinal_pct"] = link["sinal_pct"].clone();
+    }
+    Ok(out)
 }
 
 /// Um adaptador Wi-Fi como o `netsh wlan show interfaces` descreve.
@@ -273,14 +290,12 @@ fn wifi_json(w: &Wifi) -> Value {
 fn netsh_wlan() -> Result<String, String> {
     use std::os::windows::process::CommandExt;
     // `chcp 65001` faz o netsh escrever em UTF-8; sem isso, os acentos vêm na página de código do console.
-    let out = std::process::Command::new(super::system32("cmd.exe"))
-        .args(["/d", "/c"])
-        .raw_arg(r"chcp 65001 >nul & %SystemRoot%\System32\netsh.exe wlan show interfaces")
-        .creation_flags(crate::process::NO_WINDOW)
-        .output()
-        .map_err(|e| {
-            tr!(format!("Couldn't check the Wi-Fi: {e}"), format!("Não consegui consultar o Wi-Fi: {e}"), format!("No pude consultar el Wi-Fi: {e}"))
-        })?;
+    let mut cmd = std::process::Command::new(crate::shell::system32("cmd.exe"));
+    cmd.args(["/d", "/c"]).raw_arg(r"chcp 65001 >nul & %SystemRoot%\System32\netsh.exe wlan show interfaces");
+    let out = crate::process::output_blocking(cmd, Duration::from_secs(20))
+        .ok()
+        .flatten()
+        .ok_or_else(|| tr!("Couldn't check the Wi-Fi.", "Não consegui consultar o Wi-Fi.", "No pude consultar el Wi-Fi.").to_owned())?;
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 

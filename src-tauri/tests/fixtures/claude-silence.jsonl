@@ -1,0 +1,3 @@
+{"type":"system","subtype":"init","session_id":"fake-session-3","model":"fake-model","tools":["Bash"]}
+{"type":"assistant","session_id":"fake-session-3","parent_tool_use_id":null,"message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"npm install","description":"Instalando pacotes"}}]}}
+{"fake":"silence"}

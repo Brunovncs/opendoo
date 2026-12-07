@@ -1,22 +1,39 @@
-import type { InputField, Tone } from "@/data/types";
+import type { InputField, Mcp, Tone } from "@/data/types";
 import { texts } from "@/i18n";
+import { firstSentence, installLine } from "@/lib/catalogFormat";
 import { uid } from "@/lib/uid";
 import type { MessageEvent } from "@/state/messageMachine";
 import type { RunPatch } from "@/state/reducer";
 import { isActive } from "@/state/runMachine";
+import { enqueue } from "@/state/queue";
 import { onStoreChange, store } from "@/state/storeRef";
-import type { ApprovalMessage, ApprovalScope, RunMessage, RunStats, RunTrust } from "@/state/types";
-import { cancelAgentRun, cancelChat } from "./bridge";
+import type { ApprovalMessage, ApprovalScope, Run, RunMessage, RunStats, RunTrust } from "@/state/types";
+import { cancelAgentRun } from "./bridge";
+import { fixFor, friendlyError, isContextError, type FixTarget } from "./errors";
+import { failureOf, type FailCause } from "./failure";
+import { port } from "./port";
 
 const t = texts({
-  en: { stopped: "All right, I stopped here. Whenever you want, just run it again." },
-  "pt-BR": { stopped: "Tudo bem, parei por aqui. Quando quiser, é só rodar de novo." },
-  es: { stopped: "Está bien, me detuve aquí. Cuando quieras, solo vuelve a ejecutarla." },
+  en: {
+    stopped: "All right, I stopped here. Whenever you want, just run it again.",
+    communityTitle: (names: string[]) => (names.length === 1 ? `Use ${names[0]}, a tool made by the community?` : `Use ${names.length} tools made by the community?`),
+    typedInstead: (text: string) => `The person didn't answer OpenDoo's confirmation card, so nothing was done, and wrote instead: ${text}`,
+  },
+  "pt-BR": {
+    stopped: "Tudo bem, parei por aqui. Quando quiser, é só rodar de novo.",
+    communityTitle: (names: string[]) => (names.length === 1 ? `Usar ${names[0]}, uma ferramenta feita pela comunidade?` : `Usar ${names.length} ferramentas feitas pela comunidade?`),
+    typedInstead: (text: string) => `A pessoa não respondeu ao cartão de confirmação do OpenDoo, então nada foi feito, e escreveu: ${text}`,
+  },
+  es: {
+    stopped: "Está bien, me detuve aquí. Cuando quieras, solo vuelve a ejecutarla.",
+    communityTitle: (names: string[]) => (names.length === 1 ? `¿Usar ${names[0]}, una herramienta hecha por la comunidad?` : `¿Usar ${names.length} herramientas hechas por la comunidad?`),
+    typedInstead: (text: string) => `La persona no respondió la tarjeta de confirmación de OpenDoo, así que no se hizo nada, y escribió: ${text}`,
+  },
 });
 
 /**
- * O que os dois motores ao vivo (a IA local em runner.ts e o agente instalado em agentRunner.ts) dividem: o controle
- * de cada loop, os pedidos à pessoa e o jeito de gravar e encerrar a execução.
+ * O que os motores ao vivo (o modelo em modelRunner.ts, o agente instalado em agentRunner.ts e o bloco de escolha em
+ * choice.ts) dividem: o controle de cada loop, os pedidos à pessoa e o jeito de gravar e encerrar a execução.
  */
 
 /** O que a caixa de pedido devolve. A senha em si nunca chega aqui: só a contagem da conferência. */
@@ -39,14 +56,16 @@ export interface Control {
   runId: string;
   aborted: boolean;
   wait: Wait | null;
+  /** O que a pessoa escreveu no lugar de responder um cartão, até o loop usar (`takeTyped`). */
+  typed: string | null;
 }
 
 const controls = new Map<string, Control>();
 
-export function begin(runId: string): Control {
+function begin(runId: string): Control {
   const previous = controls.get(runId);
   if (previous) abort(previous);
-  const control: Control = { runId, aborted: false, wait: null };
+  const control: Control = { runId, aborted: false, wait: null, typed: null };
   controls.set(runId, control);
   return control;
 }
@@ -77,7 +96,7 @@ onStoreChange(state => {
     const run = state.runs.find(r => r.id === control.runId);
     if (run && isActive(run.status)) continue;
     abort(control);
-    cancelChat(control.runId).catch(() => undefined);
+    port().cancelChat(control.runId).catch(() => undefined);
     cancelAgentRun(control.runId).catch(() => undefined);
   }
 });
@@ -94,14 +113,94 @@ export function trackStats(previous: RunStats | undefined, model: string): { sta
   return { stats, snapshot: () => ({ ...stats, elapsedMs: before + Math.round(performance.now() - started) }) };
 }
 
+/** O que uma volta do modelo ou do agente informou, somado às estatísticas da execução. */
+export interface TurnUsage {
+  ms: number;
+  promptTokens?: number | null;
+  completionTokens?: number | null;
+  reasoningTokens?: number | null;
+  /** Tempo gerando tokens, sem o processamento do prompt. Sem ele, não entra na conta. */
+  generationMs?: number;
+  firstTokenMs?: number | null;
+  costUsd?: number | null;
+}
+
+export function addTurnStats(stats: RunStats, turn: TurnUsage) {
+  stats.turns += 1;
+  stats.promptTokens += turn.promptTokens ?? 0;
+  stats.completionTokens += turn.completionTokens ?? 0;
+  stats.reasoningTokens += turn.reasoningTokens ?? 0;
+  stats.modelMs += turn.ms;
+  if (turn.generationMs !== undefined) stats.generationMs += turn.generationMs;
+  stats.firstTokenMs ??= turn.firstTokenMs ?? undefined;
+  if (turn.costUsd) stats.costUsd = (stats.costUsd ?? 0) + turn.costUsd;
+}
+
+export type LoopEnd = "finish" | "fail";
+
+/**
+ * O esqueleto de todo loop: um controle novo, o corpo, um erro inesperado virando mensagem na conversa e o evento
+ * final. `settle` grava o que o loop guarda, com ou sem erro, antes de encerrar. `onError`: o evento quando o corpo
+ * falha (o bloco de escolha encerra como "finish", porque a falha já está no passo dela). `quiet`: um erro que já
+ * apareceu na conversa e não vira outra mensagem.
+ */
+export async function runLoop(
+  runId: string,
+  failTitle: string,
+  body: (control: Control) => Promise<LoopEnd>,
+  { settle, onError = "fail", quiet }: { settle?: () => void; onError?: LoopEnd; quiet?: (error: unknown) => boolean } = {},
+): Promise<void> {
+  const control = begin(runId);
+  let event: LoopEnd;
+  try {
+    event = await body(control);
+  } catch (error) {
+    if (alive(control) && !quiet?.(error)) append(runId, errorEntry(runId, failTitle, error));
+    event = onError;
+  }
+  settle?.();
+  end(control, event);
+}
+
+/** Onde a execução roda, para a ação certa depois de um erro. */
+function fixTarget(run: Run | undefined): FixTarget {
+  if (run?.engine === "local") return { engine: "local" };
+  if (run?.engine === "cloud") return { engine: "cloud", provider: run.provider };
+  return { engine: "agent" };
+}
+
+/**
+ * Um erro como mensagem da conversa: o texto para leigo, a causa e a referência que o Rust mandou (vão para os
+ * detalhes técnicos) e a ação que resolve. `cause` vale quando a causa veio fora do erro (no resultado de um agente).
+ */
+export function errorEntry(runId: string, title: string, error: unknown, cause: FailCause | null = null): RunMessage {
+  const failure = failureOf(error);
+  const kind = (cause ?? failure.cause)?.kind ?? (isContextError(error) ? "contextTooLong" : undefined);
+  const fix = fixFor(kind, fixTarget(runOf(runId)));
+  return {
+    id: uid("error"),
+    kind: "error",
+    title,
+    detail: friendlyError(cause ? { kind: "failed", message: failure.message, cause } : error),
+    ...(kind ? { cause: kind } : {}),
+    ...(failure.reference ? { reference: failure.reference } : {}),
+    ...(fix ? { fix } : {}),
+  };
+}
+
 /** Um loop substituído por outro não grava mais nada; um cancelado ainda grava até onde chegou. */
 export function save(control: Control, patch: RunPatch) {
   if (owns(control)) store().dispatch({ type: "runPatch", runId: control.runId, patch });
 }
 
-/** O loop terminou: solta o controle e aplica o evento final. Abortado no meio, quem abortou já decidiu o estado. */
-export function end(control: Control, event: "finish" | "fail") {
+/**
+ * O loop terminou: solta o controle e aplica o evento final. Abortado no meio, quem abortou já decidiu o estado. O que
+ * a pessoa escreveu no lugar de um cartão e o loop não usou segue como a próxima mensagem (commands.ts envia a fila).
+ */
+function end(control: Control, event: "finish" | "fail") {
   if (owns(control)) controls.delete(control.runId);
+  const typed = takeTyped(control);
+  if (typed && alive(control)) enqueue(control.runId, { text: typed, shown: true });
   if (alive(control)) store().dispatch({ type: "runEvent", runId: control.runId, event });
 }
 
@@ -146,6 +245,29 @@ function pendingApproval(runId: string): ApprovalMessage | undefined {
   return run.messages.find((m): m is ApprovalMessage => m.kind === "approval" && m.id === id);
 }
 
+/**
+ * A pessoa escreveu na caixa da conversa enquanto um cartão esperava. O cartão fica como não permitido (texto nunca
+ * vale como sim: decisão 12 e SECURITY.md) e a mensagem aparece na conversa. O loop recebe o texto com `takeTyped`;
+ * se não usar, ele segue como a próxima mensagem quando a resposta terminar. Devolve se havia um cartão para isso.
+ */
+export function answerWithText(runId: string, text: string): boolean {
+  const control = controls.get(runId);
+  if (!control || control.wait?.kind !== "approval") return false;
+  control.typed = control.typed ? `${control.typed}
+
+${text}` : text;
+  answerApproval(runId, false);
+  append(runId, { id: uid("user"), kind: "user", text });
+  return true;
+}
+
+/** O texto que a pessoa escreveu no lugar do cartão, já como frase para a IA. Some depois de lido. */
+export function takeTyped(control: Control): string | null {
+  const text = control.typed;
+  control.typed = null;
+  return text ? t().typedInstead(text) : null;
+}
+
 export const trust = (runId: string, added: RunTrust) => store().dispatch({ type: "trustRun", runId, trust: added });
 
 /** O que a pessoa já liberou nesta conversa. */
@@ -185,6 +307,17 @@ export function askInput(control: Control, field: InputField): Promise<InputAnsw
   return new Promise(resolve => {
     control.wait = { kind: "input", resolve };
     store().dispatch({ type: "ask", runId: control.runId, message: { id: uid("input"), kind: "input", field, status: "pending" } });
+  });
+}
+
+/**
+ * Um MCP da comunidade não foi revisado pelo OpenDoo: antes de rodá-lo, a mesma pergunta nos dois motores. Uma
+ * pergunta só para todos: cada um diz para que serve, e o comando de instalação fica nos detalhes técnicos.
+ */
+export function askCommunityConsent(control: Control, unknown: Mcp[]): Promise<boolean> {
+  return askApproval(control, t().communityTitle(unknown.map(m => m.name)), "", {
+    items: unknown.map(mcp => ({ label: mcp.name, meta: firstSentence(mcp.description) })),
+    tech: unknown.map(installLine).join("\n"),
   });
 }
 

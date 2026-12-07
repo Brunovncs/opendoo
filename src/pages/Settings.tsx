@@ -1,11 +1,12 @@
-import { Server } from "lucide-react";
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { CopyButton } from "@/components/CopyButton";
+import { McpRow } from "@/components/McpRow";
+import { TechDetails } from "@/components/TechDetails";
 import { TitleWithInfo } from "@/components/InfoTip";
 import { UsageCard } from "@/components/UsageCard";
 import { LocalSetup } from "@/components/local/LocalSetup";
-import { TechDetails } from "@/components/TechDetails";
 import { UpdateSettings } from "@/update/UpdateSettings";
-import { cloudKeyDelete, desktop } from "@/agent/bridge";
+import { cloudKeyDelete, desktop, diagnosticsReport } from "@/agent/bridge";
 import { stopAllMcps, stopMcp } from "@/agent/mcps";
 import { Input } from "@/components/arc/input/input";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
@@ -13,13 +14,13 @@ import { Switch } from "@/components/arc/switch/switch";
 import { ThemeSwitch } from "@/components/arc/theme-switch/theme-switch";
 import { mcpById } from "@/data/catalog";
 import { byokProviders, type CloudProvider } from "@/data/connections";
-import { installLine } from "@/data/prompt";
 import { languages, lang, texts, type Lang } from "@/i18n";
 import { playKeySound } from "@/lib/keySound";
 import { chooseLanguage } from "@/i18n/language";
 import { useDispatch, useStoreSelector } from "@/state/context";
 import type { Settings as SettingsType } from "@/state/types";
-import page from "./page.module.css";
+import page from "@/components/layout/page.module.css";
+import rows from "@/components/layout/rows.module.css";
 import styles from "./Settings.module.css";
 
 const t = texts({
@@ -49,6 +50,10 @@ const t = texts({
     neutral: "Neutral",
     keySound: "Key sound",
     keySoundDetail: "A short keyboard click when you allow a change.",
+    notify: "Windows notifications",
+    notifyDetail: "When OpenDoo is in the background: a conversation needs your OK or finishes.",
+    copyDiagnostics: "Copy diagnostics",
+    diagnosticsNote: "App and Windows versions, the AIs found and the end of the log, without keys or passwords. It only goes to your clipboard: nothing leaves your computer unless you paste it somewhere.",
     you: "You",
     nameLabel: "What should we call you",
     nameDetail: "Shows up in the greeting on the home screen.",
@@ -85,6 +90,10 @@ const t = texts({
     neutral: "Neutro",
     keySound: "Som de tecla",
     keySoundDetail: "Um clique curto de teclado quando você permite uma mudança.",
+    notify: "Avisos do Windows",
+    notifyDetail: "Com o OpenDoo em segundo plano: uma conversa pede a sua confirmação ou termina.",
+    copyDiagnostics: "Copiar diagnóstico",
+    diagnosticsNote: "Versões do app e do Windows, as IAs encontradas e o fim do log, sem chaves nem senhas. Vai só para a área de transferência: nada sai do computador, a não ser que você cole em algum lugar.",
     you: "Você",
     nameLabel: "Como devemos te chamar",
     nameDetail: "Aparece na saudação do início.",
@@ -121,6 +130,10 @@ const t = texts({
     neutral: "Neutro",
     keySound: "Sonido de tecla",
     keySoundDetail: "Un clic corto de teclado cuando permites un cambio.",
+    notify: "Avisos de Windows",
+    notifyDetail: "Con OpenDoo en segundo plano: una conversación pide tu confirmación o termina.",
+    copyDiagnostics: "Copiar diagnóstico",
+    diagnosticsNote: "Versiones de la app y de Windows, las IA encontradas y el final del registro, sin claves ni contraseñas. Solo va al portapapeles: nada sale de tu computadora a menos que lo pegues en algún lugar.",
     you: "Tú",
     nameLabel: "Cómo debemos llamarte",
     nameDetail: "Aparece en el saludo del inicio.",
@@ -149,6 +162,7 @@ export function Settings() {
   const installedMcps = useStoreSelector(s => s.installedMcps);
   const settings = useStoreSelector(s => s.settings);
   const dispatch = useDispatch();
+  const diagnostics = desktop ? diagnosticsReport : null;
   const s = t();
 
   return (
@@ -178,32 +192,28 @@ export function Settings() {
           info={s.toolsInfo}
         />
         {installedMcps.length ? (
-          <div className={page.group}>
+          <div className={rows.group}>
             {installedMcps.map(id => {
               const mcp = mcpById.get(id);
               if (!mcp) return null;
               return (
-                <div key={id} className={page.row}>
-                  <Server size={20} strokeWidth={1.75} className={page.rowIcon} aria-hidden="true" />
-                  <div className={page.rowMain}>
-                    <span className={page.rowTitle}>{mcp.name}</span>
-                    <span className={page.rowDetail}>{mcp.description}</span>
-                    <TechDetails>
-                      <code>{installLine(mcp)}</code>
-                    </TechDetails>
-                  </div>
-                  <ConfirmButton
-                    label={s.remove}
-                    prompt={s.removePrompt}
-                    confirmLabel={s.remove}
-                    doneLabel={s.removed}
-                    onConfirm={() => {
-                      dispatch({ type: "removeMcp", id });
-                      // Um MCP de verdade também para de rodar; o pacote fica no cache do OpenDoo para reinstalar rápido.
-                      void stopMcp(id);
-                    }}
-                  />
-                </div>
+                <McpRow
+                  key={id}
+                  mcp={mcp}
+                  trailing={
+                    <ConfirmButton
+                      label={s.remove}
+                      prompt={s.removePrompt}
+                      confirmLabel={s.remove}
+                      doneLabel={s.removed}
+                      onConfirm={() => {
+                        dispatch({ type: "removeMcp", id });
+                        // Um MCP de verdade também para de rodar; o pacote fica no cache do OpenDoo para reinstalar rápido.
+                        void stopMcp(id);
+                      }}
+                    />
+                  }
+                />
               );
             })}
           </div>
@@ -214,13 +224,13 @@ export function Settings() {
 
       <section className={page.section} aria-labelledby="language">
         <TitleWithInfo id="language" className={page.sectionTitle} title={s.language} info={s.languageDetail} />
-        <div className={page.group}>
-          <div className={page.row}>
+        <div className={rows.group}>
+          <div className={rows.row}>
             <SegmentedControl
               label={s.language}
               options={languages}
               value={lang()}
-              onValueChange={value => chooseLanguage(value as Lang)}
+              onValueChange={value => void chooseLanguage(value as Lang)}
             />
           </div>
         </div>
@@ -232,13 +242,13 @@ export function Settings() {
         <h2 id="appearance" className={page.sectionTitle}>
           {s.appearance}
         </h2>
-        <div className={page.group}>
-          <div className={page.row}>
-            <div className={page.rowMain}>
-              <span id="theme-label" className={page.rowTitle}>
+        <div className={rows.group}>
+          <div className={rows.row}>
+            <div className={rows.rowMain}>
+              <span id="theme-label" className={rows.rowTitle}>
                 {s.theme}
               </span>
-              <span className={page.rowDetail}>{settings.theme === "dark" ? s.dark : s.light}</span>
+              <span className={rows.rowDetail}>{settings.theme === "dark" ? s.dark : s.light}</span>
             </div>
             <ThemeSwitch
               theme={settings.theme}
@@ -247,9 +257,9 @@ export function Settings() {
               onThemeChange={next => dispatch({ type: "updateSettings", settings: { theme: next } })}
             />
           </div>
-          <div className={page.row}>
-            <div className={page.rowMain}>
-              <span className={page.rowTitle}>{s.accent}</span>
+          <div className={rows.row}>
+            <div className={rows.rowMain}>
+              <span className={rows.rowTitle}>{s.accent}</span>
             </div>
             <SegmentedControl
               label={s.accent}
@@ -258,10 +268,10 @@ export function Settings() {
               onValueChange={value => dispatch({ type: "updateSettings", settings: { accent: value as SettingsType["accent"] } })}
             />
           </div>
-          <div className={page.row}>
-            <div className={page.rowMain}>
-              <span className={page.rowTitle}>{s.keySound}</span>
-              <span className={page.rowDetail}>{s.keySoundDetail}</span>
+          <div className={rows.row}>
+            <div className={rows.rowMain}>
+              <span className={rows.rowTitle}>{s.keySound}</span>
+              <span className={rows.rowDetail}>{s.keySoundDetail}</span>
             </div>
             <Switch
               checked={settings.keySound}
@@ -271,6 +281,13 @@ export function Settings() {
               }}
               aria-label={s.keySound}
             />
+          </div>
+          <div className={rows.row}>
+            <div className={rows.rowMain}>
+              <span className={rows.rowTitle}>{s.notify}</span>
+              <span className={rows.rowDetail}>{s.notifyDetail}</span>
+            </div>
+            <Switch checked={settings.notify} onCheckedChange={on => dispatch({ type: "updateSettings", settings: { notify: on } })} aria-label={s.notify} />
           </div>
         </div>
       </section>
@@ -289,6 +306,15 @@ export function Settings() {
           />
         </div>
       </section>
+
+      {diagnostics && (
+        <TechDetails>
+          <p className={page.sectionHint}>{s.diagnosticsNote}</p>
+          <div>
+            <CopyButton value={diagnostics} label={s.copyDiagnostics} />
+          </div>
+        </TechDetails>
+      )}
 
       <section className={page.section} aria-labelledby="reset">
         <div className={page.header}>

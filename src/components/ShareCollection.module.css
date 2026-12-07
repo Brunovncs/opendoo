@@ -11,7 +11,7 @@
   border-radius: calc(var(--radius-panel) - 8px);
   background: var(--surface-muted);
   color: var(--text-secondary);
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
 }
 

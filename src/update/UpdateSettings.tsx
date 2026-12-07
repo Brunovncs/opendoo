@@ -5,7 +5,8 @@ import { Switch } from "@/components/arc/switch/switch";
 import { TitleWithInfo } from "@/components/InfoTip";
 import { texts } from "@/i18n";
 import { useDispatch, useStoreSelector } from "@/state/context";
-import page from "@/pages/page.module.css";
+import page from "@/components/layout/page.module.css";
+import rows from "@/components/layout/rows.module.css";
 import { canCheck, checkForUpdate, downloadUpdate, installUpdate, useAppVersion, useUpdateState, type UpdateState } from "./updater";
 import styles from "./UpdateSettings.module.css";
 
@@ -108,16 +109,16 @@ export function UpdateSettings() {
         title={s.title}
         info={s.info}
       />
-      <div className={page.group}>
-        <div className={page.row}>
-          <div className={page.rowMain}>
-            <span className={page.rowTitle}>{s.check}</span>
-            <span className={page.rowDetail}>{statusLine(state, version)}</span>
+      <div className={rows.group}>
+        <div className={rows.row}>
+          <div className={rows.rowMain}>
+            <span className={rows.rowTitle}>{s.check}</span>
+            <span className={rows.rowDetail}>{statusLine(state, version)}</span>
           </div>
           <Switch checked={checkUpdates} onCheckedChange={on => dispatch({ type: "updateSettings", settings: { checkUpdates: on } })} aria-label={s.check} />
         </div>
         {state.status === "available" && state.notes && (
-          <div className={page.row}>
+          <div className={rows.row}>
             <p className={styles.notes}>{state.notes}</p>
           </div>
         )}

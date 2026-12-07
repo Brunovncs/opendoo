@@ -23,7 +23,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
   mcps: {
     "pc-doctor": {
       name: "Diagnóstico de la PC",
-      description: "Lee el procesador, la memoria, los discos, los programas que se abren con Windows y el historial de bloqueos. Solo lee: no cambia nada.",
+      description: "Lee el procesador, la memoria, los discos, los programas que se abren con Windows y el historial de bloqueos. No cambia nada.",
       labels: {
         pc_overview: "Leyendo procesador, memoria, discos y programas abiertos",
         pc_startup: "Listando los programas que se abren con Windows",
@@ -33,7 +33,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
     "net-probe": {
       name: "Prueba de red",
       description:
-        "Revisa los adaptadores de red, la señal y la banda del Wi-Fi, el tiempo de respuesta hasta internet, el DNS (el servicio que traduce el nombre de los sitios) y la velocidad. Solo lee: no cambia ninguna configuración.",
+        "Revisa los adaptadores de red, la señal y la banda del Wi-Fi, el tiempo de respuesta hasta internet, el DNS (el servicio que traduce el nombre de los sitios) y la velocidad. No cambia ninguna configuración.",
       labels: {
         net_adapters: "Revisando los adaptadores de red",
         net_wifi: "Leyendo la señal y la banda del Wi-Fi",
@@ -51,7 +51,34 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         files_duplicates: "Comparando archivos para encontrar copias",
         files_to_recycle_bin: "Moviendo a la Papelera de reciclaje",
         files_copy: "Copiando archivos",
+        files_find: "Buscando el archivo",
+        files_organize: "Separando las Descargas por tipo",
+        files_move: "Guardando los archivos en sus carpetas",
+        files_backup_plan: "Planificando la copia",
       },
+    },
+    "file-finder": {
+      name: "Encontrar archivos",
+      description:
+        "Busca archivos por nombre, tipo y fecha en tu carpeta de usuario y en la Papelera. Solo lee: ve nombres, tamaños y fechas, no el contenido, y no mueve ni borra nada.",
+      labels: { files_find: "Buscando el archivo" },
+    },
+    "downloads-organizer": {
+      name: "Ordenar Descargas",
+      description:
+        "Separa los archivos sueltos de la carpeta Descargas por tipo y guarda cada tipo en una carpeta dentro de Descargas, con tu confirmación. Nunca borra ni sobrescribe, y se puede deshacer.",
+      labels: { files_organize: "Separando las Descargas por tipo", files_move: "Guardando los archivos en sus carpetas" },
+    },
+    "backup-copier": {
+      name: "Copia de las carpetas",
+      description:
+        "Mide tus carpetas personales, revisa los discos conectados y el espacio libre y copia las carpetas que elijas al destino que indiques, con tu confirmación. No mueve ni borra nada, y no copia las carpetas donde los programas guardan contraseñas.",
+      labels: { files_backup_plan: "Planificando la copia", files_copy: "Copiando las carpetas" },
+    },
+    "step-guide": {
+      name: "Pasos en pantalla",
+      description: 'Muestra los pasos que solo tú puedes hacer como una lista para marcar, con la pregunta "¿Se resolvió?" al final. No lee ni cambia nada en la computadora.',
+      labels: { show_steps: "Mostrando los pasos" },
     },
     "doc-reader": {
       name: "Lector de documentos",
@@ -94,22 +121,9 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         pc_rules: "Consultando las carpetas que agenticdisk conoce",
       },
     },
-    filesystem: {
-      name: "Filesystem",
-      description: "Organiza archivos solo dentro de la carpeta Descargas: listar, crear carpetas y mover. No borra nada, y mover, renombrar o crear carpetas siempre pide confirmación.",
-      labels: {
-        list_allowed_directories: "Viendo las carpetas permitidas",
-        list_directory: "Mirando la carpeta",
-        directory_tree: "Mirando las carpetas",
-        get_file_info: "Viendo el tamaño y la fecha del archivo",
-        search_files: "Buscando por el nombre",
-        move_file: "Moviendo el archivo",
-        create_directory: "Creando la carpeta",
-      },
-    },
     "filesystem-documentos": {
       name: "Filesystem (Documentos)",
-      description: "Organiza archivos solo dentro de la carpeta Documentos: listar, crear carpetas y mover. No borra nada, y mover o crear siempre pide confirmación.",
+      description: "Organiza archivos solo dentro de la carpeta Documentos: listar, crear carpetas y mover. No borra nada; mover, renombrar o crear carpetas pide tu confirmación.",
       labels: {
         list_allowed_directories: "Viendo las carpetas permitidas",
         list_directory: "Mirando la carpeta",
@@ -118,17 +132,6 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         search_files: "Buscando por el nombre",
         move_file: "Moviendo el archivo",
         create_directory: "Creando la carpeta",
-      },
-    },
-    "filesystem-leitura": {
-      name: "Filesystem (solo lectura)",
-      description:
-        "Busca archivos por el nombre en Documentos, Escritorio y Descargas. Funciona en el modo de solo lectura del servidor oficial: no crea, no mueve y no borra nada, y la IA no recibe la herramienta para abrir el contenido.",
-      labels: {
-        list_allowed_directories: "Viendo las carpetas permitidas",
-        search_files: "Buscando por el nombre",
-        list_directory: "Mirando la carpeta",
-        get_file_info: "Viendo el tamaño y la fecha del archivo",
       },
     },
     "web-search": {
@@ -138,7 +141,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
     },
     "web-fetch": {
       name: "Fetch",
-      description: "Trae una página de internet o los subtítulos de un video de YouTube y devuelve el texto, para que la IA lo lea y lo resuma.",
+      description: "Trae una página de internet o los subtítulos de un video de YouTube y devuelve el texto.",
       labels: {
         fetch_readable: "Leyendo la página",
         fetch_markdown: "Leyendo la página",
@@ -157,7 +160,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Limpieza segura del disco",
       summary: "Libera espacio limpiando cachés y archivos temporales de Windows, con vista previa de todo.",
       description:
-        "La IA usa agenticdisk para encontrar cachés, archivos temporales y carpetas que los programas de programación crean y vuelven a crear solos. Ves la lista con el tamaño de cada elemento, eliges qué limpiar y confirmas el texto exacto antes de cualquier cambio. Los cachés y temporales se borran para siempre, sin pasar por la Papelera de reciclaje: Windows y los programas los vuelven a crear cuando los necesitan. Tus archivos personales no se tocan. Vaciar la Papelera de reciclaje o limpiar la carpeta Descargas solo ocurre si tú lo eliges.",
+        "La IA encuentra cachés, archivos temporales y carpetas que los programas de programación vuelven a crear solos. Ves el tamaño de cada elemento, eliges qué limpiar y confirmas la vista previa antes de cualquier cambio. Los cachés y temporales se borran para siempre, sin pasar por la Papelera de reciclaje: Windows y los programas los vuelven a crear cuando los necesitan.",
       steps: [
         "Arma el plan de espacio en disco (objetivo space).",
         "Explica lo que se puede liberar, en GB, separando lo que es seguro de lo que necesita mi decisión. Hazme las preguntas que traiga el plan.",
@@ -172,9 +175,9 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "¿Por qué mi PC está lenta?",
       summary: "Inicio, memoria, disco y servicios, con lo que conviene resolver primero.",
       description:
-        "La IA arma un plan de rendimiento con agenticdisk: programas que se abren con Windows, disco casi lleno, configuraciones que pesan. Recibes lo que más pesa, en orden, eliges qué cambiar y ves la vista previa antes. Las configuraciones cambiadas se pueden deshacer. Para solo mirar, sin cambiar nada, usa la acción Analizar mi PC.",
+        "La IA señala lo que más pesa, en orden: programas que se abren con Windows, disco casi lleno, configuraciones pesadas. Eliges qué cambiar y ves la vista previa antes; se puede deshacer. Para solo mirar, sin cambiar nada, usa la acción Analizar mi PC.",
       steps: [
-        "Arma el plan de rendimiento (objetivo speed).",
+        "Usa pc_overview para ver la memoria, los discos y lo que más pesa ahora, y arma el plan de rendimiento (objetivo speed).",
         "Explica los tres puntos que más pesan, del mayor al menor, y lo que haría cada cambio. Hazme las preguntas que traiga el plan y deja que yo elija; no respondas por mí.",
         "Después de que yo elija los elementos, genera la vista previa y muestra su texto exactamente como vino.",
         "Aplica solo después de que yo diga sí a esa vista previa. Al final, di qué cambió y que se puede deshacer con la acción Deshacer un cambio.",
@@ -190,7 +193,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "La IA lee el historial de pantallas azules con el código de cada error, los apagados inesperados, los errores de hardware que Windows registra y los servicios que fallan al encender. Explica la causa más probable y el siguiente paso, sin tocar los drivers por su cuenta. Para programas que se cierran solos, usa la acción Analizar mi PC.",
       steps: [
         "Inspecciona la estabilidad del sistema con pc_inspect (área stability).",
-        "Explica el patrón de las caídas (cuándo, cuántas veces, con qué código de error) y la causa más probable. Habla solo de lo que trajo la herramienta: pantallas azules, apagados inesperados, errores de hardware y servicios que fallan al encender.",
+        "Explica el patrón de las caídas (cuándo, cuántas veces, con qué código de error) y la causa más probable. Habla solo de lo que trajo la herramienta: pantallas azules, apagados inesperados, errores de hardware y servicios que fallan al encender. Si hay algo que yo deba hacer o revisar, muéstralo con show_steps y la pregunta \"¿Dejó de caerse?\".",
         "No sugieras borrar los archivos de volcado de memoria (los registros que Windows guarda cuando se bloquea): ayudan a un técnico a encontrar la causa.",
       ],
       can: ["Leer el historial de errores de Windows", "Ver la lista de drivers"],
@@ -201,11 +204,11 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Revisar los drivers",
       summary: "Encuentra los drivers con problemas, olvidados o muy antiguos.",
       description:
-        "La IA lee todos los drivers (controladores) de la computadora con agenticdisk: dispositivos que no funcionan, drivers de programas ya desinstalados, la protección contra drivers vulnerables y la versión y la fecha de los drivers de video, red, audio y Bluetooth. Para los antiguos, revisa la versión más nueva en el sitio oficial del fabricante. Ella no instala nada: tú lo descargas del sitio oficial.",
+        "La IA lee los drivers (controladores) de la computadora: dispositivos que no funcionan, drivers de programas ya desinstalados, la protección contra drivers vulnerables y la versión y la fecha de los drivers de video, red, audio y Bluetooth. Para los antiguos, revisa la versión más nueva en el sitio oficial del fabricante, de donde tú mismo la descargas.",
       steps: [
         "Inspecciona los drivers con pc_inspect (área drivers, con full activado para ver la versión y la fecha de cada uno).",
         "Explica en español sencillo: los dispositivos con problemas y lo que significa el código de error, los drivers que quedaron de programas desinstalados, si la protección contra drivers vulnerables está desactivada y la antigüedad de los drivers de video, red, audio y Bluetooth.",
-        "Para el driver de video y cualquier otro con más de un año, busca la versión más nueva en el sitio oficial del fabricante (NVIDIA, AMD, Intel, Realtek o el de la tarjeta madre) y compárala con la instalada. Di dónde descargarla en el sitio oficial. Nunca recomiendes sitios ni programas para \"actualizar drivers\".",
+        "Para el controlador de video y cualquier otro con más de un año, busca la versión más nueva en el sitio oficial del fabricante (NVIDIA, AMD, Intel, Realtek o el de la placa base) y compárala con la instalada. Muestra cómo descargarlo e instalarlo desde el sitio oficial con show_steps y la pregunta \"¿Funcionó?\". Nunca recomiendes sitios ni programas para \"actualizar controladores\".",
         "Para corregir algo, arma el plan de agenticdisk (pc_plan con el objetivo stability para dispositivos con problemas, o security para la protección contra drivers vulnerables) y ofrece solo lo que venga en él, con la vista previa y mi confirmación. Lo que no venga en el plan es solo un consejo.",
       ],
       can: ["Ver los drivers instalados, con versión y fecha", "Ver los dispositivos con problemas", "Buscar la versión más nueva en el sitio del fabricante", "Corregir lo que confirmes, con vista previa"],
@@ -216,21 +219,26 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Organizar mis Descargas",
       summary: "Separa instaladores, documentos y archivos multimedia en carpetas.",
       description:
-        "La IA mira la carpeta Descargas con la herramienta oficial de archivos, agrupa por tipo y propone una organización. Nada se mueve sin que confirmes cada cambio, y ella solo ve la carpeta Descargas.",
+        "La IA separa los archivos sueltos de la carpeta Descargas por tipo (documentos, imágenes, videos, música, comprimidos e instaladores) y muestra cuántos son y a qué carpeta dentro de Descargas va cada tipo. Marcas los tipos que quieres guardar, y se puede deshacer.",
       steps: [
-        "Usa list_allowed_directories para saber la ruta completa de la carpeta Descargas y usa siempre rutas completas a partir de ella.",
-        "Lista lo que hay en la carpeta Descargas y agrúpalo por tipo (instaladores, documentos, imágenes, videos, comprimidos).",
-        "Propón carpetas y di cuántos archivos irían a cada una.",
-        "Solo mueve archivos después de que yo diga qué grupos quiero organizar.",
+        "Usa files_organize para agrupar por tipo los archivos sueltos en Descargas.",
+        "Los grupos aparecen en pantalla como un bloque para marcar: no repitas la lista. Di en una frase cuántos archivos son y qué ocupa más espacio.",
+        "Los instaladores vienen sin marcar: recuerda que los viejos pueden ir a la Papelera con la acción Liberar espacio en mis carpetas.",
+        "No muevas nada por tu cuenta: lo mueve el bloque, después de que yo marque y confirme. Si lo pido en la conversación, usa files_move solo con los archivos y las carpetas que trajo files_organize.",
       ],
-      can: ["Ver los archivos de la carpeta Descargas", "Mover archivos y crear las carpetas que confirmes"],
-      never: ["Tocar otras carpetas además de Descargas"],
+      can: [
+        "Ver los archivos sueltos de la carpeta Descargas",
+        "Guardar en carpetas dentro de Descargas los tipos que marques",
+      ],
+      never: [
+        "Borrar o sobrescribir archivos",
+      ],
       tags: ["descargas", "desorden", "organizar", "carpetas", "archivos"],
     },
     "resumir-pagina": {
       name: "Resumir una página",
       summary: "Pega un enlace y recibe lo esencial en pocas líneas.",
-      description: "La IA trae la página con una herramienta de lectura web y la resume en español sencillo: de qué se trata, los puntos principales y qué hacer con eso.",
+      description: "La IA lee la página y la resume en español sencillo: de qué se trata, los puntos principales y qué hacer con eso.",
       steps: [
         "Si todavía no mandé el enlace, pídemelo.",
         "Lee la página con fetch_readable. Si viene vacía o sin el texto principal, intenta con fetch_markdown.",
@@ -250,8 +258,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
     },
     "previsao-tempo": {
       name: "Pronóstico del tiempo",
-      summary: "Lluvia, temperatura y calidad del aire para cualquier ciudad.",
-      description: "La IA encuentra la ciudad y consulta Open-Meteo, un servicio abierto de pronóstico. Recibes los próximos días en lenguaje sencillo y si conviene llevar paraguas.",
+      summary: "Lluvia y temperatura de los próximos días en cualquier ciudad.",
+      description: "La IA consulta Open-Meteo, un servicio abierto de pronóstico, y resume los próximos 3 días y si conviene llevar paraguas.",
       steps: [
         "Si no dije la ciudad, pregúntala.",
         'Busca el lugar con geocoding usando solo el nombre de la ciudad, sin estado, provincia ni país (ej.: name "Córdoba", language "es", count 10, y countryCode con el código del país si dije en qué país es). Si dije el estado o la provincia, elige el resultado cuyo admin1 es ese estado o provincia (NL es Nuevo León, BC es Baja California); si hay más de una ciudad con ese nombre y no dije el estado, pregunta cuál es.',
@@ -274,7 +282,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Buscar en internet",
       summary: "Haz una pregunta y recibe la respuesta con los sitios de donde salió.",
       description:
-        "La IA busca en DuckDuckGo, abre las páginas más confiables y responde solo con lo que leyó en ellas. Al final, muestra de qué sitios salió cada dato, para que lo compruebes. Si las fuentes no coinciden o no traen la respuesta, lo dice en vez de adivinar.",
+        "La IA busca en DuckDuckGo, abre las páginas más confiables y responde solo con lo que leyó en ellas, diciendo de qué sitio salió cada dato. Si las fuentes no coinciden o no traen la respuesta, lo dice en vez de adivinar.",
       steps: [
         'Busca mi pregunta con duckduckgo_web_search (region "xl-es", limit 5). Si los resultados no la responden, haz una búsqueda más con otras palabras.',
         "Abre con fetch_readable las 2 páginas más confiables: sitios oficiales, prensa e instituciones conocidas antes que blogs y foros.",
@@ -320,7 +328,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
     "noticias-assunto": {
       name: "Noticias sobre un tema",
       summary: "Las noticias de la semana sobre lo que quieras, sin repeticiones.",
-      description: "Di el tema. La IA busca las noticias recientes, junta las que hablan del mismo hecho y muestra las cinco más importantes, cada una en una frase, con el medio y la fecha.",
+      description: "La IA busca las noticias recientes, junta las que hablan del mismo hecho y muestra las cinco más importantes, cada una en una frase, con el medio y la fecha.",
       steps: [
         'Busca con duckduckgo_news_search (limit 8, time "week"). Si viene poco, repite con time "month".',
         "Junta las noticias que hablan del mismo hecho y quédate con las 5 más relevantes.",
@@ -366,7 +374,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "¿Vale la pena comprarlo?",
       summary: "Puntos fuertes, defectos que se repiten y el rango de precio de un producto.",
       description:
-        "Di el producto. La IA lee análisis y opiniones de quienes lo compraron y te cuenta para quién sirve, qué tiene de bueno, de qué se queja la gente y cuánto suele costar. No sigue los precios en tiempo real: dice de cuándo es la información que encontró.",
+        "La IA lee análisis y opiniones de quienes lo compraron y te cuenta para quién sirve, qué tiene de bueno, de qué se queja la gente y cuánto suele costar. No sigue los precios en tiempo real: dice de cuándo es la información que encontró.",
       steps: [
         'Busca el producto con duckduckgo_web_search (region "xl-es", limit 6): una búsqueda con "análisis" o "review" y otra con "problemas" o "defecto".',
         "Lee con fetch_readable hasta 2 análisis de sitios conocidos.",
@@ -389,7 +397,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "¿Esta tienda es confiable?",
       summary: "Antes de pagar, mira qué dicen de la tienda y las señales de estafa.",
       description:
-        "Di el nombre o el sitio de la tienda. La IA analiza la dirección sin entrar al sitio (antigüedad del dominio, nombre que imita otra tienda), busca quejas y opiniones de clientes y señala las alertas. Entrar al sitio para buscar los datos de registro de la empresa y la atención al cliente solo si aceptas. Nunca garantiza que una tienda es segura: dice lo que encontró y cómo comprar con menos riesgo.",
+        "La IA analiza la dirección de la tienda sin entrar al sitio (antigüedad del dominio, nombre que imita otra tienda), busca quejas y opiniones de clientes y señala las alertas. Entrar al sitio para buscar los datos de registro de la empresa y la atención al cliente solo si aceptas. Nunca garantiza que una tienda es segura: dice lo que encontró y cómo comprar con menos riesgo.",
       steps: [
         "Si mandé la dirección del sitio, analízala primero con link_inspect, que no contacta al sitio: antigüedad del dominio, letras cambiadas que imitan otra tienda, acortador de enlaces.",
         'Busca la tienda con duckduckgo_web_search (region "xl-es", limit 6): el nombre con "es confiable", con "quejas" o "opiniones" y con "estafa".',
@@ -407,7 +415,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         label: "Tienda",
         placeholder: "Ej.: megaofertas-electro.com",
         submitLabel: "Revisar la tienda",
-        note: "La búsqueda se hace en DuckDuckGo con lo que escribas. El sitio de la tienda solo se visita si aceptas. No se compra ni se llena nada.",
+        note: "La búsqueda se hace en DuckDuckGo con lo que escribas. El sitio de la tienda solo se visita si aceptas.",
       },
     },
     "resolver-erro": {
@@ -416,11 +424,11 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description:
         "La IA busca el mensaje, da preferencia al soporte oficial del fabricante y explica el error en una frase. Después lista los pasos para resolverlo, del más simple al más trabajoso. No te manda a descargar programas de reparación ni a tocar el Registro de Windows.",
       steps: [
-        "Busca el mensaje de error entre comillas con duckduckgo_web_search (limit 6). Si viene poco, busca de nuevo sin comillas, junto con el nombre del programa.",
-        "Lee con fetch_readable hasta 2 páginas, dando preferencia al soporte oficial del fabricante.",
-        "Explica en una frase qué significa el error.",
-        "Da hasta 5 pasos para resolverlo, numerados, del más simple y seguro al más trabajoso, diciendo qué hace cada uno.",
-        "No me mandes a descargar programas de reparación ni a editar el Registro de Windows. Si la solución lo exige o parece arriesgada, dime que busque a un técnico. Lista los sitios que leíste.",
+        "Busca el mensaje de error entre comillas con duckduckgo_web_search (limit 6). Si sale poco, busca de nuevo sin comillas, junto con el nombre del programa.",
+        "Lee con fetch_readable hasta 2 páginas, prefiriendo el soporte oficial del fabricante.",
+        "Explica en una frase qué quiere decir el error.",
+        "Muestra hasta 5 pasos para resolverlo con show_steps, del más simple y seguro al más trabajoso, con la pregunta \"¿Se resolvió?\". No vuelvas a escribir los pasos en el texto. Si respondo que no se resolvió, sugiere el siguiente camino.",
+        "No mandes descargar programas de reparación ni editar el Registro de Windows. Si la solución lo exige o parece arriesgada, di que busque un técnico. Lista los sitios leídos.",
       ],
       can: ["Buscar y leer páginas en internet", "Enviar el mensaje de error a DuckDuckGo"],
       never: ["Cambiar algo en la computadora"],
@@ -460,7 +468,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Armar un itinerario de paseo",
       summary: "Qué hacer en una ciudad, día por día, según el pronóstico del tiempo.",
       description:
-        "Di el destino y los días. La IA consulta el pronóstico del tiempo, busca qué hacer en el lugar y arma el itinerario por momento del día, dejando las actividades al aire libre para cuando no llueve. Los horarios y las entradas cambian, así que avisa qué revisar antes de ir.",
+        "La IA consulta el pronóstico del tiempo, busca qué hacer en el destino y arma el itinerario por momento del día, dejando las actividades al aire libre para cuando no llueve. Los horarios y las entradas cambian, así que avisa qué revisar antes de ir.",
       steps: [
         'Busca el lugar con geocoding usando solo el nombre de la ciudad, sin estado, provincia ni país (ej.: name "Córdoba", language "es", count 10, y countryCode con el código del país si dije en qué país es). Si dije el estado o la provincia, elige el resultado cuyo admin1 es ese estado o provincia (NL es Nuevo León, BC es Baja California); si hay más de una ciudad con ese nombre y no dije el estado, pregunta cuál es.',
         'Consulta con weather_forecast (timezone "auto") el pronóstico de los días del paseo. Si las fechas están a más de 16 días, di que todavía no hay pronóstico y sigue sin él.',
@@ -484,16 +492,21 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Encontrar un archivo perdido",
       summary: "Di lo que recuerdas del archivo y mira dónde está.",
       description:
-        "La IA busca por el nombre en Documentos, en el Escritorio y en Descargas con la herramienta oficial de archivos, en modo de solo lectura. Ve nombres, tamaños y fechas, no el contenido, y no puede mover ni borrar nada.",
+        "La IA busca lo que recuerdas del nombre, el tipo y la época en toda tu carpeta de usuario y en la Papelera. Cada archivo encontrado aparece con los botones Mostrar en la carpeta y Abrir.",
       steps: [
-        "Mira las carpetas permitidas con list_allowed_directories.",
-        "Busca en cada carpeta con search_files, con patrones como **/*palabra*. La búsqueda distingue mayúsculas de minúsculas y acentos: usa corchetes en la primera letra, como **/*[cC]ontrato*, y prueba también sin acento y por la extensión, como **/*.pdf.",
-        "Si vienen muchos resultados, usa get_file_info en los más probables para ver el tamaño y la fecha.",
-        "Muestra hasta 8 archivos, del más probable al menos probable, con el nombre, la carpeta y la fecha del último cambio.",
-        "Si no lo encuentras, di en qué carpetas buscaste y pídeme otra forma de describir el archivo.",
+        "Separa de lo que dije las palabras del nombre, el tipo de archivo y la época. P. ej.: \"la hoja del presupuesto de la reforma, del año pasado\" se vuelve nombre \"presupuesto reforma\", extensiones xlsx, ods y csv, y desde/hasta cubriendo el año pasado.",
+        "Busca con files_find. Deja fuera del nombre palabras como archivo, hoja o documento; no importan acentos ni mayúsculas.",
+        "Los resultados aparecen en pantalla con los botones Mostrar en la carpeta y Abrir: no repitas la lista. Di en una frase cuál parece el correcto y por qué.",
+        "Si un archivo está en la Papelera, di de dónde salió y que se puede restaurar desde la Papelera.",
+        "Si no lo encuentras, busca de nuevo con menos palabras o solo por el tipo y la época. Luego di dónde buscaste y pide otra forma de describir el archivo.",
       ],
-      can: ["Ver nombres, tamaños y fechas en Documentos, Escritorio y Descargas"],
-      never: ["Abrir el contenido de los archivos", "Crear, mover o borrar archivos"],
+      can: [
+        "Ver nombres, tamaños y fechas en tu carpeta de usuario y en la Papelera",
+      ],
+      never: [
+        "Mostrar el contenido de los archivos a la IA",
+        "Mover o borrar archivos",
+      ],
       tags: ["archivo", "encontrar", "buscar", "perdí", "desapareció", "documento", "dónde está", "guardé"],
       input: {
         title: "¿Qué archivo buscas?",
@@ -506,9 +519,9 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
     },
     "privacidade-windows": {
       name: "Menos rastreo en Windows",
-      summary: "Desactiva la recopilación de datos y los anuncios de Windows, sabiendo cómo deshacerlo.",
+      summary: "Desactiva la recopilación de datos y los anuncios de Windows. Se puede deshacer.",
       description:
-        "La IA usa agenticdisk para ver lo que Windows recopila y muestra hoy: datos de diagnóstico, identificador de publicidad, historial de actividades, Bing en el menú Inicio. Explica qué desactiva cada cambio y qué pierdes con él. Nada cambia sin que tú elijas, y se puede deshacer.",
+        "La IA ve lo que Windows recopila y muestra hoy: datos de diagnóstico, identificador de publicidad, historial de actividades, Bing en el menú Inicio. Explica qué desactiva cada cambio y qué pierdes con él.",
       steps: [
         "Arma el plan de privacidad (objetivo privacy).",
         "Explica en lenguaje sencillo lo que Windows recopila o muestra hoy y lo que desactivaría cada cambio del plan. Di cuándo un cambio quita alguna función. Hazme las preguntas que traiga el plan.",
@@ -522,7 +535,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Quitar los programas que vinieron con la PC",
       summary: "Elimina pruebas gratis, juegos y anuncios que nunca pediste.",
       description:
-        "La IA usa agenticdisk para listar lo que vino instalado de fábrica, las apps que Windows instala solo y los anuncios del menú Inicio y de la pantalla de bloqueo. Dice qué es cada elemento, tú eliges qué se va, y nada se elimina sin tu confirmación.",
+        "La IA lista lo que vino instalado de fábrica, las apps que Windows instala solo y los anuncios del menú Inicio y de la pantalla de bloqueo. Dice qué es cada elemento, y tú eliges qué se va.",
       steps: [
         "Arma el plan para quitar programas inútiles (objetivo debloat).",
         "Lista lo que vino instalado y que probablemente no uso, y los anuncios del menú Inicio y de la pantalla de bloqueo. Di en pocas palabras qué es cada elemento.",
@@ -537,7 +550,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Chequeo de seguridad de la PC",
       summary: "Antivirus, firewall, programas sospechosos y puntos débiles, en orden de gravedad.",
       description:
-        "La IA usa agenticdisk para revisar si el antivirus y el firewall están activados, si hay amenazas activas, programas que se instalaron para abrirse solos y protecciones desactivadas. Dice qué se revisó y qué no se pudo revisar, y nunca afirma que la computadora está 100% segura.",
+        "La IA revisa si el antivirus y el firewall están activados, si hay amenazas activas, programas que se instalaron para abrirse solos y protecciones desactivadas. Dice qué se revisó y qué no se pudo revisar, y nunca afirma que la computadora está 100% segura.",
       steps: [
         "Revisa el antivirus y el firewall con pc_inspect (área security): qué antivirus está activo (Microsoft Defender u otro), si la protección en tiempo real está activada, si las definiciones están actualizadas y si el firewall está activado.",
         "Arma el plan de seguridad (objetivo security).",
@@ -553,7 +566,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Mejorar la PC para juegos",
       summary: "Mira qué le roba rendimiento a los juegos y qué vale la pena cambiar.",
       description:
-        "La IA usa agenticdisk para revisar la grabación en segundo plano, los programas que compiten por el procesador, la falta de memoria y la antigüedad del driver de video. Explica lo que más pesa y tú decides qué cambiar. No promete una mejora en cuadros por segundo.",
+        "La IA revisa la grabación en segundo plano, los programas que compiten por el procesador, la falta de memoria y la antigüedad del driver de video. Explica lo que más pesa y tú decides qué cambiar. No promete una mejora en cuadros por segundo.",
       steps: [
         "Arma el plan para juegos (objetivo gaming).",
         "Explica lo que perjudica a los juegos hoy, de lo que más pesa a lo que menos pesa, y lo que haría cada cambio. Hazme las preguntas que traiga el plan.",
@@ -567,7 +580,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "¿Puedo borrar esta carpeta?",
       summary: "Descubre qué es una carpeta, cuánto ocupa y si es seguro borrarla.",
       description:
-        "Pega la ruta de una carpeta o un archivo. La IA usa agenticdisk para decir qué es, cuánto ocupa, hace cuánto tiempo nadie lo toca y si se puede borrar sin romper nada. Esta acción solo explica: no borra.",
+        "Pega la ruta de una carpeta o un archivo. La IA dice qué es, cuánto ocupa, hace cuánto tiempo nadie lo toca y si se puede borrar sin romper nada.",
       steps: [
         "Usa pc_explain en la ruta que te di.",
         "Di qué es, cuánto ocupa, hace cuánto tiempo nadie lo toca y si es seguro borrarlo: sí, no o depende, y de qué.",
@@ -589,7 +602,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Deshacer un cambio",
       summary: "Mira lo que OpenDoo ya cambió en Windows y vuelve atrás.",
       description:
-        "La IA lista los cambios que agenticdisk aplicó en esta computadora, del más reciente al más antiguo, y dice cuáles se pueden deshacer. Eliges uno y confirmas. Las configuraciones vuelven a como estaban; los archivos de caché borrados no vuelven, porque se vuelven a crear solos.",
+        "La IA lista los cambios ya hechos, del más reciente al más antiguo, y dice cuáles se pueden deshacer. Las configuraciones vuelven a como estaban; los archivos de caché borrados no vuelven, porque se vuelven a crear solos.",
       steps: [
         "Lista los cambios ya aplicados con pc_history, del más reciente al más antiguo.",
         "Muestra cada uno con la fecha y lo que cambió, y di cuáles se pueden deshacer. Pregúntame cuál quiero deshacer.",
@@ -603,7 +616,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Qué llevar en la maleta",
       summary: "La lista de la maleta hecha con el pronóstico del tiempo del destino.",
       description:
-        "Di adónde vas y qué días. La IA consulta el pronóstico de Open-Meteo para cada día del viaje y arma la lista por tipo, con cantidades. Si el viaje todavía está demasiado lejos para tener pronóstico, lo avisa en vez de adivinar.",
+        "La IA consulta el pronóstico de Open-Meteo para cada día del viaje y arma la lista por tipo, con cantidades. Si el viaje todavía está demasiado lejos para tener pronóstico, lo avisa en vez de adivinar.",
       steps: [
         'Busca el lugar con geocoding usando solo el nombre de la ciudad, sin estado, provincia ni país (ej.: name "Córdoba", language "es", count 10, y countryCode con el código del país si dije en qué país es). Si dije el estado o la provincia, elige el resultado cuyo admin1 es ese estado o provincia (NL es Nuevo León, BC es Baja California); si hay más de una ciudad con ese nombre y no dije el estado, pregunta cuál es.',
         'Consulta con weather_forecast (timezone "auto", daily con temperature_2m_max, temperature_2m_min, precipitation_probability_max y weather_code) la temperatura máxima y mínima y la probabilidad de lluvia de cada día del viaje.',
@@ -627,7 +640,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "¿Se puede hacer actividad al aire libre?",
       summary: "Lluvia, calor, sol fuerte y calidad del aire, con el mejor horario para salir.",
       description:
-        "Di dónde y cuándo. La IA consulta hora por hora la lluvia, la temperatura, el viento, el índice de sol (UV) y la calidad del aire, y responde si se puede ir, en qué horarios y qué llevar.",
+        "La IA consulta hora por hora la lluvia, la temperatura, el viento, el índice de sol (UV) y la calidad del aire, y responde si se puede ir, en qué horarios y qué llevar.",
       steps: [
         'Busca el lugar con geocoding usando solo el nombre de la ciudad, sin estado, provincia ni país (ej.: name "Córdoba", language "es", count 10, y countryCode con el código del país si dije en qué país es). Si dije el estado o la provincia, elige el resultado cuyo admin1 es ese estado o provincia (NL es Nuevo León, BC es Baja California); si hay más de una ciudad con ese nombre y no dije el estado, pregunta cuál es.',
         'Consulta con weather_forecast (timezone "auto") la lluvia, la temperatura, la sensación térmica y el viento por hora para el día pedido, y con air_quality el índice UV y la calidad del aire.',

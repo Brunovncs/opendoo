@@ -1,7 +1,8 @@
 import { openLink } from "@/agent/bridge";
-import { ArrowLeft, BadgeCheck, Ban, Check, Server } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Ban, Check } from "lucide-react";
 import { ActionIcon } from "@/components/ActionIcon";
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { McpRow } from "@/components/McpRow";
 import { TitleWithInfo } from "@/components/InfoTip";
 import { PromptBlock } from "@/components/PromptBlock";
 import { TechDetails } from "@/components/TechDetails";
@@ -10,13 +11,14 @@ import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { actionById, categoryById, mcpById, needsNode } from "@/data/catalog";
-import { buildPrompt, installLine } from "@/data/prompt";
+import { buildPrompt } from "@/agent/prompts";
 import type { Mcp } from "@/data/types";
 import { lang, texts, type Lang } from "@/i18n";
 import { href, navigate } from "@/lib/router";
 import { useCommands } from "@/state/commands";
 import { useDispatch, useStoreSelector } from "@/state/context";
-import page from "./page.module.css";
+import page from "@/components/layout/page.module.css";
+import rows from "@/components/layout/rows.module.css";
 import styles from "./ActionDetail.module.css";
 
 const t = texts({
@@ -43,7 +45,7 @@ const t = texts({
     can: "What this action can do",
     never: "What it never does",
     tools: "Tools it uses",
-    toolsInfo: "This action connects only these tools, and each one is set up the first time it's used.",
+    toolsInfo: "This action connects only these tools.",
     by: (publisher: string) => `by ${publisher}`,
     verifiedTool: "Verified",
     communityTool: "Community",
@@ -74,7 +76,7 @@ const t = texts({
     can: "O que esta ação pode fazer",
     never: "O que ela nunca faz",
     tools: "Ferramentas que ela usa",
-    toolsInfo: "Esta ação conecta só estas ferramentas, e cada uma é preparada no primeiro uso.",
+    toolsInfo: "Esta ação conecta só estas ferramentas.",
     by: (publisher: string) => `por ${publisher}`,
     verifiedTool: "Verificada",
     communityTool: "Comunidade",
@@ -105,7 +107,7 @@ const t = texts({
     can: "Lo que esta acción puede hacer",
     never: "Lo que nunca hace",
     tools: "Herramientas que usa",
-    toolsInfo: "Esta acción conecta solo estas herramientas, y cada una se prepara la primera vez que se usa.",
+    toolsInfo: "Esta acción conecta solo estas herramientas.",
     by: (publisher: string) => `de ${publisher}`,
     verifiedTool: "Verificada",
     communityTool: "Comunidad",
@@ -123,7 +125,7 @@ const strongNever: Record<Lang, RegExp> = {
 };
 
 export function ActionDetail({ id }: { id: string }) {
-  const installed = useStoreSelector(s => s.installed);
+  const installedById = useStoreSelector(s => s.installed);
   const installedMcps = useStoreSelector(s => s.installedMcps);
   const dispatch = useDispatch();
   const { runAction } = useCommands();
@@ -144,7 +146,7 @@ export function ActionDetail({ id }: { id: string }) {
     );
   }
 
-  const entry = installed[action.id];
+  const entry = installedById[action.id];
   const servers = action.mcps.map(m => mcpById.get(m)).filter((m): m is Mcp => Boolean(m));
   const unverified = servers.filter(m => !m.verified);
   // Mudar sem confirmação vale para todas; some quando a própria ação já promete algo mais forte (não muda nada).
@@ -246,36 +248,35 @@ export function ActionDetail({ id }: { id: string }) {
           title={s.tools}
           info={s.toolsInfo}
         />
-        <div className={page.group}>
+        <div className={rows.group}>
           {servers.map(mcp => {
             const ready = installedMcps.includes(mcp.id);
             return (
-              <div key={mcp.id} className={page.row}>
-                <Server size={20} strokeWidth={1.75} className={page.rowIcon} aria-hidden="true" />
-                <div className={page.rowMain}>
-                  <span className={page.rowTitle}>
+              <McpRow
+                key={mcp.id}
+                mcp={mcp}
+                title={
+                  <span className={rows.rowTitle}>
                     {mcp.name} <span className={styles.by}>{s.by(mcp.publisher)}</span>
                   </span>
-                  <span className={page.rowDetail}>{mcp.description}</span>
-                  <TechDetails>
-                    <code>{installLine(mcp)}</code>
-                  </TechDetails>
-                </div>
-                <div className={page.rowActions}>
-                  {mcp.verified ? (
-                    <Badge tone="info" size="sm" icon={<BadgeCheck size={12} strokeWidth={2} />}>
-                      {s.verifiedTool}
+                }
+                trailing={
+                  <div className={rows.rowActions}>
+                    {mcp.verified ? (
+                      <Badge tone="info" size="sm" icon={<BadgeCheck size={12} strokeWidth={2} />}>
+                        {s.verifiedTool}
+                      </Badge>
+                    ) : (
+                      <Badge tone="warning" size="sm" dot>
+                        {s.communityTool}
+                      </Badge>
+                    )}
+                    <Badge tone={ready ? "success" : "neutral"} size="sm">
+                      {ready ? s.ready : s.firstUse}
                     </Badge>
-                  ) : (
-                    <Badge tone="warning" size="sm" dot>
-                      {s.communityTool}
-                    </Badge>
-                  )}
-                  <Badge tone={ready ? "success" : "neutral"} size="sm">
-                    {ready ? s.ready : s.firstUse}
-                  </Badge>
-                </div>
-              </div>
+                  </div>
+                }
+              />
             );
           })}
         </div>

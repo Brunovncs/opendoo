@@ -1,78 +1,76 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import type { AgentEvent } from "@/bindings/AgentEvent";
+import type { ChatEvent } from "@/bindings/ChatEvent";
+import type { ChatOutcome } from "@/bindings/ChatOutcome";
+import type { ChatRequest as RustChatRequest } from "@/bindings/ChatRequest";
+import type { CloudChatRequest as RustCloudChatRequest } from "@/bindings/CloudChatRequest";
+import type { CloudModel } from "@/bindings/CloudModel";
+import type { CmdError } from "@/bindings/CmdError";
+import type { Credits } from "@/bindings/Credits";
+import type { FailCause } from "@/bindings/FailCause";
+import type { Found } from "@/bindings/Found";
+import type { Hardware } from "@/bindings/Hardware";
+import type { InstallEvent } from "@/bindings/InstallEvent";
+import type { InstallOutcome } from "@/bindings/InstallOutcome";
+import type { KeyInfo } from "@/bindings/KeyInfo";
+import type { LoadResult } from "@/bindings/LoadResult";
+import type { LocalModel } from "@/bindings/LocalModel";
+import type { McpSpec } from "@/bindings/McpSpec";
+import type { ModelOption } from "@/bindings/ModelOption";
+import type { OpenRouterSignInEvent } from "@/bindings/OpenRouterSignInEvent";
+import type { Probe } from "@/bindings/Probe";
+import type { PublicPrice } from "@/bindings/PublicPrice";
+import type { RunOutcome } from "@/bindings/RunOutcome";
+import type { RunRequest } from "@/bindings/RunRequest";
+import type { SavedKey } from "@/bindings/SavedKey";
+import type { SignInEvent } from "@/bindings/SignInEvent";
+import type { StartInfo } from "@/bindings/StartInfo";
+import type { Status } from "@/bindings/Status";
+import type { ToolKind } from "@/bindings/ToolKind";
+import type { Usage } from "@/bindings/Usage";
+import type { UsageWindow } from "@/bindings/UsageWindow";
 import type { AgentId } from "@/data/agents";
 import type { CloudProvider, LocalRuntimeId } from "@/data/connections";
-import type { BuiltinGroup } from "@/data/types";
 import type { ChatMessage } from "@/state/types";
+
+// Os tipos que vêm do Rust são gerados em src/bindings (`cargo test --lib bindings`); aqui ficam com os nomes de sempre.
+export type {
+  AgentEvent,
+  ChatEvent,
+  ChatOutcome,
+  FailCause,
+  Hardware,
+  InstallEvent,
+  InstallOutcome,
+  LocalModel,
+  McpSpec,
+  ModelOption,
+  OpenRouterSignInEvent,
+  Probe,
+  PublicPrice,
+  SignInEvent,
+  UsageWindow,
+};
+export type AgentUsage = Usage;
+export type AgentFound = Found;
+export type AgentStatus = Status;
+export type AgentRunRequest = RunRequest;
+export type AgentOutcome = RunOutcome;
+export type CloudModelInfo = CloudModel;
+export type AgentToolKind = ToolKind;
 
 /** O OpenDoo só roda no app desktop: no navegador (o preview do Vite) a tela pede para abrir o app. */
 export const desktop = isTauri();
-
-export interface LocalModel {
-  id: string;
-  name: string;
-  kind: string;
-  publisher?: string | null;
-  arch?: string | null;
-  quantization?: string | null;
-  sizeBytes?: number | null;
-  params?: string | null;
-  maxContext?: number | null;
-  loaded: boolean;
-  instanceId?: string | null;
-  loadedContext?: number | null;
-  tools?: boolean | null;
-  vision?: boolean | null;
-  reasoning?: boolean | null;
-}
-
-export interface Probe {
-  root: string;
-  models: LocalModel[];
-}
-
-export interface Hardware {
-  os: string;
-  cpu: string;
-  threads: number;
-  ramTotal: number;
-  ramAvailable: number;
-  gpus: { name: string; vramBytes: number; sharedBytes: number }[];
-}
 
 export interface ToolDef {
   type: "function";
   function: { name: string; description: string; parameters: Record<string, unknown> };
 }
 
-export interface ChatRequest {
-  runId: string;
-  runtime: LocalRuntimeId;
-  baseUrl: string;
-  model: string;
+/** As mensagens e as ferramentas vão como o TS as monta; o Rust só repassa o JSON ao modelo. */
+export interface ChatRequest extends Omit<RustChatRequest, "messages" | "tools"> {
   messages: ChatMessage[];
   tools?: ToolDef[];
-  temperature?: number;
-  reasoning?: boolean;
-  maxTokens?: number;
-  toolChoice?: "none" | "auto" | "required";
-}
-
-export type ChatEvent = { type: "reasoning"; text: string } | { type: "content"; text: string } | { type: "tool"; index: number; name: string };
-
-export interface ChatOutcome {
-  content: string;
-  reasoning: string;
-  /** `extraContent`: o que o provedor manda junto da chamada e precisa voltar igual na próxima volta (Gemini). */
-  toolCalls: { id: string; name: string; arguments: string; extraContent?: unknown }[];
-  finishReason?: string | null;
-  promptTokens?: number | null;
-  completionTokens?: number | null;
-  reasoningTokens?: number | null;
-  ttftMs?: number | null;
-  elapsedMs: number;
-  cancelled: boolean;
-  /** Custo da volta em dólares, quando o provedor informa (OpenRouter). */
-  costUsd?: number | null;
 }
 
 export interface DownloadJob {
@@ -87,7 +85,7 @@ export interface DownloadJob {
 export const probe = (runtime: LocalRuntimeId, baseUrl: string) => invoke<Probe>("local_probe", { runtime, baseUrl });
 
 export const loadModel = (runtime: LocalRuntimeId, baseUrl: string, model: string, contextLength: number) =>
-  invoke<{ instanceId: string; loadTimeSeconds?: number | null; contextLength?: number | null }>("local_load", { runtime, baseUrl, model, contextLength });
+  invoke<LoadResult>("local_load", { runtime, baseUrl, model, contextLength });
 
 export const unloadModel = (runtime: LocalRuntimeId, baseUrl: string, instanceId: string) => invoke<void>("local_unload", { runtime, baseUrl, instanceId });
 
@@ -97,7 +95,8 @@ export const downloadStatus = (baseUrl: string, jobId: string) => invoke<Downloa
 
 export const hardware = () => invoke<Hardware>("system_hardware");
 
-export const cancelChat = (runId: string) => invoke<void>("local_cancel", { runId });
+/** Cancela uma conversa da IA local ou da nuvem: ela termina com `cancelled: true`. */
+export const cancelChat = (runId: string) => invoke<void>("chat_cancel", { runId });
 
 export interface McpTool {
   name: string;
@@ -107,29 +106,14 @@ export interface McpTool {
   annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; title?: string };
 }
 
-export interface McpStart {
+export interface McpStart extends Omit<StartInfo, "tools"> {
   tools: McpTool[];
-  instructions?: string | null;
-  serverName?: string | null;
-  serverVersion?: string | null;
-  ms: number;
-  firstRun: boolean;
 }
 
 export interface McpCallResult {
   content?: { type: string; text?: string }[];
   structuredContent?: unknown;
   isError?: boolean;
-}
-
-/** O que o Rust precisa para rodar um MCP: um pacote do npm (com a versão mínima do Node) ou um grupo embutido no OpenDoo. */
-export interface McpSpec {
-  id: string;
-  builtin?: BuiltinGroup;
-  package?: string;
-  node?: number;
-  args?: string[];
-  env?: Record<string, string>;
 }
 
 export const mcpStart = (spec: McpSpec) => invoke<McpStart>("mcp_start", { spec });
@@ -150,20 +134,18 @@ export function chat(request: ChatRequest, onEvent: (event: ChatEvent) => void):
 // ---------- Modelos na nuvem: OpenRouter e chave de API (src-tauri/src/cloud.rs) ----------
 
 /** As chaves ficam no cofre de senhas do Windows; a tela só recebe os 4 últimos caracteres. */
-export const cloudKeySave = (provider: CloudProvider, key: string) => invoke<{ provider: CloudProvider; last4: string }>("cloud_key_save", { provider, key });
-export const cloudKeyInfo = (provider: CloudProvider) => invoke<{ saved: boolean; last4: string | null }>("cloud_key_info", { provider });
+export const cloudKeySave = (provider: CloudProvider, key: string) => invoke<KeyInfo>("cloud_key_save", { provider, key });
+export const cloudKeyInfo = (provider: CloudProvider) => invoke<SavedKey>("cloud_key_info", { provider });
 export const cloudKeyDelete = (provider: CloudProvider) => invoke<void>("cloud_key_delete", { provider });
-
-export type OpenRouterSignInEvent = { type: "url"; url: string } | { type: "exchanging" };
 
 /**
  * Login do OpenRouter no navegador (PKCE): o OpenRouter devolve uma chave da conta da pessoa, guardada no cofre.
- * Cancelado, falha com o texto "cancelado" (confira com `isCancelled`).
+ * Cancelado, falha com `{ kind: "cancelled" }` (confira com `isCancelled`).
  */
 export function openRouterSignIn(onEvent: (event: OpenRouterSignInEvent) => void) {
   const channel = new Channel<OpenRouterSignInEvent>();
   channel.onmessage = onEvent;
-  return invoke<{ provider: CloudProvider; last4: string }>("openrouter_sign_in", { onEvent: channel });
+  return invoke<KeyInfo>("openrouter_sign_in", { onEvent: channel });
 }
 export const openRouterSignInCancel = () => invoke<void>("openrouter_sign_in_cancel");
 
@@ -171,30 +153,18 @@ export const openRouterSignInCancel = () => invoke<void>("openrouter_sign_in_can
  * Créditos em dólares. A chave do login não lê os créditos da conta: aí vale o que esta chave gastou e o limite
  * dela (`scope: "key"`; `total` nulo é sem limite).
  */
-export const openRouterCredits = () => invoke<{ total: number | null; used: number; remaining: number | null; scope: "account" | "key" }>("openrouter_credits");
+export const openRouterCredits = () => invoke<Credits>("openrouter_credits");
 
-export interface CloudModelInfo {
-  id: string;
-  name: string;
-  tools: boolean;
-  contextLength?: number | null;
-  /** Dólares por milhão de tokens, quando o provedor informa. */
-  priceIn?: number | null;
-  priceOut?: number | null;
-}
+export const cloudModels = (provider: CloudProvider) => invoke<CloudModel[]>("cloud_models", { provider });
 
-export const cloudModels = (provider: CloudProvider) => invoke<CloudModelInfo[]>("cloud_models", { provider });
+/** Preços públicos do OpenRouter em dólares por token, sem conta nem chave; vazio quando não deu para ler. */
+export const publicPrices = () => invoke<PublicPrice[]>("public_prices");
 
-export interface CloudChatRequest {
-  runId: string;
-  provider: CloudProvider;
-  model: string;
+export interface CloudChatRequest extends Omit<RustCloudChatRequest, "messages" | "tools"> {
   messages: ChatMessage[];
   tools?: ToolDef[];
-  temperature?: number;
+  /** O cloud.rs ignora: aceito só para o pedido ser montado igual ao da IA local. */
   reasoning?: boolean;
-  maxTokens?: number;
-  toolChoice?: "none" | "auto" | "required";
 }
 
 /** Mesmos eventos e resultado da IA local; cancela com `cancelChat`. */
@@ -204,112 +174,7 @@ export function cloudChat(request: CloudChatRequest, onEvent: (event: ChatEvent)
   return invoke<ChatOutcome>("cloud_chat", { request, onEvent: channel });
 }
 
-// ---------- Agentes de IA instalados (src-tauri/src/agents.rs) ----------
-
-/** Uma janela de cota do plano, como o próprio agente informa (src-tauri/src/agents.rs, `agent_usage`). */
-export interface UsageWindow {
-  /** Os modelos que dividem esta cota, quando o plano separa ("Gemini Models"; a semana do Fable no Claude). */
-  group: string | null;
-  /** Duração da janela em minutos (300 = 5 horas, 10080 = semana). */
-  minutes: number | null;
-  /** De 0 a 1. */
-  used: number;
-  /** Segundos desde 1970. */
-  resetsAt: number | null;
-  /** ISO, ou o texto do Claude Code ("Dec 5, 12:29am", no fuso do computador). */
-  resetsText: string | null;
-}
-
-export interface AgentUsage {
-  /** `false`: este agente não informa o uso do plano. */
-  supported: boolean;
-  windows: UsageWindow[];
-}
-
-export interface AgentFound {
-  id: AgentId;
-  path: string | null;
-  version: string | null;
-  /** A cópia que o OpenDoo instalou (dá para atualizar e remover). */
-  managed: boolean;
-}
-
-export interface AgentStatus {
-  installed: boolean;
-  path: string | null;
-  version: string | null;
-  managed: boolean;
-  /** `null`: o programa não respondeu, então não dá para saber. */
-  signedIn: boolean | null;
-  account: string | null;
-  plan: string | null;
-  detail: string | null;
-  /** Os modelos que o agente oferece para a conta. Vazio quando não deu para perguntar. */
-  models: ModelOption[];
-  /** O que o agente usa quando ninguém escolhe. */
-  defaultModel: string | null;
-}
-
-export interface ModelOption {
-  id: string;
-  name: string;
-  description: string | null;
-}
-
-export type SignInEvent = { type: "url"; url: string };
-
-export type AgentToolKind = "execute" | "edit" | "read" | "search" | "fetch" | "delete" | "move" | "think" | "other";
-
-export type AgentEvent =
-  | { type: "session"; id: string }
-  | { type: "text"; text: string }
-  | { type: "thought"; text: string }
-  /** `name` e `output`: uma ferramenta de MCP que deu certo, com o nome cru e o resultado, para desenhar os blocos. */
-  | { type: "tool"; id: string; title: string; kind: AgentToolKind; status: "running" | "done" | "failed"; detail: string | null; name?: string; output?: string }
-  | { type: "permission"; request: number; title: string; kind: AgentToolKind; detail: string | null }
-  | { type: "denied"; tool: string; detail: string }
-  | { type: "limits"; fiveHour: number | null; sevenDay: number | null }
-  | { type: "notice"; text: string };
-
-export interface AgentRunRequest {
-  runId: string;
-  agent: AgentId;
-  prompt: string;
-  session?: string | null;
-  mcps?: McpSpec[];
-  grant?: string[];
-  elevated?: boolean;
-  /** `null`: o padrão do próprio agente. */
-  model?: string | null;
-}
-
-export interface AgentOutcome {
-  session: string | null;
-  text: string;
-  error: string | null;
-  /** O agente recusou o login guardado: só entrar de novo resolve. */
-  signInAgain: boolean;
-  cancelled: boolean;
-  inputTokens: number | null;
-  outputTokens: number | null;
-  costUsd: number | null;
-  ms: number;
-}
-
-/** Instalar pelo OpenDoo (src-tauri/src/agent_install.rs). */
-export type InstallEvent =
-  | { phase: "resolving" }
-  | { phase: "downloading"; version: string; received: number; total: number | null }
-  | { phase: "verifying" }
-  | { phase: "extracting" }
-  | { phase: "checking" };
-
-export interface InstallOutcome {
-  version: string;
-  path: string;
-  /** `false`: já estava na versão mais nova. */
-  updated: boolean;
-}
+// ---------- Agentes de IA instalados (src-tauri/src/agents/) ----------
 
 export function installAgent(id: AgentId, onEvent: (event: InstallEvent) => void): Promise<InstallOutcome> {
   const channel = new Channel<InstallEvent>();
@@ -352,8 +217,53 @@ export function openLink(url: string) {
   else window.open(url, "_blank", "noopener");
 }
 
-/** Mensagem de erro do Rust (string) ou de qualquer outra coisa, em texto. */
-export const errorText = (error: unknown): string => (typeof error === "string" ? error : error instanceof Error ? error.message : (JSON.stringify(error) ?? String(error)));
+/** Mostra um arquivo da pessoa no Explorador, ou o abre (só documentos e mídia; o Rust confere). */
+export const showFile = (path: string, open: boolean) => invoke<void>("file_show", { path, open });
 
-/** O erro que o Rust devolve quando a pessoa cancela ("cancelado"), aceito também em inglês caso ele siga o idioma do app. */
-export const isCancelled = (text: string): boolean => /^(cancelado|cancell?ed)$/i.test(text.trim());
+/** O relatório para pedir ajuda: versões, sistema, agentes encontrados e o fim do log, sem segredos nem caminhos pessoais. */
+export const diagnosticsReport = () => invoke<string>("diagnostics_report");
+
+// ---------- Idioma (src-tauri/src/i18n.rs) ----------
+
+/** As ferramentas do OpenDoo (Rust) passam a responder neste idioma. Fora do app, não faz nada. */
+export function setLanguage(lang: string): Promise<void> {
+  return desktop ? invoke<void>("set_language", { lang }).catch(() => undefined) : Promise.resolve();
+}
+
+/** O idioma escolhido no instalador, se houver. */
+export function installerLanguage(): Promise<string | null> {
+  return desktop ? invoke<string | null>("installer_language").catch(() => null) : Promise.resolve(null);
+}
+
+/** O erro tipado dos comandos que a pessoa acompanha e pode cancelar (login, instalação, execução de agente). */
+const isCmdError = (error: unknown): error is CmdError =>
+  typeof error === "object" && error !== null && ((error as CmdError).kind === "cancelled" || ((error as CmdError).kind === "failed" && typeof (error as { message?: unknown }).message === "string"));
+
+/** Mensagem de erro do Rust (texto ou `CmdError`) ou de qualquer outra coisa, em texto. Cancelado vira "cancelled". */
+export function errorText(error: unknown): string {
+  if (typeof error === "string") return error;
+  if (error instanceof Error) return error.message;
+  if (isCmdError(error)) return error.kind === "cancelled" ? "cancelled" : error.message;
+  return JSON.stringify(error) ?? String(error);
+}
+
+/** Uma falha de comando desmontada: o texto, a causa (`null` quando o comando ainda falha só com texto) e a referência
+ * curta para os detalhes técnicos (`http/429`, `os/2`, `exit/1`). */
+export interface CmdFailure {
+  message: string;
+  cause: FailCause | null;
+  reference: string | null;
+}
+
+/** Lê qualquer erro de comando: `CmdError` (`failed` traz a causa), texto ou `Error`. Cancelado vira "cancelled". */
+export function failureOf(error: unknown): CmdFailure {
+  if (isCmdError(error) && error.kind === "failed") return { message: error.message, cause: error.cause ?? null, reference: error.reference ?? null };
+  return { message: errorText(error), cause: null, reference: null };
+}
+
+/** A pessoa cancelou: `{ kind: "cancelled" }` do Rust, ou o texto "cancelado" (também em inglês) dos comandos antigos. */
+export function isCancelled(error: unknown): boolean {
+  if (isCmdError(error)) return error.kind === "cancelled";
+  const text = typeof error === "string" ? error : error instanceof Error ? error.message : null;
+  return text !== null && /^(cancelado|cancell?ed)$/i.test(text.trim());
+}

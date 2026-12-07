@@ -25,14 +25,3 @@
   transform: translateY(calc(var(--key-edge) - 1px));
   box-shadow: var(--key-shine), 0 1px 0 var(--key-side), var(--key-drop-pressed);
 }
-
-.key:focus-visible {
-  outline: 2px solid var(--accent-strong);
-  outline-offset: 2px;
-}
-
-/* Uma tecla que só desenha (as mini-teclas dos kits): sem cursor nem afundar. */
-.still {
-  cursor: default;
-  pointer-events: none;
-}

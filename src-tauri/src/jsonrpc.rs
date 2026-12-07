@@ -76,6 +76,14 @@ impl Shared {
     }
 }
 
+struct Forget<'a>(&'a Shared, u64);
+
+impl Drop for Forget<'_> {
+    fn drop(&mut self) {
+        self.0.forget(self.1);
+    }
+}
+
 pub struct Rpc {
     writer: tokio::sync::Mutex<Box<dyn AsyncWrite + Send + Unpin>>,
     shared: Arc<Shared>,
@@ -135,18 +143,15 @@ impl Rpc {
             }
             pending.insert(id, tx);
         }
-        if self.write(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })).await.is_err() {
-            self.shared.forget(id);
-            return Err(RpcError::Closed);
-        }
-        match tokio::time::timeout(timeout, rx).await {
-            Ok(Ok(reply)) => reply,
-            Ok(Err(_)) => Err(RpcError::Closed),
-            Err(_) => {
-                self.shared.forget(id);
-                Err(RpcError::Timeout { method: method.to_owned() })
-            }
-        }
+        // Sai da lista em qualquer saída, também quando quem pediu desiste no meio (o `select!` de um cancelamento).
+        let _pending = Forget(&self.shared, id);
+        // O prazo vale também para a escrita: um processo travado que não lê o stdin enche o pipe, e o `write_all`
+        // ficaria preso para sempre segurando o `writer` de todos os outros pedidos.
+        let exchange = async {
+            self.write(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })).await?;
+            rx.await.map_err(|_| RpcError::Closed)?
+        };
+        tokio::time::timeout(timeout, exchange).await.unwrap_or_else(|_| Err(RpcError::Timeout { method: method.to_owned() }))
     }
 
     /// `params` nulo fica de fora da mensagem.

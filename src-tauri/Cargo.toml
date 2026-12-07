@@ -44,11 +44,23 @@ ring = "0.17"
 dirs = "7"
 pdf-extract = "0.12"
 
+[dev-dependencies]
+# Os tipos que o webview recebe, gerados em src/bindings pelos testes (bindings.rs): o TS não espelha mais à mão.
+ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
+# O relógio parado dos testes de espera (novas tentativas do chat, vigia de silêncio dos agentes).
+tokio = { version = "1", features = ["test-util", "rt"] }
+
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_UI_Shell"] }
 # Ler o registro: o PATH gravado (agents.rs) e os programas que abrem com o Windows (tools.rs, que enumera valores).
 winreg = "0.56"
+# Desligar os atalhos de navegador do WebView2 na versão instalada (lib.rs). A mesma versão que o wry usa.
+webview2-com = "0.39"
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
+# Uma janela só: abrir o OpenDoo de novo traz a que já está aberta para a frente.
+tauri-plugin-single-instance = "2.5.5"
+# Avisos do Windows quando a conversa pede confirmação ou termina com a janela em segundo plano (o TS decide quando).
+tauri-plugin-notification = "2.8.1"

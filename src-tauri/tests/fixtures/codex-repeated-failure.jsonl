@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"fake-thread-3"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"command_execution","command":"Remove-Item X:\\nada","aggregated_output":"Cannot find drive X.","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"Remove-Item X:\\nada","aggregated_output":"Cannot find drive X.","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"command_execution","command":"Remove-Item X:\\nada","aggregated_output":"Cannot find drive X.","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_3","type":"command_execution","command":"Remove-Item X:\\nada","aggregated_output":"Cannot find drive X.","exit_code":1,"status":"failed"}}
+{"fake":"silence"}

@@ -43,3 +43,16 @@ describe("load", () => {
     expect(saved.trust).toBeUndefined();
   });
 });
+
+describe("compact", () => {
+  it("corta resultados grandes das conversas antigas, mas não o registro do que foi aplicado", async () => {
+    const { compact } = await import("@/state/persist");
+    const big = { movidos: Array.from({ length: 200 }, (_, i) => ({ de: `C:/Downloads/foto${i}.jpg`, para: `C:/Imagens/foto${i}.jpg` })) };
+    const step = (id: string, name: string) => ({ id, kind: "step" as const, label: name, status: "done" as const, tool: { name, args: {}, result: big, source: "mcp" as const } });
+    const run = { id: "r", actionId: null, title: "", startedAt: 0, status: "done" as const, via: "", costNote: "", engine: "agent" as const, agent: { id: "codex" as const }, messages: [step("a", "files_organize"), step("b", "files_move")] };
+    const [kept] = compact({ ...initialState, runs: [run] }, { recent: 0, limit: 2_000 }, Infinity).runs;
+    const result = (i: number) => (kept!.messages[i] as { tool: { result: unknown } }).tool.result;
+    expect(typeof result(0)).toBe("string");
+    expect(result(1)).toBe(big);
+  });
+});

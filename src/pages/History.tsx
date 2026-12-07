@@ -1,12 +1,14 @@
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { RunList } from "@/components/RunList";
+import { sameSummaries, summarize } from "@/components/runSummary";
 import { Button } from "@/components/arc/button/button";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { texts } from "@/i18n";
 import { useClock } from "@/lib/clock";
 import { navigate } from "@/lib/router";
 import { useDispatch, useStoreSelector } from "@/state/context";
-import page from "./page.module.css";
+import { isActive } from "@/state/runMachine";
+import page from "@/components/layout/page.module.css";
 
 const t = texts({
   en: {
@@ -42,11 +44,11 @@ const t = texts({
 });
 
 export function History() {
-  const runs = useStoreSelector(s => s.runs);
+  const runs = useStoreSelector(s => s.runs.map(summarize), sameSummaries);
   const dispatch = useDispatch();
   const { now } = useClock();
   const s = t();
-  const finished = runs.some(r => r.status !== "running" && r.status !== "waiting");
+  const finished = runs.some(r => !isActive(r.status));
 
   return (
     <div className={page.stack}>

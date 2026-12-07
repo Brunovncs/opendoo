@@ -1,0 +1,135 @@
+/* Blocos de usar: o cartão é o dos outros blocos (Card, em Blocks.tsx). */
+.caption {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.error {
+  color: var(--danger);
+  font-size: var(--text-xs);
+}
+
+/* Passos */
+.steps {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps > li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  cursor: pointer;
+}
+
+.check {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.number {
+  flex: none;
+  width: 1.4em;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.stepText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.stepLabel {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.step[data-on] .stepLabel {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.question {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.questionText {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Próxima ação: um cartão de NextCard.tsx para cada uma. */
+.next {
+  display: grid;
+  gap: var(--space-3);
+  max-width: var(--conv-card-max);
+}
+
+/* Arquivos encontrados */
+.found {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.foundRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-height: 52px;
+  padding-block: var(--space-2);
+}
+
+.foundRow + .foundRow {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.foundText {
+  display: grid;
+  flex: 1 1 220px;
+  gap: 1px;
+  min-width: 0;
+}
+
+.foundName {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foundActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}

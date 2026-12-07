@@ -1,0 +1,19 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "OpenDoo Dev",
+  "identifier": "app.opendoo.desktop.dev",
+  "app": {
+    "windows": [
+      {
+        "title": "OpenDoo Dev",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 420,
+        "minHeight": 560,
+        "resizable": true,
+        "fullscreen": false,
+        "label": "main"
+      }
+    ]
+  }
+}

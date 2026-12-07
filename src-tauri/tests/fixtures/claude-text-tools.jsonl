@@ -1,0 +1,9 @@
+{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","tools":["Read","mcp__opendoo-pc__pc_overview"]}
+{"type":"stream_event","session_id":"fake-session-1","parent_tool_use_id":null,"event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Vou ler "}}}
+{"type":"stream_event","session_id":"fake-session-1","parent_tool_use_id":null,"event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"o arquivo."}}}
+{"type":"assistant","session_id":"fake-session-1","parent_tool_use_id":null,"message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Read","input":{"file_path":"C:\\Users\\pessoa\\notas.txt"}}]}}
+{"type":"user","session_id":"fake-session-1","parent_tool_use_id":null,"message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"conteúdo particular do arquivo"}]}}
+{"type":"assistant","session_id":"fake-session-1","parent_tool_use_id":null,"message":{"content":[{"type":"tool_use","id":"toolu_2","name":"mcp__opendoo-pc__pc_overview","input":{}}]}}
+{"type":"user","session_id":"fake-session-1","parent_tool_use_id":null,"message":{"content":[{"type":"tool_result","tool_use_id":"toolu_2","content":[{"type":"text","text":"{\"sistema\":\"Windows 11\"}"}]}]}}
+{"type":"rate_limit_event","session_id":"fake-session-1","rate_limit_info":{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.25,"resetsAt":1800000000},"seven_day":{"utilization":0.1,"resetsAt":1800500000}}}}
+{"type":"result","subtype":"success","is_error":false,"session_id":"fake-session-1","result":"Vou ler o arquivo. Pronto.","stop_reason":"end_turn","total_cost_usd":0.0123,"usage":{"input_tokens":100,"cache_read_input_tokens":50,"cache_creation_input_tokens":0,"output_tokens":20}}

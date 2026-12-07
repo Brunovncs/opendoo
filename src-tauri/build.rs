@@ -5,7 +5,7 @@ const COMMANDS: &[&str] = &[
     "local_download",
     "local_download_status",
     "local_chat",
-    "local_cancel",
+    "chat_cancel",
     "cloud_key_save",
     "cloud_key_info",
     "cloud_key_delete",
@@ -15,6 +15,8 @@ const COMMANDS: &[&str] = &[
     "cloud_models",
     "cloud_chat",
     "system_hardware",
+    "set_language",
+    "installer_language",
     "mcp_start",
     "mcp_call",
     "mcp_stop",
@@ -31,6 +33,9 @@ const COMMANDS: &[&str] = &[
     "agent_install_cancel",
     "agent_uninstall",
     "open_link",
+    "file_show",
+    "diagnostics_report",
+    "public_prices",
 ];
 
 fn main() {

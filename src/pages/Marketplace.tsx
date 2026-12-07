@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, BadgeCheck, Server } from "lucide-react";
+import { ArrowLeft, BadgeCheck } from "lucide-react";
 import { ActionCard } from "@/components/ActionCard";
 import { ActionIcon } from "@/components/ActionIcon";
 import { TitleWithInfo } from "@/components/InfoTip";
 import { CollectionCard } from "@/components/CollectionCard";
-import { TechDetails } from "@/components/TechDetails";
+import { McpRow } from "@/components/McpRow";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { ChipGroup } from "@/components/arc/chip-group/chip-group";
@@ -13,12 +13,13 @@ import { SearchField } from "@/components/arc/search-field/search-field";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { actionById, categories, collectionById, collections, mcps, rankedActions, recommendedActions } from "@/data/catalog";
 import type { Action } from "@/data/types";
-import { installLine } from "@/data/prompt";
-import { lang, locale, texts } from "@/i18n";
+import { lang, texts } from "@/i18n";
 import { href, navigate } from "@/lib/router";
+import { matchesQuery } from "@/lib/text";
 import { useStoreSelector } from "@/state/context";
 import { store } from "@/state/storeRef";
-import page from "./page.module.css";
+import page from "@/components/layout/page.module.css";
+import rows from "@/components/layout/rows.module.css";
 import styles from "./Marketplace.module.css";
 
 type Tab = "acoes" | "colecoes" | "mcps";
@@ -188,14 +189,13 @@ const kits: { id: string; purpose: Words }[] = [
 
 const listOf = (ids: string[]) => ids.map(id => actionById.get(id)).filter((a): a is Action => Boolean(a));
 
-const normalize = (text: string) => text.toLocaleLowerCase(locale()).normalize("NFD").replace(/[̀-ͯ]/g, "");
-
 export function Marketplace({ tab }: { tab: Tab }) {
   const installedMcps = useStoreSelector(s => s.installedMcps);
   const [query, setQuery] = useState("");
   const [problemId, setProblemId] = useState<string>();
   const [category, setCategory] = useState<string[]>([]);
-  const q = normalize(query.trim());
+  const q = query.trim();
+
   const s = t();
   const tabs = [
     { value: "acoes", label: s.actions },
@@ -204,11 +204,11 @@ export function Marketplace({ tab }: { tab: Tab }) {
   ];
   const problem = problems.find(p => p.id === problemId);
 
-  const searched = useMemo(() => rankedActions.filter(a => normalize([a.name, a.summary, a.description, ...a.tags].join(" ")).includes(q)), [q]);
+  const searched = useMemo(() => rankedActions.filter(a => matchesQuery(q, a.name, a.summary, a.description, ...a.tags)), [q]);
   const byCategory = category[0] ? rankedActions.filter(a => a.category === category[0]) : rankedActions;
-  const filteredCollections = collections.filter(c => !q || normalize([c.name, c.description].join(" ")).includes(q));
+  const filteredCollections = collections.filter(c => matchesQuery(q, c.name, c.description));
   // As ferramentas embutidas no OpenDoo primeiro; as baixadas do npm depois.
-  const filteredMcps = mcps.filter(m => !q || normalize([m.name, m.description, m.publisher, ...m.tools].join(" ")).includes(q));
+  const filteredMcps = mcps.filter(m => matchesQuery(q, m.name, m.description, m.publisher, ...m.tools));
 
   const switcher = <SegmentedControl label={s.view} options={tabs} value={tab} onValueChange={value => navigate({ name: "marketplace", tab: value as Tab })} />;
 
@@ -341,7 +341,7 @@ export function Marketplace({ tab }: { tab: Tab }) {
         <SearchField
           wrapperClassName={styles.search}
           hideLabel
-          label={s.searchStore}
+          label={tab === "colecoes" ? s.searchCollections : s.searchTools}
           placeholder={tab === "colecoes" ? s.searchCollections : s.searchTools}
           value={query}
           onValueChange={setQuery}
@@ -363,35 +363,34 @@ export function Marketplace({ tab }: { tab: Tab }) {
         <section className={page.section} aria-labelledby="mcps">
           <TitleWithInfo id="mcps" className={page.sectionTitle} title={s.toolsTitle} info={s.toolsInfo} />
           {filteredMcps.length ? (
-            <div className={page.group}>
+            <div className={rows.group}>
               {filteredMcps.map(mcp => {
                 const usedBy = rankedActions.filter(a => a.mcps.includes(mcp.id)).length;
-                const installed = installedMcps.includes(mcp.id);
+                const isInstalled = installedMcps.includes(mcp.id);
                 return (
-                  <div key={mcp.id} className={page.row}>
-                    <Server size={20} strokeWidth={1.75} className={page.rowIcon} aria-hidden="true" />
-                    <div className={page.rowMain}>
+                  <McpRow
+                    key={mcp.id}
+                    mcp={mcp}
+                    title={
                       <span className={styles.mcpName}>
                         {mcp.name}
-                        {mcp.verified && <BadgeCheck size={14} strokeWidth={1.75} className={styles.verified} aria-label={s.verified} />}
+                        {mcp.verified && <BadgeCheck size={14} strokeWidth={1.75} className={styles.verified} role="img" aria-label={s.verified} />}
                         <span className={styles.publisher}>{mcp.publisher}</span>
                       </span>
-                      <span className={page.rowDetail}>{mcp.description}</span>
-                      <TechDetails>
-                        <code>{installLine(mcp)}</code>
-                      </TechDetails>
-                    </div>
-                    <div className={page.rowActions}>
-                      <Badge tone="neutral" size="sm">
-                        {s.actionCount(usedBy)}
-                      </Badge>
-                      {installed && (
-                        <Badge tone="success" size="sm" dot>
-                          {s.used}
+                    }
+                    trailing={
+                      <div className={rows.rowActions}>
+                        <Badge tone="neutral" size="sm">
+                          {s.actionCount(usedBy)}
                         </Badge>
-                      )}
-                    </div>
-                  </div>
+                        {isInstalled && (
+                          <Badge tone="success" size="sm" dot>
+                            {s.used}
+                          </Badge>
+                        )}
+                      </div>
+                    }
+                  />
                 );
               })}
             </div>
@@ -425,7 +424,7 @@ function ActionResults({ title, list }: { title: string; list: Action[] }) {
 }
 
 function PopularRow({ action, position }: { action: Action; position: number }) {
-  const installed = useStoreSelector(state => Boolean(state.installed[action.id]));
+  const isInstalled = useStoreSelector(state => Boolean(state.installed[action.id]));
   const s = t();
   return (
     <li className={styles.rank}>
@@ -438,7 +437,7 @@ function PopularRow({ action, position }: { action: Action; position: number }) 
         </a>
         <span className={styles.rankSummary}>{action.summary}</span>
       </span>
-      {installed ? (
+      {isInstalled ? (
         <span className={styles.rankAdded}>{s.added}</span>
       ) : (
         <Button variant="secondary" size="sm" onClick={() => store().dispatch({ type: "install", ids: [action.id] })}>

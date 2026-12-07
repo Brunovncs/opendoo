@@ -28,6 +28,11 @@ export function BrandLines({ motion, tone = "mixed", corner = "left", only, clas
   );
 }
 
+/** O símbolo do OpenDoo, decorativo: o nome vem escrito ao lado. */
+export function BrandMark({ className }: { className?: string }) {
+  return <span className={cx(styles.mark, className)} aria-hidden="true" />;
+}
+
 /** "Trabalhando": o texto parado e, embaixo, duas linhas onduladas correndo. Substitui o texto piscando. */
 export function WorkingLine({ label }: { label: string }) {
   return (
@@ -47,7 +52,7 @@ function wavePath(heights: number[]): string {
   const mid = WAVE.height / 2;
   const points: string[] = [];
   for (let x = 0; x <= WAVE.width; x += 1.5) {
-    const height = heights[Math.floor(x / (WAVE.period / 2)) % heights.length];
+    const height = heights[Math.floor(x / (WAVE.period / 2)) % heights.length] ?? 0;
     points.push(`${x.toFixed(1)} ${(mid - (height / 2) * Math.sin((2 * Math.PI * x) / WAVE.period)).toFixed(2)}`);
   }
   return "M" + points.join(" L");

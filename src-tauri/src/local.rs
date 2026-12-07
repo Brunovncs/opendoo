@@ -3,64 +3,28 @@
 //! Quem fala com o runtime é o Rust, não o webview: não há problema de CORS e o webview não consegue usar
 //! estes comandos para chamar endereços fora deste computador (só loopback é aceito).
 
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex},
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::{State, ipc::Channel};
-use tokio::sync::Notify;
 
-/// Pedidos em andamento de uma execução, cada um com o seu id.
-type LiveRequests = Vec<(u64, Arc<Notify>)>;
+use crate::runs::{CancelToken, Chats, CmdError, FailCause, Failure};
 
 pub struct LocalAi {
     http: reqwest::Client,
-    /// Pedidos em andamento por execução. Uma execução pode ter mais de um pedido vivo (por exemplo, uma volta
-    /// antiga terminando enquanto a nova começa), então cada um tem o seu id e o cancelamento avisa todos.
-    cancels: Mutex<HashMap<String, LiveRequests>>,
-    next_request: std::sync::atomic::AtomicU64,
 }
 
 impl LocalAi {
     pub fn new() -> Self {
         let http = reqwest::Client::builder().connect_timeout(Duration::from_secs(3)).no_proxy().build().expect("cliente HTTP");
-        Self { http, cancels: Mutex::new(HashMap::new()), next_request: std::sync::atomic::AtomicU64::new(1) }
-    }
-
-    /// Registra um pedido da execução e devolve o aviso de cancelamento com a guarda que o tira da lista no fim.
-    /// A IA na nuvem (cloud.rs) usa o mesmo registro, para que `local_cancel` pare qualquer pedido da execução.
-    pub(crate) fn track(&self, run_id: &str) -> (CancelGuard<'_>, Arc<Notify>) {
-        let (id, cancel) = self.register(run_id);
-        (CancelGuard { ai: self, run_id: run_id.to_owned(), id }, cancel)
-    }
-
-    fn register(&self, run_id: &str) -> (u64, Arc<Notify>) {
-        let id = self.next_request.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let notify = Arc::new(Notify::new());
-        if let Ok(mut map) = self.cancels.lock() {
-            map.entry(run_id.to_owned()).or_default().push((id, notify.clone()));
-        }
-        (id, notify)
-    }
-
-    fn unregister(&self, run_id: &str, id: u64) {
-        if let Ok(mut map) = self.cancels.lock()
-            && let Some(list) = map.get_mut(run_id)
-        {
-            list.retain(|(n, _)| *n != id);
-            if list.is_empty() {
-                map.remove(run_id);
-            }
-        }
+        Self { http }
     }
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum Runtime {
     Lmstudio,
@@ -123,19 +87,57 @@ fn unreachable(runtime: Runtime, root: &str, err: &reqwest::Error) -> String {
     }
 }
 
+/// Como `unreachable`, com a causa: o runtime fechado ou sem rede é `network`; o prazo, `timeout`.
+fn unreachable_failure(runtime: Runtime, root: &str, err: &reqwest::Error) -> Failure {
+    let cause = if err.is_timeout() {
+        FailCause::Timeout
+    } else if err.is_connect() {
+        FailCause::Network
+    } else {
+        FailCause::Unknown
+    };
+    Failure::new(unreachable(runtime, root, err), cause)
+}
+
 async fn read_error(resp: reqwest::Response) -> String {
-    let status = resp.status();
+    read_failure(resp).await.message
+}
+
+async fn read_failure(resp: reqwest::Response) -> Failure {
+    let status = resp.status().as_u16();
     let text = resp.text().await.unwrap_or_default();
     let detail = serde_json::from_str::<Value>(&text)
         .ok()
         .and_then(|v| v.get("error").and_then(|e| e.get("message").or(Some(e))).and_then(|m| m.as_str().map(str::to_owned)))
         .unwrap_or(text);
-    format!("{} ({})", detail.trim(), status.as_u16())
+    let cause = local_cause(Some(status), &detail);
+    Failure::new(format!("{} ({status})", detail.trim()), cause).reference(format!("http/{status}"))
+}
+
+/// A causa de um erro do LM Studio ou do Ollama, pelo código HTTP (quando houver) e pelo texto, que eles mandam em
+/// inglês.
+pub fn local_cause(status: Option<u16>, text: &str) -> FailCause {
+    let low = text.to_ascii_lowercase();
+    let context = ["context length", "context_length", "context window", "n_ctx", "too many tokens", "exceeds the context", "maximum context"];
+    if context.iter().any(|c| low.contains(c)) {
+        return FailCause::ContextTooLong;
+    }
+    if low.contains("does not support tools") || low.contains("tool use is not supported") {
+        return FailCause::NoTools;
+    }
+    if status == Some(404) || (low.contains("model") && (low.contains("not found") || low.contains("not loaded") || low.contains("unloaded"))) {
+        return FailCause::NoModel;
+    }
+    match status {
+        Some(s) if s >= 500 => FailCause::Down,
+        _ => FailCause::Unknown,
+    }
 }
 
 // ---------- Modelos ----------
 
 #[derive(Debug, Serialize, Default, Clone)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct LocalModel {
     pub id: String,
@@ -157,13 +159,15 @@ pub struct LocalModel {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Probe {
     pub root: String,
     pub models: Vec<LocalModel>,
 }
 
-fn s(v: &Value, key: &str) -> Option<String> {
+/// O texto do campo `key`, se for texto.
+pub(crate) fn s(v: &Value, key: &str) -> Option<String> {
     v.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
@@ -290,6 +294,7 @@ pub async fn local_probe(ai: State<'_, LocalAi>, runtime: Runtime, base_url: Str
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct LoadResult {
     pub instance_id: String,
@@ -393,6 +398,7 @@ pub async fn local_download_status(ai: State<'_, LocalAi>, base_url: String, job
 // ---------- Chat com streaming ----------
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ChatRequest {
     pub run_id: String,
@@ -401,25 +407,56 @@ pub struct ChatRequest {
     pub model: String,
     pub messages: Vec<Value>,
     #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
     pub tools: Vec<Value>,
+    #[cfg_attr(test, ts(optional))]
     pub temperature: Option<f64>,
     #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
     pub reasoning: bool,
+    #[cfg_attr(test, ts(optional))]
     pub max_tokens: Option<u32>,
-    /// `"none"` obriga o modelo a responder em texto, sem chamar ferramentas.
     #[serde(default)]
-    pub tool_choice: Option<String>,
+    #[cfg_attr(test, ts(optional))]
+    pub tool_choice: Option<ToolChoice>,
+}
+
+/// Se o modelo pode, deve ou não pode chamar ferramentas. `none` obriga a responder em texto.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum ToolChoice {
+    None,
+    Auto,
+    Required,
 }
 
 #[derive(Debug, Serialize, Clone)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ChatEvent {
-    Reasoning { text: String },
-    Content { text: String },
-    Tool { index: usize, name: String },
+    Reasoning {
+        text: String,
+    },
+    Content {
+        text: String,
+    },
+    Tool {
+        index: usize,
+        name: String,
+    },
+    /// O provedor recusou por um motivo passageiro antes de começar a responder: nova tentativa (`attempt` de `max`)
+    /// daqui a `wait_s` segundos.
+    Retrying {
+        attempt: u32,
+        max: u32,
+        cause: FailCause,
+        wait_s: u64,
+    },
 }
 
 #[derive(Debug, Serialize, Default, Clone, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ToolCall {
     pub id: String,
@@ -428,10 +465,12 @@ pub struct ToolCall {
     /// `extra_content` da chamada, como veio. O Gemini 3 põe ali a assinatura do raciocínio e recusa a volta
     /// seguinte se a mensagem do assistente não a devolver.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub extra_content: Option<Value>,
 }
 
 #[derive(Debug, Serialize, Default)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ChatOutcome {
     pub content: String,
@@ -447,6 +486,11 @@ pub struct ChatOutcome {
     pub cancelled: bool,
     /// Custo do pedido em dólares, quando o provedor informa (o OpenRouter manda em `usage.cost`).
     pub cost_usd: Option<f64>,
+    /// A resposta não chegou inteira: cortada no limite de tokens (`cutOff`), barrada pela moderação (`moderation`)
+    /// ou com a conexão fechada no meio (`interrupted`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub cause: Option<FailCause>,
 }
 
 /// Separa as linhas `data:` de um fluxo SSE que chega em pedaços arbitrários.
@@ -483,6 +527,8 @@ const MAX_TOOL_CALLS: usize = 128;
 #[derive(Default)]
 pub struct Accumulator {
     pub out: ChatOutcome,
+    /// Veio o `[DONE]` do fim do fluxo.
+    pub done: bool,
     pending_reasoning: String,
     pending_content: String,
     named: Vec<bool>,
@@ -492,6 +538,7 @@ impl Accumulator {
     /// Processa um `data:`. Devolve `Ok(true)` quando o fluxo terminou.
     pub fn feed(&mut self, payload: &str, events: &mut Vec<ChatEvent>) -> Result<bool, String> {
         if payload == "[DONE]" {
+            self.done = true;
             return Ok(true);
         }
         let v: Value = serde_json::from_str(payload).map_err(|e| {
@@ -581,6 +628,18 @@ impl Accumulator {
         }
     }
 
+    /// Por que a resposta não chegou inteira. Runtimes locais antigos não mandam `finish_reason`: sem ele, só conta
+    /// como interrompida se também faltou o `[DONE]`.
+    pub fn end_cause(&self) -> Option<FailCause> {
+        match self.out.finish_reason.as_deref() {
+            Some("length") => Some(FailCause::CutOff),
+            Some("content_filter") => Some(FailCause::Moderation),
+            Some(_) => None,
+            None if !self.done => Some(FailCause::Interrupted),
+            None => None,
+        }
+    }
+
     pub fn finish(mut self) -> ChatOutcome {
         for (i, call) in self.out.tool_calls.iter_mut().enumerate() {
             if call.id.is_empty() {
@@ -595,18 +654,6 @@ impl Accumulator {
     }
 }
 
-pub(crate) struct CancelGuard<'a> {
-    ai: &'a LocalAi,
-    run_id: String,
-    id: u64,
-}
-
-impl Drop for CancelGuard<'_> {
-    fn drop(&mut self) {
-        self.ai.unregister(&self.run_id, self.id);
-    }
-}
-
 fn chat_body(req: &ChatRequest, with_reasoning_flag: bool) -> Value {
     let mut body = json!({
         "model": req.model,
@@ -616,7 +663,7 @@ fn chat_body(req: &ChatRequest, with_reasoning_flag: bool) -> Value {
     });
     if !req.tools.is_empty() {
         body["tools"] = json!(req.tools);
-        if let Some(choice) = req.tool_choice.as_deref().filter(|c| matches!(*c, "none" | "auto" | "required")) {
+        if let Some(choice) = req.tool_choice {
             body["tool_choice"] = json!(choice);
         }
     }
@@ -637,26 +684,26 @@ fn chat_body(req: &ChatRequest, with_reasoning_flag: bool) -> Value {
 /// resposta (`pump`). As duas podem ser cortadas pelo cancelamento da execução; o que não é erro nem cancelamento
 /// termina em `StreamEnd::Finished`.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum StreamEnd {
+enum StreamEnd {
     Finished,
     Cancelled,
 }
 
 /// Abre a conexão com o modelo. `None` quer dizer que a execução foi cancelada antes de a resposta começar.
-async fn open_stream(ai: &LocalAi, request: &ChatRequest, root: &str, cancel: &Notify) -> Result<Option<reqwest::Response>, String> {
+async fn open_stream(ai: &LocalAi, request: &ChatRequest, root: &str, cancel: &CancelToken) -> Result<Option<reqwest::Response>, Failure> {
     let url = format!("{root}/v1/chat/completions");
     // Primeiro com o campo que desliga o raciocínio; se o runtime recusar o campo (400), de novo sem ele.
     for with_flag in [true, false] {
         let send = ai.http.post(&url).json(&chat_body(request, with_flag)).send();
         let resp = tokio::select! {
-            _ = cancel.notified() => return Ok(None),
-            resp = send => resp.map_err(|e| unreachable(request.runtime, root, &e))?,
+            _ = cancel.cancelled() => return Ok(None),
+            resp = send => resp.map_err(|e| unreachable_failure(request.runtime, root, &e))?,
         };
         if resp.status() == reqwest::StatusCode::BAD_REQUEST && with_flag && !request.reasoning {
             continue;
         }
         if !resp.status().is_success() {
-            return Err(read_error(resp).await);
+            return Err(read_failure(resp).await);
         }
         return Ok(Some(resp));
     }
@@ -665,13 +712,13 @@ async fn open_stream(ai: &LocalAi, request: &ChatRequest, root: &str, cancel: &N
 
 /// Lê a resposta até o fim, mandando os pedaços para a tela no máximo a cada 60 ms. Devolve como terminou e o tempo
 /// até o primeiro token.
-pub(crate) async fn pump(
+async fn pump(
     resp: reqwest::Response,
-    cancel: &Notify,
+    cancel: &CancelToken,
     on_event: &Channel<ChatEvent>,
     acc: &mut Accumulator,
     started: Instant,
-) -> Result<(StreamEnd, Option<u64>), String> {
+) -> Result<(StreamEnd, Option<u64>), Failure> {
     let mut stream = resp.bytes_stream();
     let mut parser = SseParser::default();
     let mut events = vec![];
@@ -681,30 +728,38 @@ pub(crate) async fn pump(
 
     'outer: loop {
         let next = tokio::select! {
-            _ = cancel.notified() => { end = StreamEnd::Cancelled; break; }
+            _ = cancel.cancelled() => { end = StreamEnd::Cancelled; break; }
             next = tokio::time::timeout(Duration::from_secs(180), stream.next()) => next,
         };
         let chunk = match next {
             Err(_) => {
-                return Err(tr!(
-                    "The model stopped responding for 3 minutes.",
-                    "O modelo parou de responder por 3 minutos.",
-                    "El modelo dejó de responder durante 3 minutos."
-                )
-                .into());
+                return Err(Failure::new(
+                    tr!(
+                        "The model stopped responding for 3 minutes.",
+                        "O modelo parou de responder por 3 minutos.",
+                        "El modelo dejó de responder durante 3 minutos."
+                    ),
+                    FailCause::Timeout,
+                ));
             }
             Ok(None) => break,
             Ok(Some(Err(e))) => {
-                return Err(tr!(
-                    format!("The connection to the model dropped: {e}"),
-                    format!("A conexão com o modelo caiu: {e}"),
-                    format!("Se cayó la conexión con el modelo: {e}")
+                return Err(Failure::new(
+                    tr!(
+                        format!("The connection to the model dropped: {e}"),
+                        format!("A conexão com o modelo caiu: {e}"),
+                        format!("Se cayó la conexión con el modelo: {e}")
+                    ),
+                    FailCause::Interrupted,
                 ));
             }
             Ok(Some(Ok(bytes))) => bytes,
         };
         for payload in parser.push(&chunk) {
-            let done = acc.feed(&payload, &mut events)?;
+            let done = acc.feed(&payload, &mut events).map_err(|e| {
+                let cause = local_cause(None, &e);
+                Failure::new(e, cause)
+            })?;
             if ttft.is_none() && acc.has_output() {
                 ttft = Some(started.elapsed().as_millis() as u64);
             }
@@ -728,32 +783,39 @@ pub(crate) async fn pump(
 }
 
 #[tauri::command]
-pub async fn local_chat(ai: State<'_, LocalAi>, request: ChatRequest, on_event: Channel<ChatEvent>) -> Result<ChatOutcome, String> {
+pub async fn local_chat(ai: State<'_, LocalAi>, chats: State<'_, Chats>, request: ChatRequest, on_event: Channel<ChatEvent>) -> Result<ChatOutcome, CmdError> {
     let root = loopback_root(&request.base_url)?;
-    let (id, cancel) = ai.register(&request.run_id);
-    let _guard = CancelGuard { ai: &ai, run_id: request.run_id.clone(), id };
+    let cancel = CancelToken::default();
+    let _running = chats.0.add(request.run_id.clone(), cancel.clone());
     let started = Instant::now();
-    let elapsed_ms = || started.elapsed().as_millis() as u64;
+    let result = async { stream_outcome(open_stream(&ai, &request, &root, &cancel).await?, &cancel, &on_event, started).await }.await;
+    crate::diagnostics::command("local_chat", started, result.as_ref().err().map(|f| &f.cause));
+    Ok(result?)
+}
 
-    let Some(resp) = open_stream(&ai, &request, &root, &cancel).await? else {
+/// O resto de um chat (IA local ou na nuvem) depois de aberta a conexão: a resposta inteira e os tempos. `None`: a
+/// execução foi cancelada antes de a resposta começar.
+pub(crate) async fn stream_outcome(
+    resp: Option<reqwest::Response>,
+    cancel: &CancelToken,
+    on_event: &Channel<ChatEvent>,
+    started: Instant,
+) -> Result<ChatOutcome, Failure> {
+    let elapsed_ms = || started.elapsed().as_millis() as u64;
+    let Some(resp) = resp else {
         return Ok(ChatOutcome { cancelled: true, elapsed_ms: elapsed_ms(), ..Default::default() });
     };
     let mut acc = Accumulator::default();
-    let (end, ttft) = pump(resp, &cancel, &on_event, &mut acc, started).await?;
-
+    let (end, ttft) = pump(resp, cancel, on_event, &mut acc, started).await?;
+    let cause = acc.end_cause();
     let mut out = acc.finish();
     out.ttft_ms = ttft;
     out.cancelled = end == StreamEnd::Cancelled;
+    if !out.cancelled {
+        out.cause = cause;
+    }
     out.elapsed_ms = elapsed_ms();
     Ok(out)
-}
-
-#[tauri::command]
-pub fn local_cancel(ai: State<'_, LocalAi>, run_id: String) {
-    let live = ai.cancels.lock().ok().and_then(|m| m.get(&run_id).cloned()).unwrap_or_default();
-    for (_, n) in live {
-        n.notify_one();
-    }
 }
 
 #[cfg(test)]

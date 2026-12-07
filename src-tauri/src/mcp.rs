@@ -20,7 +20,9 @@ use tokio::process::Command;
 
 use crate::{
     jsonrpc::{Incoming, Rpc, RpcError},
+    opendoo_mcp::Group,
     process::{self, StderrTail, Tree},
+    runs::{CmdError, FailCause, Failure},
 };
 
 const PROTOCOL: &str = "2025-06-18";
@@ -46,24 +48,33 @@ pub struct McpHub {
     /// Uma partida de cada vez por MCP. Fica fora de `servers` para que baixar e iniciar um MCP (que pode levar
     /// minutos na primeira vez) não trave as chamadas aos outros.
     starting: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// Quantas vezes cada MCP foi fechado. Uma partida que termina depois de um `mcp_stop` vê o número mudar e
+    /// fecha o processo em vez de guardá-lo.
+    stops: Mutex<HashMap<String, u64>>,
 }
 
 /// Um MCP do catálogo: um pacote npm (`package` e `node`) ou um dos MCPs embutidos no próprio OpenDoo (`builtin`,
 /// o grupo de opendoo_mcp.rs). Exatamente um dos dois.
 #[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct McpSpec {
     pub id: String,
     #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
     pub package: Option<String>,
     #[serde(default)]
+    #[cfg_attr(test, ts(optional, as = "Option<crate::opendoo_mcp::Group>"))]
     pub builtin: Option<String>,
     /// Versão principal mínima do Node.js, a que o pacote declara em `engines`.
     #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
     pub node: Option<u32>,
     #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
     pub args: Vec<String>,
     #[serde(default)]
+    #[cfg_attr(test, ts(optional = nullable))]
     pub env: HashMap<String, String>,
 }
 
@@ -71,7 +82,7 @@ pub struct McpSpec {
 #[derive(Debug, PartialEq)]
 pub enum Launch<'a> {
     Package { package: &'a str, node: u32 },
-    Builtin { group: &'a str },
+    Builtin { group: Group },
 }
 
 /// Os argumentos que um MCP embutido aceita.
@@ -95,7 +106,7 @@ impl McpSpec {
                 })?;
                 Launch::Package { package, node }
             }
-            (None, Some(group)) if crate::opendoo_mcp::GROUPS.contains(&group) => {
+            (None, Some(group)) if let Ok(group) = group.parse::<Group>() => {
                 if let Some(bad) = self.args.iter().find(|a| !BUILTIN_ARGS.contains(&a.as_str())) {
                     return Err(arg_not_allowed(bad));
                 }
@@ -170,16 +181,17 @@ pub fn npx_command(package: &str, args: impl IntoIterator<Item = String>) -> Res
 }
 
 /// O próprio executável do OpenDoo com `--mcp <grupo>`: o MCP embutido não depende de Node nem de download.
-pub fn builtin_command(group: &str, args: &[String]) -> Result<(PathBuf, Vec<String>), String> {
+pub fn builtin_command(group: Group, args: &[String]) -> Result<(PathBuf, Vec<String>), String> {
     let exe = std::env::current_exe().map_err(no_exe)?;
-    let mut all = vec!["--mcp".to_owned(), group.to_owned()];
+    let mut all = vec!["--mcp".to_owned(), group.as_str().to_owned()];
     all.extend(args.iter().cloned());
     // As ferramentas respondem no idioma do app, também quando quem as abre é um agente.
     all.extend(["--lang".to_owned(), crate::i18n::code().to_owned()]);
     Ok((exe, all))
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Clone, Default)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct StartInfo {
     pub tools: Vec<Value>,
@@ -235,16 +247,9 @@ pub struct Folders {
 impl Folders {
     /// As pastas do usuário vêm do Windows, não de `home\Documents`: com o backup do OneDrive ligado, Documentos e
     /// Área de Trabalho ficam dentro da pasta do OneDrive.
-    pub fn of(app: &AppHandle, data: PathBuf) -> Self {
-        let paths = app.path();
-        let home = paths.home_dir().ok().or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from)).unwrap_or_default();
-        Self {
-            downloads: paths.download_dir().unwrap_or_else(|_| home.join("Downloads")),
-            documents: paths.document_dir().unwrap_or_else(|_| home.join("Documents")),
-            desktop: paths.desktop_dir().unwrap_or_else(|_| home.join("Desktop")),
-            data,
-            home,
-        }
+    pub fn of(data: PathBuf) -> Self {
+        use crate::places::{Folder, home, known};
+        Self { home: home(), downloads: known(Folder::Downloads), documents: known(Folder::Documents), desktop: known(Folder::Desktop), data }
     }
 }
 
@@ -311,6 +316,22 @@ pub async fn installed_node() -> Option<String> {
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
+static NODE: Mutex<Option<String>> = Mutex::new(None);
+
+/// O problema com o Node.js deste computador para um MCP, se houver. Só pergunta ao `node` de novo quando a versão
+/// guardada não serve: quem instala ou atualiza o Node.js com o app aberto não fica preso à resposta antiga.
+async fn node_check(required: u32) -> Option<String> {
+    let known = NODE.lock().ok().and_then(|n| n.clone());
+    if known.is_some() && node_problem(known.as_deref(), required).is_none() {
+        return None;
+    }
+    let fresh = installed_node().await;
+    if let (Some(version), Ok(mut node)) = (&fresh, NODE.lock()) {
+        *node = Some(version.clone());
+    }
+    node_problem(fresh.as_deref(), required)
+}
+
 impl Server {
     async fn request(&self, method: &str, params: Value, timeout: Duration) -> Reply {
         self.rpc.request(method, params, timeout).await.map_err(|e| match e {
@@ -363,6 +384,31 @@ impl McpHub {
             }
         }
     }
+
+    fn generation(&self, id: &str) -> u64 {
+        self.stops.lock().map(|stops| stops.get(id).copied().unwrap_or(0)).unwrap_or(0)
+    }
+
+    /// Conta o fechamento antes de tirar do mapa: uma partida em andamento não guarda o que foi fechado.
+    async fn stop(&self, id: &str) {
+        if let Ok(mut stops) = self.stops.lock() {
+            *stops.entry(id.to_owned()).or_default() += 1;
+        }
+        if let Some(Running { server, .. }) = self.servers.lock().await.remove(id) {
+            server.kill();
+        }
+    }
+
+    /// Guarda um MCP que acabou de iniciar, a menos que ele tenha sido fechado desde `generation`.
+    async fn keep(&self, id: &str, generation: u64, running: Running) -> bool {
+        let mut servers = self.servers.lock().await;
+        if self.generation(id) != generation {
+            running.server.kill();
+            return false;
+        }
+        servers.insert(id.to_owned(), running);
+        true
+    }
 }
 
 pub async fn dirs(app: &AppHandle, id: &str) -> Result<(PathBuf, PathBuf, PathBuf), String> {
@@ -379,28 +425,36 @@ pub async fn dirs(app: &AppHandle, id: &str) -> Result<(PathBuf, PathBuf, PathBu
     Ok((cache, data, marker))
 }
 
-async fn spawn(app: &AppHandle, spec: &McpSpec) -> Result<Arc<Server>, String> {
-    let package = match spec.launch()? {
-        Launch::Package { package, .. } => package,
-        Launch::Builtin { group } => {
-            let (exe, args) = builtin_command(group, &spec.args)?;
-            let mut cmd = Command::new(exe);
-            cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-            for (k, v) in &spec.env {
-                cmd.env(k, v);
-            }
-            let tree = Tree::spawn(&mut cmd).map_err(|e| {
-                tr!(
-                    format!("Couldn't open one of OpenDoo's own tools: {e}"),
-                    format!("Não consegui abrir uma ferramenta do próprio OpenDoo: {e}"),
-                    format!("No pude abrir una herramienta del propio OpenDoo: {e}")
-                )
-            })?;
-            return Server::attach(tree);
-        }
-    };
-    let (cache, data, _) = dirs(app, &spec.id).await?;
-    let folders = Folders::of(app, data);
+/// O npm de um MCP de pacote, aberto pelo OpenDoo ou por um agente: o cache dele, sem perguntas nem avisos.
+pub fn npm_env(cache: &Path) -> [(&'static str, String); 5] {
+    [
+        ("npm_config_cache", cache.display().to_string()),
+        ("npm_config_update_notifier", "false".into()),
+        ("npm_config_fund", "false".into()),
+        ("npm_config_audit", "false".into()),
+        ("npm_config_yes", "true".into()),
+    ]
+}
+
+fn spawn_builtin(group: Group, spec: &McpSpec) -> Result<Arc<Server>, String> {
+    let (exe, args) = builtin_command(group, &spec.args)?;
+    let mut cmd = Command::new(exe);
+    cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    for (k, v) in &spec.env {
+        cmd.env(k, v);
+    }
+    let tree = Tree::spawn(&mut cmd).map_err(|e| {
+        tr!(
+            format!("Couldn't open one of OpenDoo's own tools: {e}"),
+            format!("Não consegui abrir uma ferramenta do próprio OpenDoo: {e}"),
+            format!("No pude abrir una herramienta del propio OpenDoo: {e}")
+        )
+    })?;
+    Server::attach(tree)
+}
+
+fn spawn_package(package: &str, spec: &McpSpec, cache: &Path, data: PathBuf) -> Result<Arc<Server>, String> {
+    let folders = Folders::of(data);
 
     let program = if cfg!(windows) { "npx.cmd" } else { "npx" };
     let mut cmd = Command::new(program);
@@ -408,15 +462,7 @@ async fn spawn(app: &AppHandle, spec: &McpSpec) -> Result<Arc<Server>, String> {
     for a in &spec.args {
         cmd.arg(expand(a, &folders));
     }
-    cmd.current_dir(&folders.data)
-        .env("npm_config_cache", &cache)
-        .env("npm_config_update_notifier", "false")
-        .env("npm_config_fund", "false")
-        .env("npm_config_audit", "false")
-        .env("npm_config_yes", "true")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    cmd.current_dir(&folders.data).envs(npm_env(cache)).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     for (k, v) in &spec.env {
         cmd.env(k, expand(v, &folders));
     }
@@ -483,36 +529,52 @@ async fn handshake(server: &Server) -> Result<(Value, Vec<Value>), String> {
 }
 
 #[tauri::command]
-pub async fn mcp_start(app: AppHandle, hub: State<'_, McpHub>, spec: McpSpec) -> Result<StartInfo, String> {
-    let gate = hub.starting.lock().map_err(|_| "estado travado")?.entry(spec.id.clone()).or_default().clone();
-    let _starting = gate.lock().await;
+pub async fn mcp_start(app: AppHandle, hub: State<'_, McpHub>, spec: McpSpec) -> Result<StartInfo, CmdError> {
+    let gate = hub.starting.lock().map_err(|_| CmdError::from("estado travado"))?.entry(spec.id.clone()).or_default().clone();
+    let result = {
+        let _starting = gate.lock().await;
+        start(&app, &hub, &spec).await
+    };
+    // Sem ninguém mais esperando (só o mapa e esta partida seguram o portão), a entrada sai do mapa.
+    if let Ok(mut starting) = hub.starting.lock()
+        && Arc::strong_count(&gate) == 2
+    {
+        starting.remove(&spec.id);
+    }
+    Ok(result?)
+}
+
+async fn start(app: &AppHandle, hub: &McpHub, spec: &McpSpec) -> Result<StartInfo, Failure> {
     if let Some(running) = hub.servers.lock().await.get(&spec.id)
         && running.server.alive()
     {
         return Ok(running.info.clone());
     }
-    let package = match spec.launch()? {
-        Launch::Package { package, node } => {
-            if let Some(problem) = node_problem(installed_node().await.as_deref(), node) {
-                return Err(problem);
-            }
-            Some(package.to_owned())
-        }
-        Launch::Builtin { .. } => None,
-    };
+    let generation = hub.generation(&spec.id);
+    let launch = spec.launch()?;
+    if let Launch::Package { node, .. } = launch
+        && let Some(problem) = node_check(node).await
+    {
+        return Err(Failure::new(problem, FailCause::NodeMissing));
+    }
     let started = Instant::now();
-    let (_, _, marker) = dirs(&app, &spec.id).await?;
-    let first_run = package.is_some() && !tokio::fs::try_exists(&marker).await.unwrap_or(false);
-    let server = spawn(&app, &spec).await?;
+    let (server, installed) = match launch {
+        Launch::Package { package, .. } => {
+            let (cache, data, marker) = dirs(app, &spec.id).await?;
+            let first_run = !tokio::fs::try_exists(&marker).await.unwrap_or(false);
+            (spawn_package(package, spec, &cache, data)?, Some((package, marker, first_run)))
+        }
+        Launch::Builtin { group } => (spawn_builtin(group, spec)?, None),
+    };
     let (init, tools) = match handshake(&server).await {
         Ok(ok) => ok,
         Err(e) => {
             server.kill();
-            return Err(e);
+            return Err(e.into());
         }
     };
-    if let Some(package) = &package {
-        let _ = tokio::fs::write(&marker, package).await;
+    if let Some((package, marker, _)) = &installed {
+        let _ = tokio::fs::write(marker, package).await;
     }
     let info = StartInfo {
         tools,
@@ -520,9 +582,16 @@ pub async fn mcp_start(app: AppHandle, hub: State<'_, McpHub>, spec: McpSpec) ->
         server_name: init.pointer("/serverInfo/name").and_then(Value::as_str).map(str::to_owned),
         server_version: init.pointer("/serverInfo/version").and_then(Value::as_str).map(str::to_owned),
         ms: started.elapsed().as_millis() as u64,
-        first_run,
+        first_run: installed.is_some_and(|(_, _, first_run)| first_run),
     };
-    hub.servers.lock().await.insert(spec.id.clone(), Running { server, info: info.clone() });
+    if !hub.keep(&spec.id, generation, Running { server, info: info.clone() }).await {
+        return Err(tr!(
+            "The tool was closed while it was starting.",
+            "A ferramenta foi fechada enquanto iniciava.",
+            "La herramienta se cerró mientras se iniciaba."
+        )
+        .into());
+    }
     Ok(info)
 }
 
@@ -535,7 +604,7 @@ pub async fn mcp_call(hub: State<'_, McpHub>, id: String, name: String, argument
     ))?;
     let arguments = if arguments.is_object() { arguments } else { json!({}) };
     let result = server.request("tools/call", json!({ "name": name, "arguments": arguments }), Duration::from_secs(300)).await?;
-    Ok(redact_tool_error(result))
+    Ok(crate::limits::cap_tool_result(redact_tool_error(result)))
 }
 
 /// Uma ferramenta que falhou responde com `isError` e o motivo em texto, que pode repetir a chave que ela recebeu. O
@@ -555,8 +624,7 @@ fn redact_tool_error(mut result: Value) -> Value {
 
 #[tauri::command]
 pub async fn mcp_stop(hub: State<'_, McpHub>, id: String) -> Result<(), String> {
-    let Some(Running { server, .. }) = hub.servers.lock().await.remove(&id) else { return Ok(()) };
-    server.kill();
+    hub.stop(&id).await;
     Ok(())
 }
 
@@ -610,6 +678,17 @@ rl.on("line", line => {
         assert!(!died.contains("node:internal"), "{died}");
         assert!(!server.alive());
         let _ = std::fs::remove_file(script);
+
+        // Fechado durante a partida: o processo que terminou de iniciar não fica no mapa.
+        let hub = McpHub::default();
+        let running = || Running { server: server.clone(), info: StartInfo::default() };
+        let generation = hub.generation("x");
+        hub.stop("x").await;
+        assert!(!hub.keep("x", generation, running()).await);
+        assert!(hub.servers.lock().await.is_empty());
+        assert!(hub.keep("x", hub.generation("x"), running()).await);
+        hub.stop("x").await;
+        assert!(hub.servers.lock().await.is_empty());
     }
 
     #[test]
@@ -634,8 +713,8 @@ rl.on("line", line => {
 
     #[test]
     fn specs_are_package_or_builtin() {
-        assert_eq!(spec(json!({ "id": "pc", "builtin": "pc" })).launch(), Ok(Launch::Builtin { group: "pc" }));
-        assert_eq!(spec(json!({ "id": "arquivos", "builtin": "files", "args": ["--read-only"] })).launch(), Ok(Launch::Builtin { group: "files" }));
+        assert_eq!(spec(json!({ "id": "pc", "builtin": "pc" })).launch(), Ok(Launch::Builtin { group: Group::Pc }));
+        assert_eq!(spec(json!({ "id": "arquivos", "builtin": "files", "args": ["--read-only"] })).launch(), Ok(Launch::Builtin { group: Group::Files }));
         assert_eq!(
             spec(json!({ "id": "agenticdisk", "package": "agenticdisk@1.2.0", "node": 18, "args": ["mcp"] })).launch(),
             Ok(Launch::Package { package: "agenticdisk@1.2.0", node: 18 })
@@ -653,7 +732,7 @@ rl.on("line", line => {
         ] {
             assert!(spec(bad.clone()).launch().is_err(), "{bad}");
         }
-        let (exe, args) = builtin_command("net", &["--read-only".into()]).unwrap();
+        let (exe, args) = builtin_command(Group::Net, &["--read-only".into()]).unwrap();
         assert!(exe.is_file());
         assert_eq!(args, ["--mcp", "net", "--read-only", "--lang", "en"]);
     }

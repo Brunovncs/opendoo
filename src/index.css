@@ -1,6 +1,9 @@
 :root {
   --font-geist: "Geist";
   --font-inter: "Inter";
+  --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  /* A largura dos cartões da conversa: confirmações, pedidos e blocos. */
+  --conv-card-max: 600px;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
@@ -43,4 +46,36 @@ button {
 
 a {
   color: inherit;
+}
+
+/* O tom de um item vira uma cor só; cada desenho escolhe se ela pinta o texto, o fundo ou a borda. Sem tom, cada um
+   fica no seu neutro. */
+[data-tone="success"] {
+  --tone: var(--success);
+}
+
+[data-tone="warning"] {
+  --tone: var(--warning);
+}
+
+[data-tone="danger"] {
+  --tone: var(--danger);
+}
+
+[data-tone="accent"] {
+  --tone: var(--accent);
+}
+
+[data-tone="free"] {
+  --tone: var(--surface-muted);
+}
+
+/* Só para o leitor de tela. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

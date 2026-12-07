@@ -1,21 +1,20 @@
-import { useState, type FormEvent } from "react";
-import { Check, CircleAlert, CircleCheck, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, LockKeyhole, MessageSquareText, ShieldCheck, Sun, TriangleAlert } from "lucide-react";
-import { Alert } from "@/components/arc/alert/alert";
+import type { ReactNode } from "react";
+import { CircleAlert, CircleCheck, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, ShieldCheck, Sun, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/arc/badge/badge";
-import { Button } from "@/components/arc/button/button";
-import { PasswordField } from "@/components/arc/password-field/password-field";
-import { Textarea } from "@/components/arc/textarea/textarea";
-import type { InputAnswer } from "@/agent/control";
-import type { Sky, Tone, Visual } from "@/data/types";
+import type { ReadVisual, Sky } from "@/data/types";
 import { locale, texts } from "@/i18n";
-import { pwnedCount, pwnedOutcome } from "@/lib/pwned";
-import type { RunMessage } from "@/state/types";
+import conv from "../layout/convCard.module.css";
+import { badgeTone } from "../statusTone";
 import styles from "./Blocks.module.css";
 
 const skyIcon: Record<Sky, typeof Sun> = { sun: Sun, partly: CloudSun, cloud: Cloud, fog: CloudFog, drizzle: CloudDrizzle, rain: CloudRain, storm: CloudLightning, snow: CloudSnow };
 
 const t = texts({
   en: {
+    link_ok: "Responded",
+    link_slow: "Slow",
+    link_bad: "Failed",
+    link_unknown: "Not tested",
     sun: "Sunny",
     partly: "Partly cloudy",
     cloud: "Cloudy",
@@ -24,15 +23,12 @@ const t = texts({
     rain: "Rain",
     storm: "Storm",
     snow: "Snow",
-    notSent: "You didn't send it.",
-    hidden: "Hidden password",
-    checkFailed: "Couldn't check right now. Check your internet and try again.",
-    showPassword: "Show password",
-    hidePassword: "Hide password",
-    checking: "Checking",
-    notNow: "Not now",
   },
   "pt-BR": {
+    link_ok: "Respondeu",
+    link_slow: "Lento",
+    link_bad: "Falhou",
+    link_unknown: "Não testado",
     sun: "Sol",
     partly: "Sol e nuvens",
     cloud: "Nublado",
@@ -41,15 +37,12 @@ const t = texts({
     rain: "Chuva",
     storm: "Tempestade",
     snow: "Neve",
-    notSent: "Você não enviou.",
-    hidden: "Senha escondida",
-    checkFailed: "Não deu para consultar agora. Confira a internet e tente de novo.",
-    showPassword: "Mostrar senha",
-    hidePassword: "Esconder senha",
-    checking: "Conferindo",
-    notNow: "Agora não",
   },
   es: {
+    link_ok: "Respondió",
+    link_slow: "Lento",
+    link_bad: "Falló",
+    link_unknown: "Sin probar",
     sun: "Sol",
     partly: "Sol y nubes",
     cloud: "Nublado",
@@ -58,25 +51,31 @@ const t = texts({
     rain: "Lluvia",
     storm: "Tormenta",
     snow: "Nieve",
-    notSent: "No lo enviaste.",
-    hidden: "Contraseña oculta",
-    checkFailed: "No se pudo consultar ahora. Revisa tu conexión a internet e inténtalo de nuevo.",
-    showPassword: "Mostrar contraseña",
-    hidePassword: "Ocultar contraseña",
-    checking: "Revisando",
-    notNow: "Ahora no",
   },
 });
 
-const badgeTone = (tone: Tone | undefined) => (tone === "success" || tone === "warning" || tone === "danger" ? tone : "neutral");
+/** Um valor mais longo que isso (o modelo do processador, da placa de vídeo) ocupa a linha inteira dos fatos. */
+const WIDE_FACT = 12;
 
-/** Um bloco visual da conversa: medidores, divisão do disco, lista curta ou veredito. */
-export function VisualView({ visual }: { visual: Visual }) {
+/** O cartão de todo bloco de leitura ou de usar: o título, a legenda quando há, e o desenho embaixo. */
+export function Card({ title, caption, children }: { title: string; caption?: string; children: ReactNode }) {
+  return (
+    <section className={`${conv.card} ${styles.card}`} aria-label={title}>
+      <div className={styles.head}>
+        <h3 className={styles.title}>{title}</h3>
+        {caption && <span className={styles.caption}>{caption}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Um bloco de leitura da conversa (medidores, divisão do disco, listas, tabelas, previsão...). */
+export function VisualView({ visual }: { visual: ReadVisual }) {
   switch (visual.type) {
     case "meters":
       return (
-        <section className={styles.card} aria-label={visual.title}>
-          <h3 className={styles.title}>{visual.title}</h3>
+        <Card title={visual.title}>
           <div className={styles.meters}>
             {visual.items.map(item => (
               <div key={item.label} className={styles.meter}>
@@ -102,7 +101,7 @@ export function VisualView({ visual }: { visual: Visual }) {
               </div>
             ))}
           </div>
-        </section>
+        </Card>
       );
     case "breakdown": {
       // O UsageMeter do Arc é de cota de plano, com textos fixos em inglês; aqui é só a divisão do espaço.
@@ -117,11 +116,7 @@ export function VisualView({ visual }: { visual: Visual }) {
         return Math.min(n, 3);
       });
       return (
-        <section className={styles.card} aria-label={visual.title}>
-          <div className={styles.head}>
-            <h3 className={styles.title}>{visual.title}</h3>
-            {visual.caption && <span className={styles.caption}>{visual.caption}</span>}
-          </div>
+        <Card title={visual.title} caption={visual.caption}>
           <div className={styles.stack} role="img" aria-label={visual.segments.map(s => `${s.label}: ${amount(s.value)}`).join(", ")}>
             {visual.segments.map((s, i) => (
               <span key={s.label} className={styles.segment} data-tone={s.tone ?? "neutral"} data-shade={shade[i]} style={{ flexGrow: s.value }} />
@@ -142,16 +137,12 @@ export function VisualView({ visual }: { visual: Visual }) {
               </li>
             ))}
           </ul>
-        </section>
+        </Card>
       );
     }
     case "list":
       return (
-        <section className={styles.card} aria-label={visual.title}>
-          <div className={styles.head}>
-            <h3 className={styles.title}>{visual.title}</h3>
-            {visual.caption && <span className={styles.caption}>{visual.caption}</span>}
-          </div>
+        <Card title={visual.title} caption={visual.caption}>
           <ul className={styles.rows}>
             {visual.items.map((item, i) => (
               <li key={`${item.label}-${i}`} className={styles.row}>
@@ -167,16 +158,12 @@ export function VisualView({ visual }: { visual: Visual }) {
               </li>
             ))}
           </ul>
-        </section>
+        </Card>
       );
     case "bars": {
       const max = Math.max(1, ...visual.items.map(i => i.value));
       return (
-        <section className={styles.card} aria-label={visual.title}>
-          <div className={styles.head}>
-            <h3 className={styles.title}>{visual.title}</h3>
-            {visual.caption && <span className={styles.caption}>{visual.caption}</span>}
-          </div>
+        <Card title={visual.title} caption={visual.caption}>
           <ol className={styles.bars} role="img" aria-label={visual.items.map(i => `${i.label}: ${i.display ?? i.value}`).join(", ")}>
             {visual.items.map((item, i) => (
               <li key={`${item.label}-${i}`} className={styles.bar}>
@@ -188,7 +175,7 @@ export function VisualView({ visual }: { visual: Visual }) {
               </li>
             ))}
           </ol>
-        </section>
+        </Card>
       );
     }
     case "forecast": {
@@ -196,11 +183,7 @@ export function VisualView({ visual }: { visual: Visual }) {
       const bottom = Math.min(...visual.days.map(d => d.min));
       const span = Math.max(1, top - bottom);
       return (
-        <section className={styles.card} aria-label={visual.title}>
-          <div className={styles.head}>
-            <h3 className={styles.title}>{visual.title}</h3>
-            {visual.caption && <span className={styles.caption}>{visual.caption}</span>}
-          </div>
+        <Card title={visual.title} caption={visual.caption}>
           <ul className={styles.days}>
             {visual.days.map(day => {
               const Icon = skyIcon[day.sky];
@@ -230,13 +213,102 @@ export function VisualView({ visual }: { visual: Visual }) {
               );
             })}
           </ul>
-        </section>
+        </Card>
+      );
+    }
+    case "facts":
+      return (
+        <Card title={visual.title} caption={visual.caption}>
+          <ul className={styles.facts}>
+            {visual.items.map((item, i) => (
+              <li key={`${item.label}-${i}`} className={styles.fact} data-wide={item.value.length > WIDE_FACT ? "" : undefined}>
+                <span className={styles.factValue} data-tone={item.tone ?? "neutral"} title={item.value}>
+                  {item.value}
+                </span>
+                <span className={styles.factLabel}>{item.label}</span>
+                {item.detail && <span className={styles.caption}>{item.detail}</span>}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      );
+    case "table": {
+      const badges = visual.rows.some(r => r.badge);
+      return (
+        <Card title={visual.title} caption={visual.caption}>
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  {visual.columns.map((c, i) => (
+                    <th key={`${c}-${i}`} scope="col">
+                      {c}
+                    </th>
+                  ))}
+                  {badges && <th scope="col" aria-hidden="true" />}
+                </tr>
+              </thead>
+              <tbody>
+                {visual.rows.map((row, i) => (
+                  <tr key={i}>
+                    {row.cells.map((cell, j) => (j === 0 ? <th key={j} scope="row">{cell}</th> : <td key={j}>{cell}</td>))}
+                    {badges && (
+                      <td className={styles.badgeCell}>
+                        {row.badge && (
+                          <Badge tone={badgeTone(row.tone)} size="sm" dot>
+                            {row.badge}
+                          </Badge>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      );
+    }
+    case "timeline":
+      return <Timeline visual={visual} />;
+    case "path":
+      return (
+        <Card title={visual.title} caption={visual.caption}>
+          <ol className={styles.path}>
+            {visual.nodes.map((node, i) => (
+              <li key={`${node.label}-${i}`} className={styles.pathStep}>
+                {i > 0 && <span className={styles.pathLink} data-state={visual.links[i - 1] ?? "unknown"} aria-label={t()[`link_${visual.links[i - 1] ?? "unknown"}`]} />}
+                <span className={styles.pathNode} data-state={i > 0 ? (visual.links[i - 1] ?? "unknown") : "ok"}>
+                  <span className={styles.pathLabel}>{node.label}</span>
+                  {node.meta && <span className={styles.caption}>{node.meta}</span>}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </Card>
+      );
+    case "scale": {
+      const max = Math.max(1, ...visual.items.map(i => i.value));
+      return (
+        <Card title={visual.title} caption={visual.caption}>
+          <ul className={styles.scale}>
+            {visual.items.map((item, i) => (
+              <li key={`${item.label}-${i}`} className={styles.scaleRow}>
+                <span className={styles.scaleLabel}>{item.label}</span>
+                <span className={styles.scaleTrack}>
+                  <span className={styles.fill} data-tone={item.tone ?? "neutral"} style={{ width: `${Math.max(2, Math.min(100, (item.value / max) * 100))}%` }} />
+                </span>
+                <span className={styles.scaleValue}>{item.display}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
       );
     }
     case "verdict": {
       const Icon = visual.tone === "success" ? CircleCheck : visual.tone === "danger" ? CircleAlert : visual.tone === "warning" ? TriangleAlert : ShieldCheck;
       return (
-        <section className={styles.verdict} data-tone={visual.tone} aria-label={visual.title}>
+        <section className={`${conv.card} ${styles.verdict}`} data-tone={visual.tone} aria-label={visual.title}>
           <Icon size={24} strokeWidth={1.75} className={styles.verdictIcon} aria-hidden="true" />
           <div className={styles.verdictText}>
             <h3 className={styles.verdictTitle}>{visual.title}</h3>
@@ -248,117 +320,50 @@ export function VisualView({ visual }: { visual: Visual }) {
   }
 }
 
-type InputMessage = Extract<RunMessage, { kind: "input" }>;
+const DAY = 86_400_000;
 
-/**
- * Um pedido no meio da execução. A senha vive só no estado deste componente: é conferida aqui (k-anonimato),
- * apagada logo depois, e para fora sai apenas a contagem.
- */
-export function InputView({ message, onAnswer }: { message: InputMessage; onAnswer: (answer: InputAnswer | null) => void }) {
-  const { field } = message;
-  const secret = field.kind === "secret";
-  const Icon = secret ? LockKeyhole : MessageSquareText;
-
-  if (message.status !== "pending") {
-    return (
-      <section className={styles.input} data-status={message.status} aria-label={field.title}>
-        <div className={styles.inputHead}>
-          <Icon size={20} strokeWidth={1.75} className={styles.inputIcon} aria-hidden="true" />
-          <div className={styles.inputText}>
-            <h3 className={styles.title}>{field.title}</h3>
-            {message.status === "cancelled" ? (
-              <p className={styles.caption}>{t().notSent}</p>
-            ) : secret ? (
-              <p className={styles.masked} aria-label={t().hidden}>
-                {message.shown}
-              </p>
-            ) : (
-              <p className={styles.sent}>{message.shown}</p>
-            )}
-          </div>
-        </div>
-        {message.outcome && (
-          <div>
-            <Badge tone={badgeTone(message.outcome.tone)} size="sm" icon={message.outcome.tone === "success" ? <Check size={12} strokeWidth={2} /> : <CircleAlert size={12} strokeWidth={2} />}>
-              {message.outcome.text}
-            </Badge>
-          </div>
-        )}
-      </section>
-    );
-  }
-
-  return <PendingInput message={message} onAnswer={onAnswer} />;
-}
-
-function PendingInput({ message, onAnswer }: { message: InputMessage; onAnswer: (answer: InputAnswer | null) => void }) {
-  const { field } = message;
-  const secret = field.kind === "secret";
-  const [value, setValue] = useState("");
-  // Ou a pessoa está digitando (talvez depois de uma consulta que falhou), ou a senha está sendo conferida.
-  const [entry, setEntry] = useState<{ status: "editing"; error?: string } | { status: "checking" }>({ status: "editing" });
-  const busy = entry.status === "checking";
-  const error = entry.status === "editing" ? entry.error : undefined;
-  const Icon = secret ? LockKeyhole : MessageSquareText;
-  const s = t();
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const text = value.trim();
-    if (!text || busy) return;
-    if (!secret) {
-      onAnswer({ shown: text });
-      return;
-    }
-    setEntry({ status: "checking" });
-    try {
-      const count = await pwnedCount(value);
-      setValue("");
-      onAnswer({ shown: "••••••••••", count, outcome: pwnedOutcome(count) });
-    } catch {
-      setEntry({ status: "editing", error: s.checkFailed });
-    }
+/** Uma marca por ocorrência, na posição do dia dentro da janela; os meses marcam o eixo. */
+function Timeline({ visual }: { visual: Extract<ReadVisual, { type: "timeline" }> }) {
+  const end = new Date(`${visual.end}T23:59:59`).getTime();
+  const start = end - visual.days * DAY;
+  const at = (date: string) => {
+    const time = new Date(date.length === 10 ? `${date}T12:00:00` : date).getTime();
+    return Number.isFinite(time) && time >= start && time <= end ? ((time - start) / (end - start)) * 100 : null;
   };
-
+  const ticks: { label: string; left: number }[] = [];
+  const first = new Date(start);
+  for (let m = new Date(first.getFullYear(), first.getMonth() + 1, 1); m.getTime() <= end; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) {
+    ticks.push({ label: m.toLocaleDateString(locale(), { month: "short" }).replace(".", ""), left: ((m.getTime() - start) / (end - start)) * 100 });
+  }
   return (
-    <form className={styles.input} data-status="pending" data-secret={secret || undefined} aria-label={field.title} onSubmit={submit}>
-      <div className={styles.inputHead}>
-        <Icon size={20} strokeWidth={1.75} className={styles.inputIcon} aria-hidden="true" />
-        <div className={styles.inputText}>
-          <h3 className={styles.title}>{field.title}</h3>
-          <p className={styles.detail}>{field.detail}</p>
+    <Card title={visual.title} caption={visual.caption}>
+      <div className={styles.timeline}>
+        {visual.series.map(series => {
+          const marks = series.dates.map(at).filter((x): x is number => x !== null);
+          return (
+            <div key={series.label} className={styles.timelineRow}>
+              <span className={styles.timelineLabel}>
+                {series.label} <span className={styles.caption}>{marks.length}</span>
+              </span>
+              <span className={styles.timelineTrack} role="img" aria-label={`${series.label}: ${marks.length}`}>
+                {marks.map((left, i) => (
+                  <span key={i} className={styles.timelineMark} data-tone={series.tone} style={{ left: `${left}%` }} />
+                ))}
+              </span>
+            </div>
+          );
+        })}
+        <div className={styles.timelineRow} aria-hidden="true">
+          <span />
+          <span className={styles.timelineAxis}>
+            {ticks.map(tick => (
+              <span key={tick.left} style={{ left: `${tick.left}%` }}>
+                {tick.label}
+              </span>
+            ))}
+          </span>
         </div>
       </div>
-
-      {secret ? (
-        <PasswordField
-          label={field.label}
-          value={value}
-          onChange={e => setValue(e.target.value)}
-          autoComplete="off"
-          autoFocus
-          disabled={busy}
-          messages={{ showPassword: s.showPassword, hidePassword: s.hidePassword }}
-        />
-      ) : (
-        <Textarea label={field.label} value={value} onChange={e => setValue(e.target.value)} placeholder={field.placeholder} rows={4} autoFocus />
-      )}
-
-      <p className={styles.note}>
-        <ShieldCheck size={16} strokeWidth={1.75} className={styles.noteIcon} aria-hidden="true" />
-        <span>{field.note}</span>
-      </p>
-
-      {error && <Alert tone="danger" title={error} />}
-
-      <div className={styles.actions}>
-        <Button type="submit" disabled={!value.trim() || busy}>
-          {busy ? s.checking : field.submitLabel}
-        </Button>
-        <Button type="button" variant="secondary" disabled={busy} onClick={() => onAnswer(null)}>
-          {s.notNow}
-        </Button>
-      </div>
-    </form>
+    </Card>
   );
 }

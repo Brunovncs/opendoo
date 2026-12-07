@@ -8,6 +8,8 @@ all-features = false
 # trocar daqui). Versão retirada do crates.io (yanked) só avisa.
 unmaintained = "workspace"
 yanked = "warn"
+# Exceção só com motivo e data para rever, no formato abaixo. Passou da data: atualize a crate ou renove com motivo novo.
+#   { id = "RUSTSEC-AAAA-NNNN", reason = "por que não afeta o OpenDoo; rever em AAAA-MM-DD" },
 ignore = []
 
 [licenses]

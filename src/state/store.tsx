@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
-import { StoreContext, useStoreSelector } from "./context";
+import { useEffect, type ReactNode } from "react";
+import { useStoreSelector } from "./context";
 import { startPersisting } from "./persist";
-import { onStoreChange, store } from "./storeRef";
 
+/**
+ * Não assina o estado inteiro: cada tela lê só o que usa com `useStoreSelector`. Aqui ficam os efeitos do app todo, a
+ * gravação no armazenamento e o tema.
+ */
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const { get, dispatch } = store();
-  const state = useSyncExternalStore(onStoreChange, get);
-  const value = useMemo(() => ({ state, dispatch }), [state, dispatch]);
   const theme = useStoreSelector(s => s.settings.theme);
   const accent = useStoreSelector(s => s.settings.accent);
 
@@ -18,5 +18,5 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     root.dataset.accent = accent;
   }, [theme, accent]);
 
-  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+  return children;
 }

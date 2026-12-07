@@ -32,7 +32,7 @@
   padding: 1px 5px;
   border-radius: 6px;
   background: var(--surface-muted);
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.9em;
   overflow-wrap: anywhere;
 }
@@ -130,22 +130,11 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+/* O tom vem do `data-tone` do item (index.css); informação e neutro ficam no cinza. */
 .attentionIcon {
   flex: none;
   margin-top: 3px;
-  color: var(--text-secondary);
-}
-
-.attentionItem[data-tone="danger"] .attentionIcon {
-  color: var(--danger);
-}
-
-.attentionItem[data-tone="warning"] .attentionIcon {
-  color: var(--warning);
-}
-
-.attentionItem[data-tone="success"] .attentionIcon {
-  color: var(--success);
+  color: var(--tone, var(--text-secondary));
 }
 
 .attentionText {
@@ -190,11 +179,6 @@
   .link:hover {
     border-color: var(--accent);
   }
-}
-
-.link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 .link svg {

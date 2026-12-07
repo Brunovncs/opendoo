@@ -13,11 +13,10 @@
 //! já tenha: quando existe uma, o OpenDoo usa ela. O login continua sendo do próprio programa, como sempre.
 
 use std::{
-    collections::HashMap,
     fs::File,
     path::{Component, Path, PathBuf},
     sync::{
-        Arc, Mutex, OnceLock,
+        Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -29,9 +28,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256, Sha512};
 use tauri::{AppHandle, Manager, State, ipc::Channel};
-use tokio::{io::AsyncWriteExt, sync::Notify};
+use tokio::io::AsyncWriteExt;
 
-use crate::agents::{self, AgentId};
+use crate::{
+    agents::{self, AgentId, blocklist::Blocklist},
+    runs::{CancelToken, CmdError, Registry},
+};
 
 const MANIFEST: &str = "current.json";
 const STAGING_PREFIX: &str = ".download-";
@@ -284,7 +286,65 @@ fn network_error(e: reqwest::Error) -> String {
     }
 }
 
+/// A versão a instalar: a mais nova, ou, se ela está no `agent-blocklist.json`, a anterior que não está.
 async fn resolve(client: &reqwest::Client, id: AgentId, arch: Arch) -> Result<Artifact, String> {
+    let latest = resolve_latest(client, id, arch).await?;
+    let blocklist = agents::blocklist::current().await;
+    let Some(reason) = blocklist.reason(id, &latest.version) else { return Ok(latest) };
+    resolve_allowed(client, id, arch, &blocklist).await.map_err(|_| {
+        let version = &latest.version;
+        tr!(
+            format!("Version {version} has a known problem ({reason}) and there's no earlier version to install now. Try again later."),
+            format!("A versão {version} tem um problema conhecido ({reason}) e não há uma versão anterior para instalar agora. Tente mais tarde."),
+            format!("La versión {version} tiene un problema conocido ({reason}) y no hay una versión anterior para instalar ahora. Inténtalo más tarde.")
+        )
+    })
+}
+
+/// O formato curto da lista de versões do npm (sem os `package.json` inteiros).
+const NPM_ABBREVIATED: &str = "application/vnd.npm.install-v1+json";
+
+/// As versões publicadas de um pacote do npm.
+async fn npm_versions(client: &reqwest::Client, package: &str) -> Result<Vec<String>, String> {
+    let doc = get_json(client, &format!("{NPM}/{}", package.replace('/', "%2f")), Some(NPM_ABBREVIATED)).await?;
+    Ok(doc["versions"].as_object().map(|v| v.keys().cloned().collect()).unwrap_or_default())
+}
+
+/// A versão mais nova que não está bloqueada. Erro quando não há (ou a fonte não lista versões anteriores, como o Cursor).
+async fn resolve_allowed(client: &reqwest::Client, id: AgentId, arch: Arch, blocklist: &Blocklist) -> Result<Artifact, String> {
+    let a = arch.npm();
+    let none = || String::from("sem versão permitida");
+    let npm_package = |package: String, exe: &'static [&'static str]| async move {
+        let versions = npm_versions(client, &package).await?;
+        let version = blocklist.newest_allowed(id, versions.iter().map(String::as_str)).ok_or_else(none)?;
+        npm(client, &package, version, exe, &[]).await
+    };
+    match id {
+        AgentId::ClaudeCode => npm_package(format!("@anthropic-ai/claude-code-win32-{a}"), &["claude.exe"]).await,
+        AgentId::Copilot => npm_package(format!("@github/copilot-win32-{a}"), &["copilot.exe"]).await,
+        AgentId::Opencode => npm_package(format!("opencode-windows-{a}"), &["opencode.exe"]).await,
+        AgentId::Codex => {
+            let versions = npm_versions(client, "@openai/codex").await?;
+            let suffix = format!("-win32-{a}");
+            let with_binary = versions.iter().filter_map(|v| v.strip_suffix(&suffix)).filter(|v| versions.iter().any(|x| x == v));
+            let version = blocklist.newest_allowed(id, with_binary).ok_or_else(none)?;
+            let mut artifact = npm(client, "@openai/codex", &format!("{version}{suffix}"), &["codex.exe"], &["codex-path"]).await?;
+            artifact.version = version.to_owned();
+            Ok(artifact)
+        }
+        AgentId::Antigravity => {
+            let repo = "google-antigravity/antigravity-cli";
+            let releases = get_json(client, &format!("https://api.github.com/repos/{repo}/releases?per_page=30"), Some("application/vnd.github+json")).await?;
+            let stable: Vec<&Value> = releases.as_array().into_iter().flatten().filter(|r| r["draft"] != true && r["prerelease"] != true).collect();
+            let version = blocklist.newest_allowed(id, stable.iter().filter_map(|r| r["tag_name"].as_str())).ok_or_else(none)?;
+            let release = stable.iter().find(|r| r["tag_name"] == version).ok_or_else(none)?;
+            github_from_api(release, repo, &format!("agy_cli_windows_{a}.zip"), &["agy.exe", "antigravity.exe"])
+        }
+        AgentId::Cursor => Err(none()),
+    }
+}
+
+async fn resolve_latest(client: &reqwest::Client, id: AgentId, arch: Arch) -> Result<Artifact, String> {
     let a = arch.npm();
     match id {
         AgentId::ClaudeCode => npm(client, &format!("@anthropic-ai/claude-code-win32-{a}"), "latest", &["claude.exe"], &[]).await,
@@ -557,7 +617,8 @@ fn encode_hex(bytes: &[u8]) -> String {
 // ---------- Instalar ----------
 
 #[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase", tag = "phase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "phase")]
 pub enum InstallEvent {
     /// Procurando a versão mais nova.
     Resolving,
@@ -574,6 +635,7 @@ pub enum InstallEvent {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct InstallOutcome {
     version: String,
@@ -582,58 +644,51 @@ pub struct InstallOutcome {
     updated: bool,
 }
 
-#[derive(Default)]
-struct InstallCtl {
-    cancelled: AtomicBool,
-    notify: Notify,
-}
+type InstallCtl = CancelToken;
 
-impl InstallCtl {
-    fn check(&self) -> Result<(), String> {
-        if self.cancelled.load(Ordering::SeqCst) { Err(CANCELLED.into()) } else { Ok(()) }
-    }
-}
-
+/// O erro interno de uma instalação cancelada; para fora sai `CmdError::Cancelled`.
 const CANCELLED: &str = "cancelado";
+
+fn check(ctl: &InstallCtl) -> Result<(), String> {
+    if ctl.is_cancelled() { Err(CANCELLED.into()) } else { Ok(()) }
+}
 
 #[derive(Default)]
 pub struct Installs {
-    running: Mutex<HashMap<AgentId, Arc<InstallCtl>>>,
+    running: Registry<AgentId>,
+}
+
+impl Installs {
+    pub fn cancel_all(&self) {
+        self.running.cancel_all();
+    }
 }
 
 #[tauri::command]
-pub async fn agent_install(installs: State<'_, Installs>, id: AgentId, on_event: Channel<InstallEvent>) -> Result<InstallOutcome, String> {
-    let ctl = Arc::new(InstallCtl::default());
-    {
-        let mut running = installs.running.lock().map_err(|_| tr!("internal state locked", "estado travado", "estado interno bloqueado"))?;
-        if running.contains_key(&id) {
-            return Err(tr!("I'm already setting up this program.", "Já estou preparando este programa.", "Ya estoy preparando este programa.").into());
-        }
-        running.insert(id, ctl.clone());
-    }
-    let result = install(id, &ctl, &|event| {
+pub async fn agent_install(installs: State<'_, Installs>, id: AgentId, on_event: Channel<InstallEvent>) -> Result<InstallOutcome, CmdError> {
+    let ctl = InstallCtl::default();
+    let _running = installs.running.try_add(id, ctl.clone()).ok_or(tr!(
+        "I'm already setting up this program.",
+        "Já estou preparando este programa.",
+        "Ya estoy preparando este programa."
+    ))?;
+    install(id, &ctl, &|event| {
         let _ = on_event.send(event);
     })
-    .await;
-    if let Ok(mut running) = installs.running.lock() {
-        running.remove(&id);
-    }
-    result
+    .await
+    .map_err(|e| CmdError::or_cancelled(e, &ctl))
 }
 
 #[tauri::command]
 pub async fn agent_install_cancel(installs: State<'_, Installs>, id: AgentId) -> Result<(), String> {
-    if let Some(ctl) = installs.running.lock().ok().and_then(|m| m.get(&id).cloned()) {
-        ctl.cancelled.store(true, Ordering::SeqCst);
-        ctl.notify.notify_one();
-    }
+    installs.running.cancel(&id);
     Ok(())
 }
 
 /// Remove só a cópia que o OpenDoo instalou. Uma instalação feita pela pessoa nunca é tocada.
 #[tauri::command]
 pub async fn agent_uninstall(installs: State<'_, Installs>, id: AgentId) -> Result<(), String> {
-    if installs.running.lock().map_err(|_| tr!("internal state locked", "estado travado", "estado interno bloqueado"))?.contains_key(&id) {
+    if installs.running.contains(&id) {
         return Err(tr!("Wait for the installation to finish.", "Espere a instalação terminar.", "Espera a que termine la instalación.").into());
     }
     let base = root()?.join(id.slug());
@@ -659,7 +714,7 @@ async fn install(id: AgentId, ctl: &InstallCtl, emit: &impl Fn(InstallEvent)) ->
     let client = client()?;
     let artifact = tokio::select! {
         r = resolve(&client, id, arch) => r?,
-        _ = ctl.notify.notified() => return Err(CANCELLED.into()),
+        _ = ctl.cancelled() => return Err(CANCELLED.into()),
     };
     if let Some(current) = managed(id)
         && current.version == artifact.version
@@ -682,7 +737,7 @@ async fn install(id: AgentId, ctl: &InstallCtl, emit: &impl Fn(InstallEvent)) ->
     let files = staging.join("files");
     unpack(artifact.archive, &package, &files, ctl).await?;
     let _ = tokio::fs::remove_file(&package).await;
-    ctl.check()?;
+    check(ctl)?;
 
     // A pasta definitiva antes do teste: no Windows, renomear uma pasta logo depois de rodar algo dela pode falhar.
     let placed = place(&base, &files, &artifact).await?;
@@ -708,6 +763,8 @@ async fn install(id: AgentId, ctl: &InstallCtl, emit: &impl Fn(InstallEvent)) ->
         source: artifact.source.clone(),
         digest,
     };
+    // O teste pode levar até 30 segundos: um cancelamento nesse meio não pode virar instalação.
+    check(ctl)?;
     commit(&base, &manifest).await?;
     target_guard.disarm();
     remove_old_versions(base, placed.dir_name).await;
@@ -762,7 +819,7 @@ async fn unpack(archive: Archive, package: &Path, files: &Path, ctl: &InstallCtl
     };
     tokio::select! {
         r = extracting => r.map_err(|e| e.to_string())?,
-        _ = ctl.notify.notified() => {
+        _ = ctl.cancelled() => {
             flag.store(true, Ordering::SeqCst);
             Err(CANCELLED.into())
         }
@@ -858,7 +915,7 @@ fn check_space(base: &Path, size: Option<u64>, unpacked: Option<u64>) -> Result<
 async fn download(client: &reqwest::Client, artifact: &Artifact, file: &Path, ctl: &InstallCtl, emit: &impl Fn(InstallEvent)) -> Result<String, String> {
     let resp = tokio::select! {
         r = client.get(&artifact.url).send() => r.map_err(network_error)?,
-        _ = ctl.notify.notified() => return Err(CANCELLED.into()),
+        _ = ctl.cancelled() => return Err(CANCELLED.into()),
     };
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
@@ -883,7 +940,7 @@ async fn download(client: &reqwest::Client, artifact: &Artifact, file: &Path, ct
     loop {
         let chunk = tokio::select! {
             c = stream.next() => c,
-            _ = ctl.notify.notified() => return Err(CANCELLED.into()),
+            _ = ctl.cancelled() => return Err(CANCELLED.into()),
         };
         match chunk {
             Some(Ok(bytes)) => {
@@ -1299,7 +1356,7 @@ mod tests {
             let id: AgentId = serde_json::from_value(Value::String(slug.trim().into())).expect("agente");
             let ctl = InstallCtl::default();
             let started = Instant::now();
-            let last = Mutex::new(String::new());
+            let last = std::sync::Mutex::new(String::new());
             let outcome = install(id, &ctl, &|e| {
                 let line = match &e {
                     InstallEvent::Downloading { received, total, .. } => format!("download {}/{:?} MB", received / 1_048_576, total.map(|t| t / 1_048_576)),

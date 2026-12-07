@@ -1,12 +1,24 @@
 import type { AgentId, ByokProvider, CloudProvider, ExecMode, LocalRuntimeId } from "@/data/connections";
+import type { AgentToolKind } from "@/agent/bridge";
+import type { FailKind } from "@/agent/failure";
 import type { InputField, Tone, Visual } from "@/data/types";
 
 export type LimitCta = "connect" | "settings";
 
+/**
+ * O que a pessoa pode fazer depois de um erro, com botões e rotas que já existem: tentar de novo, ir a uma tela
+ * (conectar de novo, escolher outro modelo, usar outra IA) ou abrir uma página (créditos do provedor, Node.js). O
+ * texto do botão sai na hora de mostrar, no idioma de agora.
+ */
+export type ErrorFix =
+  | { kind: "retry" }
+  | { kind: "route"; to: LimitCta; label: "reconnect" | "otherModel" | "otherAi" | "settings" }
+  | { kind: "link"; url: string; label: "credits" | "node" };
+
 /** Uma chamada de ferramenta feita pelo modelo, com o que entrou e o que voltou. */
 export interface ToolTrace {
   name: string;
-  args: unknown;
+  args: Record<string, unknown>;
   result?: unknown;
   /** De onde veio o resultado: um MCP, ou uma ferramenta interna do OpenDoo (instalar MCP, conferir senha...). */
   source: "opendoo" | "mcp";
@@ -26,7 +38,7 @@ export type RunMessage =
   | { id: string; kind: "agent"; text: string; streaming?: boolean }
   | { id: string; kind: "thinking"; text: string; status: "running" | "done"; ms?: number }
   /** `agentKind`: o tipo de ferramenta que o agente informou (read, search, fetch...), para agrupar e traduzir os passos. */
-  | { id: string; kind: "step"; label: string; detail?: string; status: StepStatus; tool?: ToolTrace; agentKind?: string }
+  | { id: string; kind: "step"; label: string; detail?: string; status: StepStatus; tool?: ToolTrace; agentKind?: AgentToolKind }
   /**
    * `allowAll` oferece também "Permitir tudo nesta conversa" (pedidos de um agente instalado); `same`, "Permitir os
    * próximos pedidos iguais", valendo só para os pedidos com a mesma chave (a mesma ferramenta ou o mesmo tipo).
@@ -49,7 +61,8 @@ export type RunMessage =
   | { id: string; kind: "input"; field: InputField; status: "pending" | "done" | "cancelled"; shown?: string; outcome?: { tone: Tone; text: string } }
   | { id: string; kind: "visual"; visual: Visual }
   | { id: string; kind: "suggestions"; actionIds: string[] }
-  | { id: string; kind: "error"; title: string; detail: string }
+  /** `cause` e `reference` (curta e segura: `http/429`) vêm do Rust; `fix`, o que a pessoa pode fazer. */
+  | { id: string; kind: "error"; title: string; detail: string; cause?: FailKind; reference?: string; fix?: ErrorFix }
   | { id: string; kind: "limit"; title: string; detail: string; cta: LimitCta; ctaLabel: string };
 
 /** O que conta como "pedido igual": a chave compara, o rótulo explica na tela ("mover arquivos"). */
@@ -100,12 +113,16 @@ export interface RunStats {
   firstTokenMs?: number;
   /** O que a execução custou, como o provedor informou (OpenRouter). */
   costUsd?: number;
+  /** Quanto do contexto do modelo a última volta ocupou, de 0 a 1, pela conta de tokens do provedor. */
+  contextUsed?: number;
 }
 
 interface RunBase {
   id: string;
   actionId: string | null;
   title: string;
+  /** A conversa em que a pessoa começou esta, pelo cartão de próximo passo: ela mostra o andamento e o veredito daqui. */
+  from?: string;
   startedAt: number;
   status: RunStatus;
   messages: RunMessage[];
@@ -126,12 +143,14 @@ interface RunBase {
 /**
  * O motor da execução e o que só ele guarda: `local` é um modelo rodando neste computador e `cloud` um modelo de um
  * provedor (OpenRouter ou a chave da pessoa), os dois com o histórico da conversa no formato da API; `agent` é um
- * agente instalado, com a sessão dele.
+ * agente instalado, com a sessão dele. `none`: a execução foi barrada antes de começar e não tem motor.
  */
 export type RunEngine =
   | { engine: "local"; history: ChatMessage[] }
   | { engine: "cloud"; history: ChatMessage[]; provider: CloudProvider; model: string }
-  | { engine: "agent"; agent: AgentRunState };
+  | { engine: "agent"; agent: AgentRunState }
+  | { engine: "none" };
+
 
 export type Run = RunBase & RunEngine;
 
@@ -140,10 +159,12 @@ export interface AgentRunState {
   session?: string;
   /** Claude Code: ferramentas que a pessoa já liberou nesta conversa. */
   grant?: string[];
-  /** Codex: a pessoa confirmou as mudanças, e as ferramentas de escrita dos MCPs ficam ligadas (o sandbox segue só de leitura). */
+  /** Codex e ACP: a pessoa confirmou as mudanças, e as ferramentas de escrita dos MCPs embutidos ficam ligadas (o sandbox do Codex segue só de leitura). */
   elevated?: boolean;
   /** O modelo das próximas mensagens: o escolhido ao começar ou trocado no chat. Sem ele, o padrão do próprio agente. */
   model?: string;
+  /** A sessão não pôde ser retomada e o agente começou outra: a próxima mensagem leva o histórico (`handoff.ts`). */
+  lost?: boolean;
 }
 
 export interface CustomCategory {
@@ -175,9 +196,19 @@ export interface Connection {
   mode: ExecMode | null;
   openrouter: OpenRouterConfig;
   /** A chave fica no cofre de senhas do Windows; aqui só os 4 últimos caracteres, para a tela. */
-  byok: { provider: ByokProvider; last4: string; model: CloudModel | null } | null;
+  byok: { provider: ByokProvider; last4: string; model: CloudModel | null; estimate?: ByokEstimate } | null;
   external: AgentConnection;
   local: LocalConfig;
+}
+
+/**
+ * Gasto estimado do mês com a chave de API própria, pelo preço público do OpenRouter (`agent/pricing.ts`). `basis`:
+ * quando esses preços foram lidos. Zera na virada do mês.
+ */
+export interface ByokEstimate {
+  month: string;
+  usd: number;
+  basis: number;
 }
 
 /**
@@ -189,8 +220,11 @@ export interface AgentConnection {
   connected: boolean;
   account: string | null;
   plan: string | null;
-  /** Uso da janela do plano que o agente informou na última execução (o Claude Code informa), de 0 a 1. */
-  limits?: { fiveHour: number | null; sevenDay: number | null; at: number };
+  /**
+   * Uso da janela do plano que o agente informou na última execução (o Claude Code informa), de 0 a 1, e quando cada
+   * janela zera (ms desde 1970), se ele disse.
+   */
+  limits?: { fiveHour: number | null; sevenDay: number | null; at: number; fiveHourResetsAt?: number | null; sevenDayResetsAt?: number | null; agent?: AgentId };
   /** O modelo escolhido para cada agente (id do próprio agente). Sem escolha, o OpenDoo sugere um ao conectar. */
   models?: Partial<Record<AgentId, string>>;
   /** Uma execução deste agente teve o login recusado. Fica desconectado até a pessoa entrar de novo. */
@@ -200,6 +234,8 @@ export interface AgentConnection {
 export interface CloudModel {
   id: string;
   name: string;
+  /** O contexto do modelo em tokens, como o provedor informou ao escolher. Modelos escolhidos antes não têm. */
+  contextLength?: number | null;
 }
 
 /**
@@ -221,6 +257,8 @@ export interface Settings {
   checkUpdates: boolean;
   /** Um clique de tecla ao permitir uma mudança. Desligado por padrão. */
   keySound: boolean;
+  /** Avisos do Windows quando a janela está sem foco (pedido de confirmação, fim de uma conversa). Ligado por padrão. */
+  notify: boolean;
 }
 
 export interface AppState {

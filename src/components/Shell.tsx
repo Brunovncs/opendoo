@@ -1,7 +1,9 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Cpu, History, House, KeyRound, LayoutGrid, Plug, Route as RouteIcon, Settings, Store } from "lucide-react";
 import { AgentLogo } from "@/components/agents/AgentLogo";
+import { BrandMark } from "@/components/brand/Brand";
 import { UsageMenu } from "@/components/agents/UsageMenu";
+import { ScrollContainer } from "@/components/scrollContainer";
 import { ThemeSwitch } from "@/components/arc/theme-switch/theme-switch";
 import { texts } from "@/i18n";
 import { href, type Route } from "@/lib/router";
@@ -82,6 +84,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const storageWarning = useStorageWarning();
   const main = useRef<HTMLElement>(null);
   const s = t();
+  const settings = settingsItem();
   // Com uma IA conectada, o botão abre o uso do plano; sem ela, leva à tela de conectar.
   const agent = connection.mode === "external" && modeStatus(connection) === "ready" ? agentById.get(connection.external.agent) : undefined;
 
@@ -96,7 +99,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
       <div className={styles.shell}>
         <aside className={styles.sidebar}>
           <a className={styles.brand} href={href({ name: "home" })}>
-            <span className={styles.mark} aria-hidden="true" />
+            <BrandMark className={styles.mark} />
             <span className={styles.brandName}>OpenDoo</span>
           </a>
 
@@ -114,14 +117,12 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
 
           <div className={styles.bottom}>
             {storageWarning && (
-              <div className={styles.update}>
-                <p className={styles.storageWarning} role="status">
-                  {storageWarning}
-                </p>
-              </div>
+              <p className={styles.storageWarning} role="status">
+                {storageWarning}
+              </p>
             )}
 
-            <NavLink item={settingsItem()} active={settingsItem().match.includes(route.name)} />
+            <NavLink item={settings} active={settings.match.includes(route.name)} />
 
             <div className={styles.footer}>
               {agent ? (
@@ -152,7 +153,9 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         </aside>
 
         <main ref={main} className={styles.main}>
-          <div className={styles.page}>{children}</div>
+          <ScrollContainer.Provider value={main}>
+            <div className={styles.page}>{children}</div>
+          </ScrollContainer.Provider>
         </main>
       </div>
     </div>

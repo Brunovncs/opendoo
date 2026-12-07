@@ -5,7 +5,7 @@ import { ConfirmButton } from "@/components/ConfirmButton";
 import { TitleWithInfo } from "@/components/InfoTip";
 import { ImportCollectionButton, ShareCollectionButton } from "@/components/ShareCollection";
 import { Button } from "@/components/arc/button/button";
-import key from "@/components/brand/keycap.module.css";
+import keycap from "@/components/brand/keycap.module.css";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { Input } from "@/components/arc/input/input";
@@ -15,10 +15,12 @@ import { actionById, actions, categories, categoryById } from "@/data/catalog";
 import type { Action } from "@/data/types";
 import { locale, texts } from "@/i18n";
 import { href, navigate } from "@/lib/router";
+import { matchesQuery } from "@/lib/text";
 import { uid } from "@/lib/uid";
 import { useCommands } from "@/state/commands";
 import { useDispatch, useStoreSelector } from "@/state/context";
-import page from "./page.module.css";
+import page from "@/components/layout/page.module.css";
+import rows from "@/components/layout/rows.module.css";
 import styles from "./Library.module.css";
 
 const t = texts({
@@ -26,7 +28,7 @@ const t = texts({
     nameRequired: "Give the category a name.",
     nameTaken: "There's already a category with that name.",
     title: "My actions",
-    lead: (n: number) => `${n === 1 ? "1 action" : `${n} actions`} · the first row is quick access, in the order shown on home`,
+    lead: (n: number) => (n === 1 ? "1 action" : `${n} actions`),
     search: "Search your actions",
     nothingFound: "Nothing found",
     nothingFoundDetail: "Try another word or look in the store.",
@@ -66,7 +68,7 @@ const t = texts({
     nameRequired: "Dê um nome para a categoria.",
     nameTaken: "Já existe uma categoria com esse nome.",
     title: "Minhas ações",
-    lead: (n: number) => `${n === 1 ? "1 ação" : `${n} ações`} · a primeira fileira é o acesso rápido, na ordem do início`,
+    lead: (n: number) => (n === 1 ? "1 ação" : `${n} ações`),
     search: "Buscar nas suas ações",
     nothingFound: "Nada encontrado",
     nothingFoundDetail: "Tente outra palavra ou procure na loja.",
@@ -106,7 +108,7 @@ const t = texts({
     nameRequired: "Ponle un nombre a la categoría.",
     nameTaken: "Ya existe una categoría con ese nombre.",
     title: "Mis acciones",
-    lead: (n: number) => `${n === 1 ? "1 acción" : `${n} acciones`} · la primera fila es el acceso rápido, en el orden del inicio`,
+    lead: (n: number) => (n === 1 ? "1 acción" : `${n} acciones`),
     search: "Buscar en tus acciones",
     nothingFound: "No se encontró nada",
     nothingFoundDetail: "Prueba otra palabra o busca en la tienda.",
@@ -165,20 +167,20 @@ export function Library() {
   const [dropTarget, setDropTarget] = useState<string>();
   const s = t();
 
-  const installed = useMemo(() => actions.filter(a => installedById[a.id]), [installedById]);
+  const installedActions = useMemo(() => actions.filter(a => installedById[a.id]), [installedById]);
   // Desligada some do início, então também não entra na fileira do acesso rápido (mas continua favorita).
   const quick = favoriteIds.map(id => actionById.get(id)).filter((a): a is Action => Boolean(a && installedById[a.id]?.enabled));
   const inQuick = new Set(quick.map(a => a.id));
 
-  const q = query.trim().toLocaleLowerCase(locale());
-  const matches = (a: Action) => !q || [a.name, a.summary, ...a.tags].join(" ").toLocaleLowerCase(locale()).includes(q);
-  const rows = [
+  const q = query.trim();
+  const matches = (a: Action) => matchesQuery(q, a.name, a.summary, ...a.tags);
+  const keyRows = [
     { id: "quick", label: s.quick, keys: quick.filter(matches) },
-    ...categories.map(c => ({ id: c.id, label: c.name, keys: installed.filter(a => a.category === c.id && !inQuick.has(a.id) && matches(a)) })),
+    ...categories.map(c => ({ id: c.id, label: c.name, keys: installedActions.filter(a => a.category === c.id && !inQuick.has(a.id) && matches(a)) })),
   ].filter(row => row.id === "quick" || row.keys.length);
-  const anyKey = rows.some(row => row.keys.length);
+  const anyKey = keyRows.some(row => row.keys.length);
 
-  const selected = (picked && installedById[picked] ? actionById.get(picked) : undefined) ?? quick[0] ?? installed[0];
+  const selected = (picked && installedById[picked] ? actionById.get(picked) : undefined) ?? quick[0] ?? installedActions[0];
 
   function placeInQuick(id: string, index: number) {
     const visible = quick.map(a => a.id).filter(x => x !== id);
@@ -213,10 +215,10 @@ export function Library() {
       <header className={page.headerRow}>
         <div className={page.header}>
           <h1 className={page.title}>{s.title}</h1>
-          {installed.length > 0 && <p className={page.sectionHint}>{s.lead(installed.length)}</p>}
+          {installedActions.length > 0 && <p className={page.sectionHint}>{s.lead(installedActions.length)}</p>}
         </div>
         <div className={styles.headerTools}>
-          {installed.length > 0 && <SearchField wrapperClassName={styles.search} hideLabel label={s.search} placeholder={s.search} value={query} onValueChange={setQuery} />}
+          {installedActions.length > 0 && <SearchField wrapperClassName={styles.search} hideLabel label={s.search} placeholder={s.search} value={query} onValueChange={setQuery} />}
           <Button variant="secondary" onClick={() => navigate({ name: "marketplace", tab: "acoes" })}>
             <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
             {s.addMore}
@@ -224,7 +226,7 @@ export function Library() {
         </div>
       </header>
 
-      {!installed.length || !selected ? (
+      {!installedActions.length || !selected ? (
         <EmptyState
           title={s.noActions}
           description={s.noActionsDetail}
@@ -234,7 +236,7 @@ export function Library() {
         <div className={styles.workspace}>
           <section className={styles.board} aria-label={s.keyboard} onDragEnd={() => setDropTarget(undefined)}>
             {anyKey || !q ? (
-              rows.map(row => {
+              keyRows.map(row => {
                 const isQuick = row.id === "quick";
                 return (
                   <div
@@ -263,7 +265,7 @@ export function Library() {
                           key={action.id}
                           type="button"
                           draggable
-                          className={`${key.key} ${styles.key}`}
+                          className={`${keycap.key} ${styles.key}`}
                           data-off={!installedById[action.id]?.enabled || undefined}
                           aria-pressed={action.id === selected.id}
                           title={action.summary}
@@ -337,12 +339,12 @@ export function Library() {
           <ImportCollectionButton />
         </form>
         {customCategories.length > 0 && (
-          <div className={page.group}>
+          <div className={rows.group}>
             {customCategories.map(category => (
-              <div key={category.id} className={page.row}>
-                <div className={page.rowMain}>
-                  <span className={page.rowTitle}>{category.name}</span>
-                  <span className={page.rowDetail}>
+              <div key={category.id} className={rows.row}>
+                <div className={rows.rowMain}>
+                  <span className={rows.rowTitle}>{category.name}</span>
+                  <span className={rows.rowDetail}>
                     {category.actionIds.length
                       ? category.actionIds
                           .map(id => actionById.get(id)?.name)
@@ -351,7 +353,7 @@ export function Library() {
                       : s.emptyCategory}
                   </span>
                 </div>
-                <div className={page.rowActions}>
+                <div className={rows.rowActions}>
                   {category.actionIds.length > 0 && <ShareCollectionButton name={category.name} actionIds={category.actionIds} />}
                   <ConfirmButton
                     label={s.delete}

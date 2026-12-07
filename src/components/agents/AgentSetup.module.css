@@ -109,11 +109,6 @@
   }
 }
 
-.card:focus-visible {
-  outline: 2px solid var(--tint);
-  outline-offset: 2px;
-}
-
 .cardText {
   display: grid;
   gap: 2px;
@@ -296,7 +291,7 @@
 
 .muted code,
 .command code {
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.92em;
 }
 
@@ -323,25 +318,9 @@
   white-space: nowrap;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 .fine {
   color: var(--text-muted);
   font-size: var(--text-xs);
-}
-
-.activeNote {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--success);
-  font-size: var(--text-sm);
-  font-weight: 500;
 }
 
 .trust {
@@ -370,22 +349,8 @@
   }
 }
 
-.chevron {
-  transition: rotate var(--duration-standard) var(--ease-standard);
-}
-
-.chevron[data-open="true"] {
-  rotate: 180deg;
-}
-
 .progress {
   max-width: 520px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chevron {
-    transition: none;
-  }
 }
 
 .model {

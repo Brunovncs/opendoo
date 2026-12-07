@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","session_id":"fake-session-2","model":"fake-model","tools":[]}
+{"type":"assistant","session_id":"fake-session-2","parent_tool_use_id":null,"error":"authentication_failed","message":{"content":[{"type":"text","text":"Invalid API key · Please run /login"}]}}
+{"type":"result","subtype":"success","is_error":true,"session_id":"fake-session-2","result":"Invalid API key · Please run /login"}
+{"fake":"exit","code":1}

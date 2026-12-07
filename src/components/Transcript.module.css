@@ -79,7 +79,7 @@
 
 .toolName {
   color: var(--text-muted);
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
 }
 
@@ -132,24 +132,17 @@
   font-weight: 500;
 }
 
+/* A seta (Chevron.tsx) gira sozinha; aqui só a cor, que clareia junto com a linha no hover. */
 .chevron {
   flex: none;
   color: var(--text-muted);
-  transition: transform var(--duration-standard) var(--ease-standard);
 }
 
-.chevron[data-open="true"] {
-  transform: rotate(180deg);
-}
-
+/* O cartão da conversa (layout/convCard.module.css), com a borda de destaque enquanto espera. */
 .approval {
+  --conv-card-border: var(--border-strong);
   display: grid;
   gap: var(--space-4);
-  max-width: 600px;
-  padding: var(--space-5);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-panel);
-  background: var(--surface);
 }
 
 .approvalDone {
@@ -159,12 +152,7 @@
 }
 
 .approval[data-status="pending"] {
-  border-color: var(--accent);
-}
-
-.approval:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  --conv-card-border: var(--accent);
 }
 
 .approvalFoot {
@@ -208,65 +196,6 @@
   gap: var(--space-2);
 }
 
-.result {
-  display: grid;
-  gap: var(--space-3);
-  max-width: 600px;
-  padding: var(--space-5);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  background: var(--surface);
-}
-
-.resultTitle {
-  font-size: var(--text-base);
-  font-weight: 500;
-}
-
-.resultList {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: var(--space-3);
-  margin: 0;
-}
-
-/* Cada número num quadro: o valor grande, a cor só quando diz algo (bom, atenção, problema). */
-.resultTile {
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-  gap: var(--space-1);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-control);
-  background: var(--surface-muted);
-}
-
-.resultTile dt {
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-}
-
-.resultValue {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: var(--tracking-display, -0.02em);
-}
-
-.resultValue[data-tone="success"] {
-  color: var(--success);
-}
-
-.resultValue[data-tone="warning"] {
-  color: var(--warning);
-}
-
-.resultValue[data-tone="danger"] {
-  color: var(--danger);
-}
-
 .approvalItems {
   display: grid;
   margin: 0;
@@ -308,60 +237,6 @@
   padding-left: calc(20px + var(--space-3));
 }
 
-.suggestion {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  background: var(--surface);
-  color: var(--foreground);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color var(--duration-fast) var(--ease-standard), transform var(--duration-instant) var(--ease-standard);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .suggestion:hover {
-    border-color: var(--accent);
-  }
-}
-
-.suggestion:active {
-  transform: scale(0.985);
-}
-
-.suggestionIcon {
-  flex: none;
-  color: var(--accent);
-}
-
-.suggestionText {
-  display: grid;
-  gap: 2px;
-}
-
-.suggestionName {
-  font-size: var(--text-sm);
-  font-weight: 500;
-}
-
-.suggestionSummary {
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .item {
-    animation: none;
-  }
-
-  .spinner {
-    animation-duration: 2400ms;
-  }
-}
-
 @media (max-width: 760px) {
   .suggestions {
     padding-left: 0;
@@ -371,9 +246,8 @@
 .limit {
   display: grid;
   gap: var(--space-3);
-  max-width: 600px;
+  max-width: var(--conv-card-max);
 }
-
 
 .agentText[data-streaming] > :last-child::after {
   content: "";
@@ -444,6 +318,17 @@
   cursor: pointer;
 }
 
+/* As linhas que abrem detalhes (passo, raciocínio, instruções) clareiam ao passar o mouse, como os outros links discretos. */
+@media (hover: hover) and (pointer: fine) {
+  .toolStep > .step:hover,
+  .thinkingToggle:hover,
+  .toolStep > .step:hover .chevron,
+  .thinkingToggle:hover .chevron,
+  .promptToggle:hover .chevron {
+    color: var(--foreground);
+  }
+}
+
 .toolDetail {
   display: grid;
   gap: var(--space-2);
@@ -484,7 +369,7 @@
   padding: var(--space-3) var(--space-4);
   overflow: auto;
   color: var(--foreground);
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
   line-height: 1.5;
 }
@@ -493,7 +378,6 @@
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
-
 
 .approvalTitleRow {
   display: flex;
@@ -526,7 +410,7 @@
   padding: var(--space-3);
   border-radius: var(--radius-control);
   background: var(--surface-muted);
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
   line-height: 1.5;
   white-space: pre-wrap;
@@ -545,4 +429,19 @@
 
 .searchList li[data-status="error"] {
   color: var(--text-muted);
+}
+
+/* No fim: vale por cima das animações declaradas acima (o cursor do streaming, o giro do spinner). */
+@media (prefers-reduced-motion: reduce) {
+  .item {
+    animation: none;
+  }
+
+  .spinner {
+    animation-duration: 2400ms;
+  }
+
+  .agentText[data-streaming] > :last-child::after {
+    animation: none;
+  }
 }

@@ -1,6 +1,8 @@
 //! Esconde chaves e tokens no texto que os CLIs e MCPs imprimem antes de ele chegar à tela. A pessoa pode copiar um erro
 //! para uma issue pública; o que parece segredo sai como `[oculto]`.
 
+use std::sync::Mutex;
+
 fn hidden() -> &'static str {
     tr!("[hidden]", "[oculto]", "[oculto]")
 }
@@ -45,7 +47,41 @@ enum State {
     Scheme,
 }
 
+/// Os segredos que o OpenDoo conhece pelo valor (as chaves lidas do cofre): saem ocultos de qualquer texto, mesmo sem
+/// parecer chave.
+static SECRETS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Passa a esconder `secret` onde ele aparecer. Valores curtos demais ficam de fora: esconderiam palavras comuns.
+pub fn register_secret(secret: &str) {
+    let secret = secret.trim();
+    if secret.len() < 8 {
+        return;
+    }
+    if let Ok(mut known) = SECRETS.lock()
+        && !known.iter().any(|k| k == secret)
+    {
+        known.push(secret.to_owned());
+        // O mais comprido primeiro: um segredo que contém outro sai inteiro.
+        known.sort_by_key(|k| std::cmp::Reverse(k.len()));
+    }
+}
+
+fn hide_registered(text: &str) -> Option<String> {
+    let known = SECRETS.lock().ok()?;
+    let found: Vec<&String> = known.iter().filter(|k| text.contains(k.as_str())).collect();
+    if found.is_empty() {
+        return None;
+    }
+    let mut out = text.to_owned();
+    for secret in found {
+        out = out.replace(secret.as_str(), hidden());
+    }
+    Some(out)
+}
+
 pub fn redact(text: &str) -> String {
+    let registered = hide_registered(text);
+    let text = registered.as_deref().unwrap_or(text);
     let mut out = String::with_capacity(text.len());
     let mut state = State::Plain;
     for piece in split_keep(text) {
@@ -177,7 +213,17 @@ fn split_keep(text: &str) -> Vec<&str> {
 
 #[cfg(test)]
 mod tests {
-    use super::redact;
+    use super::{redact, register_secret};
+
+    /// Uma chave conhecida pelo valor some mesmo sem o formato de chave de nenhum provedor.
+    #[test]
+    fn hides_registered_secrets() {
+        register_secret("Zq7plainkeyvalue42");
+        register_secret("curta");
+        assert_eq!(redact("falhou com Zq7plainkeyvalue42 no meio"), "falhou com [hidden] no meio");
+        assert_eq!(redact("url?x=Zq7plainkeyvalue42&y=1"), "url?x=[hidden]&y=1");
+        assert_eq!(redact("uma curta frase"), "uma curta frase");
+    }
 
     #[test]
     fn hides_provider_keys() {

@@ -4,7 +4,7 @@ import { ModeSetup } from "@/components/ModeSetup";
 import type { ExecMode } from "@/data/connections";
 import { texts } from "@/i18n";
 import { store } from "@/state/storeRef";
-import page from "./page.module.css";
+import page from "@/components/layout/page.module.css";
 
 const t = texts({
   en: { title: "Your AI", configure: "Set up the chosen option" },

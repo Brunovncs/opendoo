@@ -23,7 +23,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
   mcps: {
     "pc-doctor": {
       name: "PC diagnostics",
-      description: "Reads the processor, memory, disks, programs that open with Windows and the crash history. Read-only: it doesn't change anything.",
+      description: "Reads the processor, memory, disks, programs that open with Windows and the crash history. It doesn't change anything.",
       labels: {
         pc_overview: "Reading processor, memory, disks and open programs",
         pc_startup: "Listing programs that open with Windows",
@@ -33,7 +33,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
     "net-probe": {
       name: "Network test",
       description:
-        "Checks the network adapters, the Wi-Fi signal and band, the response time to the internet, DNS (the service that translates website names) and the speed. Read-only: it doesn't change any settings.",
+        "Checks the network adapters, the Wi-Fi signal and band, the response time to the internet, DNS (the service that translates website names) and the speed. It doesn't change any settings.",
       labels: {
         net_adapters: "Checking the network adapters",
         net_wifi: "Reading the Wi-Fi signal and band",
@@ -51,7 +51,34 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         files_duplicates: "Comparing files to find copies",
         files_to_recycle_bin: "Moving to the Recycle Bin",
         files_copy: "Copying files",
+        files_find: "Looking for the file",
+        files_organize: "Sorting Downloads by type",
+        files_move: "Putting the files in their folders",
+        files_backup_plan: "Planning the backup",
       },
+    },
+    "file-finder": {
+      name: "Find files",
+      description:
+        "Searches for files by name, type and date in your user folder and the Recycle Bin. Read-only: it sees names, sizes and dates, not the contents, and doesn't move or delete anything.",
+      labels: { files_find: "Looking for the file" },
+    },
+    "downloads-organizer": {
+      name: "Tidy Downloads",
+      description:
+        "Sorts the loose files in the Downloads folder by type and puts each type in a folder inside Downloads, with your confirmation. It never deletes or overwrites, and it can be undone.",
+      labels: { files_organize: "Sorting Downloads by type", files_move: "Putting the files in their folders" },
+    },
+    "backup-copier": {
+      name: "Folder backup",
+      description:
+        "Measures your personal folders, checks the connected disks and free space and copies the folders you choose to the destination you give, with your confirmation. It doesn't move or delete anything, and doesn't copy the folders where programs keep passwords.",
+      labels: { files_backup_plan: "Planning the backup", files_copy: "Copying the folders" },
+    },
+    "step-guide": {
+      name: "Steps on screen",
+      description: 'Shows the steps only you can do as a list to check off, with the question "Did it work?" at the end. It doesn\'t read or change anything on the computer.',
+      labels: { show_steps: "Showing the steps" },
     },
     "doc-reader": {
       name: "Document reader",
@@ -94,22 +121,9 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         pc_rules: "Checking the folders agenticdisk knows about",
       },
     },
-    filesystem: {
-      name: "Filesystem",
-      description: "Organizes files only inside the Downloads folder: list, create folders and move. It doesn't delete anything, and moving, renaming or creating folders always asks for confirmation.",
-      labels: {
-        list_allowed_directories: "Seeing the allowed folders",
-        list_directory: "Looking at the folder",
-        directory_tree: "Looking at the folders",
-        get_file_info: "Seeing the file's size and date",
-        search_files: "Searching by name",
-        move_file: "Moving the file",
-        create_directory: "Creating the folder",
-      },
-    },
     "filesystem-documentos": {
       name: "Filesystem (Documents)",
-      description: "Organizes files only inside the Documents folder: list, create folders and move. It doesn't delete anything, and moving or creating always asks for confirmation.",
+      description: "Organizes files only inside the Documents folder: list, create folders and move. It doesn't delete anything; moving, renaming or creating folders asks for your confirmation.",
       labels: {
         list_allowed_directories: "Seeing the allowed folders",
         list_directory: "Looking at the folder",
@@ -118,17 +132,6 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         search_files: "Searching by name",
         move_file: "Moving the file",
         create_directory: "Creating the folder",
-      },
-    },
-    "filesystem-leitura": {
-      name: "Filesystem (read-only)",
-      description:
-        "Searches for files by name in Documents, Desktop and Downloads. It runs in the official server's read-only mode: it doesn't create, move or delete anything, and the AI doesn't get the tool to open file contents.",
-      labels: {
-        list_allowed_directories: "Seeing the allowed folders",
-        search_files: "Searching by name",
-        list_directory: "Looking at the folder",
-        get_file_info: "Seeing the file's size and date",
       },
     },
     "web-search": {
@@ -138,7 +141,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
     },
     "web-fetch": {
       name: "Fetch",
-      description: "Fetches a web page or the captions of a YouTube video and returns the text, for the AI to read and summarize.",
+      description: "Fetches a web page or the captions of a YouTube video and returns the text.",
       labels: {
         fetch_readable: "Reading the page",
         fetch_markdown: "Reading the page",
@@ -157,7 +160,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Safe disk cleanup",
       summary: "Free up space by clearing Windows caches and temporary files, with a preview of everything.",
       description:
-        "The AI uses agenticdisk to find caches, temporary files and folders that programming tools create and recreate on their own. You see the list with the size of each item, choose what to clean and confirm the exact text before anything changes. Caches and temporary files are deleted for good, without going to the Recycle Bin: Windows and your programs recreate them when they need them. Your personal files are not touched. Emptying the Recycle Bin or clearing the Downloads folder only happens if you choose it.",
+        "The AI finds caches, temporary files and folders that programming tools recreate on their own. You see the size of each item, choose what to clean and confirm the preview before anything changes. Caches and temporary files are deleted for good, without going to the Recycle Bin: Windows and your programs recreate them when they need them.",
       steps: [
         "Build the disk space plan (objective space).",
         "Explain what can be freed, in GB, separating what is safe from what needs my decision. Ask the questions the plan brings up.",
@@ -172,9 +175,9 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Why is my PC slow?",
       summary: "Startup, memory, disk and services, with what to fix first.",
       description:
-        "The AI builds a performance plan with agenticdisk: programs that open with Windows, a nearly full disk, settings that slow things down. You get what weighs the most, in order, choose what to change and see the preview first. Changed settings can be undone. To just look without changing anything, use the Check my PC action.",
+        "The AI points out what weighs the most, in order: programs that open with Windows, a nearly full disk, settings that slow things down. You choose what to change and see the preview first; it can be undone. To just look without changing anything, use the Check my PC action.",
       steps: [
-        "Build the performance plan (objective speed).",
+        "Use pc_overview to see memory, disks and what weighs most right now, and build the performance plan (objective speed).",
         "Explain the three things that weigh the most, from biggest to smallest, and what each change would do. Ask the questions the plan brings up and let me choose; don't answer for me.",
         "After I choose the items, generate the preview and show its text exactly as it came.",
         "Only apply after I say yes to that preview. At the end, say what changed and that it can be undone with the Undo a change action.",
@@ -190,7 +193,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "The AI reads the blue screen history with each error's code, unexpected shutdowns, the hardware errors Windows records and services that fail at startup. It explains the most likely cause and the next step, without touching drivers on its own. For programs that close by themselves, use the Check my PC action.",
       steps: [
         "Inspect system stability with pc_inspect (area stability).",
-        "Explain the pattern of the crashes (when, how often, with which error code) and the most likely cause. Talk only about what the tool returned: blue screens, unexpected shutdowns, hardware errors and services that fail at startup.",
+        "Explain the pattern of the crashes (when, how often, with which error code) and the most likely cause. Talk only about what the tool brought: blue screens, unexpected shutdowns, hardware errors and services that fail at startup. If there's something for me to do or check, show it with show_steps and the question \"Did the crashes stop?\".",
         "Don't suggest deleting the memory dump files (the records Windows writes when it crashes): they help a technician find the cause.",
       ],
       can: ["Read the Windows error history", "See the list of drivers"],
@@ -201,11 +204,11 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Check the drivers",
       summary: "Find drivers that are broken, left behind or very old.",
       description:
-        "The AI reads every driver on the computer with agenticdisk: devices that don't work, drivers from programs already uninstalled, the protection against vulnerable drivers, and the version and date of the video, network, audio and Bluetooth drivers. For old ones, it checks the newest version on the manufacturer's official site. It doesn't install anything: you download from the official site.",
+        "The AI reads the drivers on the computer: devices that don't work, drivers from programs already uninstalled, the protection against vulnerable drivers, and the version and date of the video, network, audio and Bluetooth drivers. For old ones, it checks the newest version on the manufacturer's official site, where you download it yourself.",
       steps: [
         "Inspect the drivers with pc_inspect (area drivers, with full turned on to see each one's version and date).",
         "Explain in plain English: the devices with problems and what the error code means, the drivers left behind by uninstalled programs, whether the protection against vulnerable drivers is off, and the age of the video, network, audio and Bluetooth drivers.",
-        'For the video driver and any other driver more than a year old, look up the newest version on the manufacturer\'s official site (NVIDIA, AMD, Intel, Realtek or the motherboard maker\'s) and compare it with the installed one. Say where to download it on the official site. Never recommend "driver updater" sites or programs.',
+        "For the graphics driver and any other over a year old, look up the newest version on the manufacturer's official site (NVIDIA, AMD, Intel, Realtek or the motherboard maker) and compare it with the installed one. Show how to download and install it from the official site with show_steps and the question \"Did it work?\". Never recommend \"driver updater\" sites or programs.",
         "To fix something, build the agenticdisk plan (pc_plan with the objective stability for devices with problems, or security for the protection against vulnerable drivers) and offer only what comes in it, with the preview and my confirmation. Anything not in the plan is just advice.",
       ],
       can: ["See the installed drivers, with version and date", "See the devices with problems", "Look up the newest version on the manufacturer's site", "Fix what you confirm, with a preview"],
@@ -216,21 +219,26 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Organize my Downloads",
       summary: "Sort installers, documents and media into folders.",
       description:
-        "The AI looks at the Downloads folder with the official file tool, groups things by type and suggests a way to organize them. Nothing is moved without you confirming each change, and it can only see the Downloads folder.",
+        "The AI sorts the loose files in your Downloads folder by type (documents, images, videos, music, archives and installers) and shows how many there are and which folder inside Downloads each type goes to. You check the types you want to put away, and it can be undone.",
       steps: [
-        "Use list_allowed_directories to get the full path of the Downloads folder, and always use full paths starting from it.",
-        "List what's in the Downloads folder and group it by type (installers, documents, images, videos, compressed files).",
-        "Suggest folders and say how many files would go into each one.",
-        "Only move files after I say which groups I want to organize.",
+        "Use files_organize to group the loose files in Downloads by type.",
+        "The groups appear on screen as a block to check: don't repeat the list. Say in one sentence how many files there are and what takes the most space.",
+        "Installers come unchecked: remind me that old ones can go to the Recycle Bin with the action Free up space in my folders.",
+        "Don't move anything on your own: the block does it, after I check and confirm. If I ask in the chat, use files_move only with the files and folders files_organize returned.",
       ],
-      can: ["See the files in the Downloads folder", "Move files and create folders you confirm"],
-      never: ["Touch any folder other than Downloads"],
+      can: [
+        "See the loose files in the Downloads folder",
+        "Put the types you check into folders inside Downloads",
+      ],
+      never: [
+        "Delete or overwrite files",
+      ],
       tags: ["downloads", "mess", "messy", "organize", "tidy up", "folders", "files"],
     },
     "resumir-pagina": {
       name: "Summarize a page",
       summary: "Paste a link and get the gist in a few lines.",
-      description: "The AI fetches the page with a web reading tool and summarizes it in plain English: what it's about, the main points and what to do with it.",
+      description: "The AI reads the page and summarizes it in plain English: what it's about, the main points and what to do with it.",
       steps: [
         "If I haven't sent the link yet, ask for it.",
         "Read the page with fetch_readable. If it comes back empty or without the main text, try fetch_markdown.",
@@ -250,8 +258,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
     },
     "previsao-tempo": {
       name: "Weather forecast",
-      summary: "Rain, temperature and air quality for any city.",
-      description: "The AI finds the city and checks Open-Meteo, an open forecast service. You get the next few days in simple language and whether it's worth taking an umbrella.",
+      summary: "Rain and temperature for the next few days in any city.",
+      description: "The AI checks Open-Meteo, an open forecast service, and sums up the next 3 days and whether it's worth taking an umbrella.",
       steps: [
         "If I didn't say the city, ask.",
         'Find the place with geocoding using only the city name, without state or country (e.g. name "Portland", language "en", count 10, and countryCode with the country\'s two-letter code if I said the country). If I said the state or region, pick the result whose admin1 is that state or region (OR is Oregon, ME is Maine); if there\'s more than one city with that name and I didn\'t say the state or region, ask which one.',
@@ -274,7 +282,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Search the internet",
       summary: "Ask a question and get the answer with the sites it came from.",
       description:
-        "The AI searches DuckDuckGo, opens the most reliable pages and answers only with what it read on them. At the end, it shows which sites each piece of information came from, so you can check. If the sources disagree or don't have the answer, it says so instead of guessing.",
+        "The AI searches DuckDuckGo, opens the most reliable pages and answers only with what it read on them, saying which site each piece of information came from. If the sources disagree or don't have the answer, it says so instead of guessing.",
       steps: [
         'Search my question with duckduckgo_web_search (region "wt-wt", limit 5). If the results don\'t answer it, do one more search with different words.',
         "Open the 2 most reliable pages with fetch_readable: official sites, the press and well-known institutions before blogs and forums.",
@@ -320,7 +328,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
     "noticias-assunto": {
       name: "News about a topic",
       summary: "This week's news about anything you want, without repeats.",
-      description: "Tell it the topic. The AI searches recent news, groups the stories about the same event and shows the five most important, each in one sentence, with the outlet and the date.",
+      description: "The AI searches recent news, groups the stories about the same event and shows the five most important, each in one sentence, with the outlet and the date.",
       steps: [
         'Search with duckduckgo_news_search (limit 8, time "week"). If little comes back, repeat with time "month".',
         "Group the stories about the same event and keep the 5 most relevant.",
@@ -366,7 +374,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Is it worth buying?",
       summary: "Strengths, recurring defects and the price range of a product.",
       description:
-        "Tell it the product. The AI reads reviews and reports from people who bought it and tells you who it's for, what's good about it, what people complain about and how much it usually costs. It doesn't track prices in real time: it tells you how recent the information it found is.",
+        "The AI reads reviews and reports from people who bought it and tells you who it's for, what's good about it, what people complain about and how much it usually costs. It doesn't track prices in real time: it tells you how recent the information it found is.",
       steps: [
         'Search for the product with duckduckgo_web_search (region "wt-wt", limit 6): one search with "review" and another with "problems" or "defect".',
         "Read up to 2 reviews from well-known sites with fetch_readable.",
@@ -389,7 +397,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Can I trust this store?",
       summary: "Before you pay, see what people say about the store and the signs of a scam.",
       description:
-        "Tell it the store's name or website. The AI analyzes the address without visiting the site (domain age, a name that imitates another store), looks for complaints and customer reports and points out the warning signs. Visiting the site to look for a company registration number (like Brazil's CNPJ) and contact details only happens if you accept. It never guarantees that a store is safe: it tells you what it found and how to buy with less risk.",
+        "The AI analyzes the store's address without visiting the site (domain age, a name that imitates another store), looks for complaints and customer reports and points out the warning signs. Visiting the site to look for a company registration number (like Brazil's CNPJ) and contact details only happens if you accept. It never guarantees that a store is safe: it tells you what it found and how to buy with less risk.",
       steps: [
         "If I sent the site's address, first analyze it with link_inspect, which doesn't contact the site: domain age, swapped letters that imitate another store, link shortener.",
         'Search for the store with duckduckgo_web_search (region "wt-wt", limit 6): the name with "is it legit", with "complaints" (review sites such as Trustpilot, or Reclame Aqui in Brazil) and with "scam".',
@@ -407,7 +415,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         label: "Store",
         placeholder: "E.g. megadeals-electronics.com",
         submitLabel: "Check the store",
-        note: "The search is done on DuckDuckGo with what you write. The store's site is only visited if you accept. Nothing is bought or filled in.",
+        note: "The search is done on DuckDuckGo with what you write. The store's site is only visited if you accept.",
       },
     },
     "resolver-erro": {
@@ -416,11 +424,11 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description:
         "The AI searches for the message, prefers the manufacturer's official support and explains the error in one sentence. Then it lists the steps to fix it, from the simplest to the most involved. It won't tell you to download repair programs or tinker with the Windows Registry.",
       steps: [
-        "Search for the error message in quotes with duckduckgo_web_search (limit 6). If little comes back, search again without quotes, together with the program's name.",
+        "Search for the error message in quotes with duckduckgo_web_search (limit 6). If little comes back, search again without quotes, together with the program name.",
         "Read up to 2 pages with fetch_readable, preferring the manufacturer's official support.",
         "Explain in one sentence what the error means.",
-        "Give up to 5 numbered steps to fix it, from the simplest and safest to the most involved, saying what each one does.",
-        "Don't tell me to download repair programs or edit the Windows Registry. If the fix requires that or seems risky, tell me to find a technician. List the sites you read.",
+        "Show up to 5 steps to fix it with show_steps, from the simplest and safest to the most work, with the question \"Did it work?\". Don't write the steps again in the text. If I answer it didn't work, suggest the next path.",
+        "Don't tell me to download repair programs or edit the Windows Registry. If the fix requires that or seems risky, say to look for a technician. List the sites you read.",
       ],
       can: ["Search and read pages on the internet", "Send the error message to DuckDuckGo"],
       never: ["Change anything on the computer"],
@@ -460,7 +468,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Plan a sightseeing itinerary",
       summary: "What to do in a city, day by day, based on the weather forecast.",
       description:
-        "Tell it the destination and the days. The AI checks the weather forecast, looks up things to do there and builds the itinerary by time of day, saving outdoor activities for when it isn't raining. Opening hours and tickets change, so it tells you what to check before you go.",
+        "The AI checks the weather forecast, looks up things to do at the destination and builds the itinerary by time of day, saving outdoor activities for when it isn't raining. Opening hours and tickets change, so it tells you what to check before you go.",
       steps: [
         'Find the place with geocoding using only the city name, without state or country (e.g. name "Portland", language "en", count 10, and countryCode with the country\'s two-letter code if I said the country). If I said the state or region, pick the result whose admin1 is that state or region (OR is Oregon, ME is Maine); if there\'s more than one city with that name and I didn\'t say the state or region, ask which one.',
         'Use weather_forecast (timezone "auto") to check the forecast for the days of the outing. If the dates are more than 16 days away, say there\'s no forecast yet and carry on without it.',
@@ -484,16 +492,21 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Find a lost file",
       summary: "Tell it what you remember about the file and see where it is.",
       description:
-        "The AI searches by name in Documents, on the Desktop and in Downloads with the official file tool, in read-only mode. It sees names, sizes and dates, not the content, and it can't move or delete anything.",
+        "The AI searches for what you remember of the name, the type and the time across your whole user folder and the Recycle Bin. Each file found comes with Show in folder and Open buttons.",
       steps: [
-        "See the allowed folders with list_allowed_directories.",
-        "Search each folder with search_files, using patterns like **/*word*. The search is case- and accent-sensitive: use brackets on the first letter, like **/*[cC]ontract*, and also try without accents and by extension, like **/*.pdf.",
-        "If there are many results, use get_file_info on the most likely ones to see the size and date.",
-        "Show up to 8 files, from most to least likely, with the name, the folder and the date of the last change.",
-        "If you don't find it, say which folders you searched and ask for another way to describe the file.",
+        "Split what I said into words of the name, the file type and the time. E.g. \"the renovation budget spreadsheet from last year\" becomes name \"budget renovation\", extensions xlsx, ods and csv, and since/until covering last year.",
+        "Search with files_find. Leave words like file, spreadsheet or document out of the name; accents and case don't matter.",
+        "The results appear on screen with Show in folder and Open buttons: don't repeat the list. Say in one sentence which one looks right and why.",
+        "If a file is in the Recycle Bin, say where it came from and that it can be restored from the Recycle Bin.",
+        "If nothing turns up, search again with fewer words or only by type and time. Then say where you looked and ask for another way to describe the file.",
       ],
-      can: ["See names, sizes and dates in Documents, Desktop and Downloads"],
-      never: ["Open the content of files", "Create, move or delete files"],
+      can: [
+        "See names, sizes and dates in your user folder and the Recycle Bin",
+      ],
+      never: [
+        "Show the contents of files to the AI",
+        "Move or delete files",
+      ],
       tags: ["file", "find", "search", "look for", "lost", "missing", "gone", "document", "where is", "saved"],
       input: {
         title: "What file are you looking for?",
@@ -506,9 +519,9 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
     },
     "privacidade-windows": {
       name: "Less tracking in Windows",
-      summary: "Turn off Windows data collection and ads, with how to undo it.",
+      summary: "Turn off Windows data collection and ads. It can be undone.",
       description:
-        "The AI uses agenticdisk to see what Windows collects and shows today: diagnostic data, the advertising ID, activity history, Bing in the Start menu. It explains what each change turns off and what you lose with it. Nothing changes without your choice, and it can be undone.",
+        "The AI sees what Windows collects and shows today: diagnostic data, the advertising ID, activity history, Bing in the Start menu. It explains what each change turns off and what you lose with it.",
       steps: [
         "Build the privacy plan (objective privacy).",
         "Explain in simple language what Windows collects or shows today and what each change in the plan would turn off. Say when a change removes a feature. Ask the questions the plan brings up.",
@@ -522,7 +535,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Remove programs that came with the PC",
       summary: "Get rid of free trials, games and ads you never asked for.",
       description:
-        "The AI uses agenticdisk to list what came preinstalled from the factory, the apps Windows installs on its own and the ads in the Start menu and on the lock screen. It tells you what each item is, you choose what goes, and nothing is removed without your confirmation.",
+        "The AI lists what came preinstalled from the factory, the apps Windows installs on its own and the ads in the Start menu and on the lock screen. It tells you what each item is, and you choose what goes.",
       steps: [
         "Build the plan for removing useless programs (objective debloat).",
         "List what came installed that I probably don't use, and the ads in the Start menu and on the lock screen. Say in a few words what each item is.",
@@ -537,7 +550,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "PC security checkup",
       summary: "Antivirus, firewall, suspicious programs and weak spots, in order of severity.",
       description:
-        "The AI uses agenticdisk to check whether the antivirus and the firewall are on, whether there are active threats, programs that set themselves up to open on their own and protections that are turned off. It tells you what was checked and what couldn't be checked, and it never claims the computer is 100% safe.",
+        "The AI checks whether the antivirus and the firewall are on, whether there are active threats, programs that set themselves up to open on their own and protections that are turned off. It tells you what was checked and what couldn't be checked, and it never claims the computer is 100% safe.",
       steps: [
         "Check the antivirus and the firewall with pc_inspect (area security): which antivirus is active (Microsoft Defender or another one), whether real-time protection is on, whether the definitions are up to date and whether the firewall is on.",
         "Build the security plan (objective security).",
@@ -553,7 +566,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Make the PC better for gaming",
       summary: "See what steals performance from your games and what's worth changing.",
       description:
-        "The AI uses agenticdisk to look at background recording, programs competing for the processor, low memory and the age of the video driver. It explains what weighs the most and you decide what to change. It doesn't promise any gain in frames per second.",
+        "The AI looks at background recording, programs competing for the processor, low memory and the age of the video driver. It explains what weighs the most and you decide what to change. It doesn't promise any gain in frames per second.",
       steps: [
         "Build the gaming plan (objective gaming).",
         "Explain what's getting in the way of games today, from what weighs the most to what weighs the least, and what each change would do. Ask the questions the plan brings up.",
@@ -567,7 +580,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Can I delete this folder?",
       summary: "Find out what a folder is, how much space it takes and whether it's safe to delete.",
       description:
-        "Paste the path of a folder or file. The AI uses agenticdisk to tell you what it is, how much space it takes, how long it's gone untouched and whether it can be deleted without breaking anything. This action only explains: it doesn't delete.",
+        "Paste the path of a folder or file. The AI tells you what it is, how much space it takes, how long it's gone untouched and whether it can be deleted without breaking anything.",
       steps: [
         "Use pc_explain on the path I gave.",
         "Say what it is, how much space it takes, how long it's gone untouched and whether it's safe to delete: yes, no or it depends, and on what.",
@@ -589,7 +602,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Undo a change",
       summary: "See what OpenDoo has already changed in Windows and roll it back.",
       description:
-        "The AI lists the changes agenticdisk applied on this computer, from newest to oldest, and tells you which ones can be undone. You choose one and confirm. Settings go back to how they were; deleted cache files don't come back, because they're recreated on their own.",
+        "The AI lists the changes already made, from newest to oldest, and tells you which ones can be undone. Settings go back to how they were; deleted cache files don't come back, because they're recreated on their own.",
       steps: [
         "List the changes already applied with pc_history, from newest to oldest.",
         "Show each one with the date and what changed, and say which ones can be undone. Ask which one I want to undo.",
@@ -603,7 +616,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "What to pack",
       summary: "Your packing list, made with the destination's weather forecast.",
       description:
-        "Tell it where you're going and on which days. The AI checks the Open-Meteo forecast for each day of the trip and builds the list by type, with quantities. If the trip is still too far off to have a forecast, it tells you instead of guessing.",
+        "The AI checks the Open-Meteo forecast for each day of the trip and builds the list by type, with quantities. If the trip is still too far off to have a forecast, it tells you instead of guessing.",
       steps: [
         'Find the place with geocoding using only the city name, without state or country (e.g. name "Portland", language "en", count 10, and countryCode with the country\'s two-letter code if I said the country). If I said the state or region, pick the result whose admin1 is that state or region (OR is Oregon, ME is Maine); if there\'s more than one city with that name and I didn\'t say the state or region, ask which one.',
         'Use weather_forecast (timezone "auto", daily with temperature_2m_max, temperature_2m_min, precipitation_probability_max and weather_code) to check the high and low temperature and the chance of rain for each day of the trip.',
@@ -627,7 +640,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       name: "Good day for an outdoor activity?",
       summary: "Rain, heat, strong sun and air quality, with the best time to go out.",
       description:
-        "Tell it where and when. The AI checks rain, temperature, wind, the sun index (UV) and air quality hour by hour, and tells you whether you can go, at what times and what to bring.",
+        "The AI checks rain, temperature, wind, the sun index (UV) and air quality hour by hour, and tells you whether you can go, at what times and what to bring.",
       steps: [
         'Find the place with geocoding using only the city name, without state or country (e.g. name "Portland", language "en", count 10, and countryCode with the country\'s two-letter code if I said the country). If I said the state or region, pick the result whose admin1 is that state or region (OR is Oregon, ME is Maine); if there\'s more than one city with that name and I didn\'t say the state or region, ask which one.',
         'Use weather_forecast (timezone "auto") to check rain, temperature, feels-like temperature and wind by the hour for the requested day, and air_quality for the UV index and air quality.',

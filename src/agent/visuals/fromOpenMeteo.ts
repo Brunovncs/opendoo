@@ -1,5 +1,6 @@
 import type { Sky, Visual } from "@/data/types";
 import { locale, texts } from "@/i18n";
+import { capitalize } from "@/lib/text";
 
 const t = texts({
   en: {
@@ -44,9 +45,9 @@ export function openMeteoVisuals(name: string, result: unknown): Visual[] {
   const days = time
     .slice(0, 7)
     .map((iso, i) => ({ label: dayLabel(iso, i), max: max[i], min: min[i], rain: hasRain ? finite(rain[i]) : undefined, rainMm: !hasRain && hasMm ? finite(mm[i]) : undefined, sky: sky(finite(codes[i])) }))
-    .filter(d => Number.isFinite(d.max) && Number.isFinite(d.min));
+    .filter((d): d is typeof d & { max: number; min: number } => Number.isFinite(d.max) && Number.isFinite(d.min));
   if (!days.length) return [];
-  const wettest = days.reduce((a, b) => ((b.rain ?? 0) > (a.rain ?? 0) ? b : a), days[0]);
+  const wettest = days.reduce((a, b) => ((b.rain ?? 0) > (a.rain ?? 0) ? b : a));
   const caption = wettest && (wettest.rain ?? 0) >= 60 ? t().rainiest(wettest.label) : undefined;
   return [{ type: "forecast", title: days.length > 1 ? t().nextDays(days.length) : t().today, caption, days }];
 }
@@ -74,7 +75,7 @@ function dayLabel(iso: string, i: number): string {
   const d = new Date(`${iso.slice(0, 10)}T12:00:00`);
   if (Number.isNaN(d.getTime())) return iso;
   const week = d.toLocaleDateString(locale(), { weekday: "short" }).replace(".", "");
-  return `${week[0].toUpperCase()}${week.slice(1)}, ${d.getDate()}`;
+  return `${capitalize(week)}, ${d.getDate()}`;
 }
 
 /** Códigos de tempo da OMM, como o Open-Meteo devolve. */

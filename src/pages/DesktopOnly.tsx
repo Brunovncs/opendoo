@@ -1,6 +1,7 @@
 import { texts } from "@/i18n";
-import page from "./page.module.css";
-import styles from "./Welcome.module.css";
+import page from "@/components/layout/page.module.css";
+import screen from "@/components/layout/screen.module.css";
+import { BrandMark } from "@/components/brand/Brand";
 
 const t = texts({
   en: {
@@ -24,13 +25,13 @@ const t = texts({
 export function DesktopOnly() {
   const s = t();
   return (
-    <main className={styles.screen}>
-      <div className={styles.column}>
-        <div className={styles.brand}>
-          <span className={styles.mark} aria-hidden="true" />
+    <main className={screen.screen}>
+      <div className={screen.column}>
+        <div className={screen.brand}>
+          <BrandMark />
           OpenDoo
         </div>
-        <header className={styles.hero}>
+        <header className={screen.hero}>
           <h1 className={page.title}>{s.title}</h1>
           <p className={page.lead}>{s.lead}</p>
         </header>

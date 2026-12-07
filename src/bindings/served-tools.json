@@ -1,0 +1,54 @@
+{
+  "backup": [
+    "files_copy",
+    "files_backup_plan"
+  ],
+  "calendar": [
+    "calendar_reminder"
+  ],
+  "docs": [
+    "doc_list",
+    "doc_read"
+  ],
+  "files": [
+    "files_scan",
+    "files_duplicates",
+    "files_to_recycle_bin",
+    "files_copy",
+    "files_find",
+    "files_organize",
+    "files_move",
+    "files_backup_plan"
+  ],
+  "find": [
+    "files_find"
+  ],
+  "guide": [
+    "show_steps"
+  ],
+  "link": [
+    "link_inspect",
+    "link_visit"
+  ],
+  "net": [
+    "net_adapters",
+    "net_dns",
+    "net_ping",
+    "net_speedtest",
+    "net_wifi"
+  ],
+  "organize": [
+    "files_organize",
+    "files_move"
+  ],
+  "pc": [
+    "pc_overview",
+    "pc_startup",
+    "pc_stability"
+  ],
+  "printers": [
+    "printer_list",
+    "printer_queue",
+    "printer_clear_queue"
+  ]
+}

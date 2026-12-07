@@ -19,7 +19,7 @@
   margin: 0;
   padding: var(--space-4) var(--space-5) var(--space-5);
   color: var(--foreground);
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: var(--text-sm);
   line-height: 1.7;
   overflow-wrap: anywhere;
@@ -58,9 +58,10 @@
 
 .chevron {
   color: var(--text-muted);
-  transition: rotate var(--duration-fast) var(--ease-standard);
 }
 
-.chevron[data-open="true"] {
-  rotate: 180deg;
+@media (prefers-reduced-motion: reduce) {
+  .expand {
+    transition: none;
+  }
 }

@@ -41,7 +41,28 @@
     "import/no-unassigned-import": "off",
     "unicorn/no-array-sort": "off",
     "unicorn/prefer-add-event-listener": "off",
-    "react/exhaustive-effect-dependencies": "off"
+    "react/exhaustive-effect-dependencies": "off",
+    "import/no-cycle": "error",
+    "react/no-danger": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "@tauri-apps/api/core",
+            "message": "Só src/agent/bridge.ts fala com o Rust (invoke, Channel): use ou acrescente uma função lá."
+          }
+        ],
+        "patterns": [
+          {
+            "group": [
+              "@radix-ui/*"
+            ],
+            "message": "Radix só dentro de src/components/arc (vendorizado): use o componente do Arc."
+          }
+        ]
+      }
+    ]
   },
   "overrides": [
     {
@@ -50,6 +71,133 @@
       ],
       "rules": {
         "no-console": "off"
+      }
+    },
+    {
+      "files": [
+        "src/lib/**",
+        "src/data/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@tauri-apps/api/core",
+                "message": "Só src/agent/bridge.ts fala com o Rust (invoke, Channel): use ou acrescente uma função lá."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "@radix-ui/*"
+                ],
+                "message": "Radix só dentro de src/components/arc (vendorizado): use o componente do Arc."
+              },
+              {
+                "regex": "^(@/|(\\.\\./)+)(state|agent|components|pages)(/|$)",
+                "message": "src/lib e src/data não dependem de estado, motores nem telas."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/state/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@tauri-apps/api/core",
+                "message": "Só src/agent/bridge.ts fala com o Rust (invoke, Channel): use ou acrescente uma função lá."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "@radix-ui/*"
+                ],
+                "message": "Radix só dentro de src/components/arc (vendorizado): use o componente do Arc."
+              },
+              {
+                "regex": "^(@/|(\\.\\./)+)(agent|components|pages)(/|$)",
+                "allowTypeImports": true,
+                "message": "src/state não chama os motores nem as telas (tipos podem). Só src/state/commands.ts, que orquestra, e o persist.ts (lista de ferramentas que registram mudanças) importam de src/agent."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/state/commands.ts",
+        "src/state/persist.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@tauri-apps/api/core",
+                "message": "Só src/agent/bridge.ts fala com o Rust (invoke, Channel): use ou acrescente uma função lá."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "@radix-ui/*"
+                ],
+                "message": "Radix só dentro de src/components/arc (vendorizado): use o componente do Arc."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/agent/bridge.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@radix-ui/*"
+                ],
+                "message": "Radix só dentro de src/components/arc (vendorizado): use o componente do Arc."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/components/agents/ModelPicker.tsx"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@tauri-apps/api/core",
+                "message": "Só src/agent/bridge.ts fala com o Rust (invoke, Channel): use ou acrescente uma função lá."
+              }
+            ]
+          }
+        ]
       }
     }
   ]

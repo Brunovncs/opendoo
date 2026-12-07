@@ -10,14 +10,15 @@ type Segment = readonly [Point, Point, Point, Point];
 function spline(points: readonly Point[]): Segment[] {
   return points.slice(0, -1).map((p1, i) => {
     const p0 = points[i - 1] ?? p1;
-    const p2 = points[i + 1];
+    // `i` vai até o penúltimo ponto, então o seguinte sempre existe.
+    const p2 = points[i + 1]!;
     const p3 = points[i + 2] ?? p2;
     return [p1, [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6], p2];
   });
 }
 
 /** Pontos da curva deslocada `offset` unidades para o lado da normal. */
-export function parallelPoints(points: readonly Point[], offset: number, steps = 28): Point[] {
+function parallelPoints(points: readonly Point[], offset: number, steps = 28): Point[] {
   const out: Point[] = [];
   spline(points).forEach(([a, b, c, d], index) => {
     for (let j = index ? 1 : 0; j <= steps; j++) {
@@ -35,7 +36,7 @@ export function parallelPoints(points: readonly Point[], offset: number, steps =
 }
 
 /** A mesma curva como atributo `d` de um path SVG. */
-export function parallelPath(points: readonly Point[], offset: number, steps?: number): string {
+function parallelPath(points: readonly Point[], offset: number, steps?: number): string {
   return "M" + parallelPoints(points, offset, steps).map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(" L");
 }
 

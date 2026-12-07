@@ -1,16 +1,20 @@
-//! Ferramentas nativas: as que o agente local chama direto (`run`, só as de leitura) e as que o OpenDoo serve como
-//! MCP embutido (`opendoo --mcp <grupo>`, ver opendoo_mcp.rs), que também mudam coisas: mandar para a Lixeira, copiar,
-//! limpar a fila da impressora, criar um lembrete. Quem decide se uma mudança pode rodar é quem chama o MCP (a
-//! confirmação do OpenDoo ou a do agente); aqui ficam só as travas que valem sempre, como nunca apagar de vez.
+//! Ferramentas nativas, que o OpenDoo serve como MCP embutido (`opendoo --mcp <grupo>`, ver opendoo_mcp.rs). Algumas
+//! mudam coisas: mandar para a Lixeira, copiar, limpar a fila da impressora, criar um lembrete. Quem decide se uma
+//! mudança pode rodar é quem chama o MCP (a confirmação do OpenDoo ou a do agente); aqui ficam só as travas que valem
+//! sempre, como nunca apagar de vez.
 
-mod calendar;
-mod docs;
-mod files;
-mod link;
-mod net;
-mod paths;
-mod printers;
+pub(crate) mod calendar;
+pub(crate) mod docs;
+pub(crate) mod files;
+pub(crate) mod link;
+pub(crate) mod net;
+pub(crate) mod organize;
+pub(crate) mod paths;
+pub(crate) mod printers;
 mod totals;
+
+pub(crate) use crate::places::{Folder, home, known, tidy, tidy_str};
+use paths::local_real;
 
 use std::{
     collections::HashMap,
@@ -19,7 +23,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use paths::{is_cloud_only, is_link, is_network, private_below, reaches_network, walk_tree};
+use paths::{is_cloud_only, is_link, private_below, walk_tree};
 use serde_json::{Value, json};
 use sysinfo::{Disks, Networks, ProcessesToUpdate, System};
 
@@ -34,23 +38,10 @@ fn mb(bytes: u64) -> f64 {
     (bytes as f64 / MB * 10.0).round() / 10.0
 }
 
-pub(crate) fn home() -> PathBuf {
-    dirs::home_dir().or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from)).unwrap_or_default()
-}
-
-/// As pastas pessoais como o Windows as vê: com o backup do OneDrive ligado, Documentos e Área de Trabalho ficam
-/// dentro da pasta do OneDrive, e `home\Documents` fica vazia.
-fn user_folder(name: &str) -> PathBuf {
-    let known = match name {
-        "Downloads" => dirs::download_dir(),
-        "Desktop" => dirs::desktop_dir(),
-        "Documents" => dirs::document_dir(),
-        "Pictures" => dirs::picture_dir(),
-        "Videos" => dirs::video_dir(),
-        "Music" => dirs::audio_dir(),
-        _ => None,
-    };
-    known.unwrap_or_else(|| home().join(name))
+/// "Mostrar na pasta" e "Abrir" do bloco de arquivo encontrado. As regras ficam em `organize::show_file`.
+#[tauri::command]
+pub async fn file_show(path: String, open: bool) -> Result<(), String> {
+    organize::show_file(&path, open)
 }
 
 /// Um caminho vindo do modelo: aceita `~` no começo, como os caminhos que as ferramentas mostram.
@@ -83,16 +74,6 @@ fn is_within(path: &Path, dir: &Path) -> bool {
     !d.is_empty() && (p == d || p.strip_prefix(&d).is_some_and(|rest| rest.starts_with('\\')))
 }
 
-/// Pastas do sistema, onde nenhuma ferramenta lê documentos nem grava.
-fn system_dirs() -> Vec<PathBuf> {
-    ["SystemRoot", "windir", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData"]
-        .iter()
-        .filter_map(std::env::var_os)
-        .map(PathBuf::from)
-        .map(|p| canonical(&p).unwrap_or(p))
-        .collect()
-}
-
 /// Onde moram as configurações e senhas salvas dos programas (AppData, `.ssh`, `.aws`, pastas ocultas): fora do
 /// alcance das ferramentas, mesmo estando dentro da pasta do usuário. `path` já está dentro de `home`.
 fn is_private_config(path: &Path, home: &Path) -> bool {
@@ -106,88 +87,6 @@ fn network_refused() -> String {
         "Por seguridad, no abro rutas de red (\\\\servidor\\...) ni accesos directos que lleven a ellas: abrir una entrega la identidad de Windows a quien controla el servidor."
     )
     .to_owned()
-}
-
-/// Um caminho que veio do modelo, conferido antes de abrir qualquer coisa: absoluto e sem passar pela rede, nem
-/// por um link que leve a ela. Devolve o caminho de verdade (`canonicalize` abre o arquivo, por isso vem depois).
-fn local_real(raw: &str) -> Result<PathBuf, String> {
-    let path = user_path(raw);
-    if !path.is_absolute() {
-        return Err(tr!(
-            format!("I need the full path (like C:\\Users\\... or ~\\Documents\\...), not \"{raw}\"."),
-            format!("Preciso do caminho completo (como C:\\Users\\... ou ~\\Documents\\...), não \"{raw}\"."),
-            format!("Necesito la ruta completa (como C:\\Users\\... o ~\\Documents\\...), no \"{raw}\".")
-        ));
-    }
-    if is_network(&path) || reaches_network(&path) {
-        return Err(network_refused());
-    }
-    let real = canonical(&path).map_err(|_| {
-        let shown = tidy(&path);
-        tr!(format!("I couldn't find {shown}."), format!("Não achei {shown}."), format!("No encontré {shown}."))
-    })?;
-    // Uma unidade mapeada (Z: → \\servidor) só aparece como rede depois de resolvida.
-    if is_network(&real) {
-        return Err(network_refused());
-    }
-    Ok(real)
-}
-
-/// Por que um lugar fica fora do alcance das ferramentas, ou `None` se pode: a pasta do usuário (fora de AppData e
-/// das pastas ocultas) e os outros discos (D:, pen drive), também fora das pastas ocultas e privadas deles.
-fn forbidden_place(real: &Path) -> Option<String> {
-    if system_dirs().iter().any(|d| is_within(real, d)) {
-        let shown = tidy(real);
-        return Some(tr!(format!("system folders ({shown})"), format!("pastas do sistema ({shown})"), format!("carpetas del sistema ({shown})")));
-    }
-    let home = canonical(&home()).unwrap_or_else(|_| home());
-    if is_within(real, &home) {
-        return is_private_config(real, &home).then(|| {
-            tr!(
-                "AppData or hidden folders: that's where programs keep passwords and settings",
-                "AppData nem pastas ocultas: lá ficam senhas e configurações dos programas",
-                "AppData ni carpetas ocultas: ahí se guardan contraseñas y configuraciones de los programas"
-            )
-            .to_owned()
-        });
-    }
-    let system_drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()).to_lowercase();
-    if real.to_string_lossy().to_lowercase().starts_with(&system_drive) {
-        let shown = tidy(real);
-        return Some(tr!(
-            format!("{shown} (on the system disk, only your user folder)"),
-            format!("{shown} (no disco do sistema, só a sua pasta de usuário)"),
-            format!("{shown} (en el disco del sistema, solo tu carpeta de usuario)")
-        ));
-    }
-    let text = real.to_string_lossy();
-    let root = text.find('\\').map(|i| &text[..=i]).unwrap_or(&text);
-    private_below(real, Path::new(root)).then(|| {
-        tr!(
-            "hidden or system folders on this disk (like $RECYCLE.BIN and .ssh)",
-            "pastas ocultas ou do sistema deste disco (como $RECYCLE.BIN e .ssh)",
-            "carpetas ocultas o del sistema de este disco (como $RECYCLE.BIN y .ssh)"
-        )
-        .to_owned()
-    })
-}
-
-/// O caminho de verdade de um arquivo ou pasta que uma ferramenta vai ler (ver `local_real` e `forbidden_place`).
-/// Um atalho (.lnk, .url) que leva à rede também é recusado, conferido pelos bytes do atalho, sem abrir o alvo.
-fn readable(raw: &str) -> Result<PathBuf, String> {
-    let real = local_real(raw)?;
-    if let Some(why) = forbidden_place(&real) {
-        return Err(tr!(format!("For safety, I don't read {why}."), format!("Por segurança, não leio {why}."), format!("Por seguridad, no leo {why}.")));
-    }
-    let ext = real.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    if matches!(ext.as_str(), "lnk" | "url") && real.is_file() {
-        let mut bytes = vec![];
-        let read = std::fs::File::open(&real).and_then(|f| std::io::Read::read_to_end(&mut std::io::Read::take(f, 1024 * 1024), &mut bytes));
-        if read.is_err() || paths::shortcut_reaches_network(&bytes) {
-            return Err(network_refused());
-        }
-    }
-    Ok(real)
 }
 
 /// Dias desde 1970-01-01 para (ano, mês, dia), no calendário gregoriano (algoritmo de Howard Hinnant).
@@ -233,20 +132,6 @@ fn clip_chars(text: &mut String, max: usize) -> bool {
 }
 
 /// Troca o começo da pasta do usuário por `~`, para o modelo não precisar ver o nome da conta.
-fn tidy(path: &Path) -> String {
-    tidy_str(&path.display().to_string())
-}
-
-fn tidy_str(text: &str) -> String {
-    match std::env::var("USERPROFILE") {
-        // `get` e não `[..]`: o começo pode não ser um limite de caractere (nome com acento em outra caixa).
-        Ok(home) if !home.is_empty() && text.get(..home.len()).is_some_and(|start| start.to_lowercase() == home.to_lowercase()) => {
-            format!("~{}", &text[home.len()..])
-        }
-        _ => text.to_owned(),
-    }
-}
-
 /// A versão do driver como o fabricante divulga. A NVIDIA chama de "560.94" o que o Windows guarda como
 /// "32.0.15.6094" (os últimos cinco dígitos); as outras usam a versão do Windows mesmo.
 fn driver_version(gpu: &str, windows: &str) -> String {
@@ -323,7 +208,7 @@ pub fn pc_overview() -> Result<Value, String> {
 }
 
 #[cfg(windows)]
-pub fn pc_startup() -> Value {
+pub fn pc_startup() -> Result<Value, String> {
     use winreg::{RegKey, enums::*};
 
     let run = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -348,10 +233,7 @@ pub fn pc_startup() -> Value {
             let enabled =
                 approved.as_ref().and_then(|a| a.get_raw_value(&name).ok()).and_then(|v| v.bytes.first().copied()).map(|b| b % 2 == 0).unwrap_or(true);
             let mut command = tidy_str(&value.to_string().replace('"', ""));
-            // Em caracteres, não em bytes: `truncate` no meio de um "ã" derrubaria a ferramenta.
-            if let Some((cut, _)) = command.char_indices().nth(160) {
-                command.truncate(cut);
-            }
+            clip_chars(&mut command, 160);
             items.push(json!({ "programa": name, "comando": command, "para": scope, "ativo": enabled }));
         }
     }
@@ -373,40 +255,26 @@ pub fn pc_startup() -> Value {
         }
     }
     let active = items.iter().filter(|i| i["ativo"] == json!(true)).count();
-    json!({ "total": items.len(), "ativos": active, "programas": items })
+    Ok(json!({ "total": items.len(), "ativos": active, "programas": items }))
 }
 
 #[cfg(not(windows))]
-pub fn pc_startup() -> Value {
-    json!({ "erro": tr!("Only available on Windows in this version.", "Disponível só no Windows nesta versão.", "Disponible solo en Windows en esta versión.") })
+pub fn pc_startup() -> Result<Value, String> {
+    Err(windows_only())
 }
 
-/// Um programa do Windows pelo caminho completo (%SystemRoot%), e não pelo PATH: o Windows pode estar em outro
-/// disco, e um homônimo na pasta atual ou no PATH não deve rodar no lugar.
+/// Um programa do Windows sem janela, com prazo. `None` se não abriu ou passou do prazo.
 #[cfg(windows)]
-fn windows_exe(relative: &str) -> PathBuf {
-    std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows")).join(relative)
-}
-
-#[cfg(windows)]
-fn system32(exe: &str) -> PathBuf {
-    windows_exe(&format!(r"System32\{exe}"))
+fn system_output(exe: &str, args: &[&str], timeout: Duration) -> Option<std::process::Output> {
+    let mut cmd = std::process::Command::new(crate::shell::system32(exe));
+    cmd.args(args);
+    crate::process::output_blocking(cmd, timeout).ok().flatten()
 }
 
 #[cfg(windows)]
 fn wevtutil(log: &str, query: &str, max: u32) -> Result<String, String> {
-    use std::os::windows::process::CommandExt;
-    let out = std::process::Command::new(system32("wevtutil.exe"))
-        .args(["qe", log, &format!("/q:{query}"), &format!("/c:{max}"), "/rd:true", "/f:xml"])
-        .creation_flags(crate::process::NO_WINDOW)
-        .output()
-        .map_err(|e| {
-            tr!(
-                format!("I couldn't read the event log: {e}"),
-                format!("Não consegui ler o log de eventos: {e}"),
-                format!("No pude leer el registro de eventos: {e}")
-            )
-        })?;
+    let out = system_output("wevtutil.exe", &["qe", log, &format!("/q:{query}"), &format!("/c:{max}"), "/rd:true", "/f:xml"], Duration::from_secs(60))
+        .ok_or_else(|| tr!("I couldn't read the event log.", "Não consegui ler o log de eventos.", "No pude leer el registro de eventos.").to_owned())?;
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
     }
@@ -450,7 +318,7 @@ pub fn pc_stability() -> Result<Value, String> {
     )?;
     let events = parse_events(&system);
     let count = |id: u32| events.iter().filter(|e| e.0 == id).count();
-    let dates = |id: u32| events.iter().filter(|e| e.0 == id).take(5).map(|e| e.1.clone()).collect::<Vec<_>>();
+    let dates = |id: u32| events.iter().filter(|e| e.0 == id).take(60).map(|e| e.1.clone()).collect::<Vec<_>>();
 
     // Programas que fecharam com erro nos últimos 30 dias.
     let apps =
@@ -484,9 +352,12 @@ pub fn pc_stability() -> Result<Value, String> {
 
 #[cfg(not(windows))]
 pub fn pc_stability() -> Result<Value, String> {
-    Ok(
-        json!({ "erro": tr!("Only available on Windows in this version.", "Disponível só no Windows nesta versão.", "Disponible solo en Windows en esta versión.") }),
-    )
+    Err(windows_only())
+}
+
+#[cfg(not(windows))]
+fn windows_only() -> String {
+    tr!("Only available on Windows in this version.", "Disponível só no Windows nesta versão.", "Disponible solo en Windows en esta versión.").into()
 }
 
 /// Quantos instaladores antigos o files_scan mostra, pelo caminho, dos maiores para os menores.
@@ -504,6 +375,20 @@ struct Walk {
     old_installers: Vec<FoundFile>,
 }
 
+/// Peça de um programa ou de um ambiente de código guardado nas pastas da pessoa (uma DLL do PyTorch num `.venv`, um
+/// pacote em `node_modules`): conta no tamanho da pasta, mas não entra nos maiores arquivos, que viram blocos para
+/// mandar à Lixeira. Tirar uma dessas peças quebra o programa, e quem não programa não tem como saber.
+fn is_program_part(path: &Path) -> bool {
+    const PARTS: [&str; 7] = ["dll", "sys", "pyd", "so", "dylib", "pdb", "node"];
+    const DIRS: [&str; 8] = ["site-packages", "dist-packages", "node_modules", ".venv", "venv", "__pycache__", ".git", ".conda"];
+    let ext = path.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
+    PARTS.contains(&ext.as_str())
+        || path.components().any(|c| {
+            let name = c.as_os_str().to_string_lossy().to_lowercase();
+            DIRS.contains(&name.as_str())
+        })
+}
+
 fn walk(root: &Path, budget: Duration, installers: bool) -> Walk {
     let mut w = Walk { bytes: 0, files: 0, cloud_bytes: 0, partial: false, largest: vec![], old_installers: vec![] };
     let old = SystemTime::now() - Duration::from_secs(90 * 86_400);
@@ -519,7 +404,7 @@ fn walk(root: &Path, budget: Duration, installers: bool) -> Walk {
         w.bytes += size;
         w.files += 1;
         let modified = e.meta.modified().ok();
-        if size > 50 * 1024 * 1024 {
+        if size > 50 * 1024 * 1024 && !is_program_part(&e.path) {
             w.largest.push((size, e.path.clone(), modified));
         }
         if installers && modified.is_some_and(|m| m < old) {
@@ -535,8 +420,10 @@ fn walk(root: &Path, budget: Duration, installers: bool) -> Walk {
 }
 
 pub fn files_scan() -> Value {
-    let mut folders: Vec<(&str, PathBuf)> =
-        ["Downloads", "Desktop", "Documents", "Pictures", "Videos", "Music"].into_iter().map(|n| (n, user_folder(n))).collect();
+    let mut folders: Vec<(&str, PathBuf)> = [Folder::Downloads, Folder::Desktop, Folder::Documents, Folder::Pictures, Folder::Videos, Folder::Music]
+        .into_iter()
+        .map(|f| (f.name(), known(f)))
+        .collect();
     if let Ok(temp) = std::env::var("TEMP") {
         folders.push((tr!("Temporary files (TEMP)", "Temporários (TEMP)", "Temporales (TEMP)"), PathBuf::from(temp)));
     }
@@ -596,9 +483,9 @@ pub fn files_scan() -> Value {
     })
 }
 
-pub fn net_adapters() -> Value {
+pub fn net_adapters() -> Result<Value, String> {
     let Ok(networks) = Networks::new_with_refreshed_list() else {
-        return json!({ "erro": tr!("I couldn't read the network adapters.", "Não consegui ler os adaptadores de rede.", "No pude leer los adaptadores de red.") });
+        return Err(tr!("I couldn't read the network adapters.", "Não consegui ler os adaptadores de rede.", "No pude leer los adaptadores de red.").into());
     };
     let list: Vec<Value> = networks
         .iter()
@@ -608,7 +495,7 @@ pub fn net_adapters() -> Value {
             json!({ "adaptador": name.to_string_lossy(), "enderecos": ips, "recebido_mb": d.total_received() / (1024 * 1024), "enviado_mb": d.total_transmitted() / (1024 * 1024) })
         })
         .collect();
-    json!({ "adaptadores_em_uso": list })
+    Ok(json!({ "adaptadores_em_uso": list }))
 }
 
 pub fn net_dns() -> Value {
@@ -645,45 +532,81 @@ pub fn net_ping() -> Value {
             json!({ "destino": name, "media_ms": avg, "max_ms": times.iter().max(), "falhas": failures, "tentativas": 4 })
         })
         .collect();
+    let router = gateway().map(|ip| {
+        let ms = ping_once(&ip);
+        json!({ "endereco": ip, "respondeu": ms.is_some(), "ms": ms })
+    });
+    let t = Instant::now();
+    let names = ("google.com", 443).to_socket_addrs().map(|mut a| a.next().is_some()).unwrap_or(false);
     json!({
         "metodo": tr!(
             "time to open a connection (TCP 443), not an ICMP ping",
             "tempo para abrir uma conexão (TCP 443), não é ping ICMP",
             "tiempo para abrir una conexión (TCP 443), no es ping ICMP"
         ),
-        "resultados": results
+        "resultados": results,
+        "roteador": router,
+        "nomes_de_sites": { "site": "google.com", "ok": names, "ms": t.elapsed().as_millis() as u64 },
+        "caminho": tr!(
+            "roteador: this computer to the router (ICMP ping). resultados: to the internet. nomes_de_sites: turning a site name into an address (DNS). The first one that fails is where the problem is.",
+            "roteador: deste computador até o roteador (ping ICMP). resultados: até a internet. nomes_de_sites: traduzir o nome de um site em endereço (DNS). O primeiro que falha é onde está o problema.",
+            "roteador: de esta computadora al router (ping ICMP). resultados: hasta internet. nomes_de_sites: traducir el nombre de un sitio en dirección (DNS). El primero que falla es donde está el problema."
+        ),
     })
 }
 
-/// Qualquer ferramenta dos MCPs embutidos, com os argumentos que o modelo mandou.
-pub fn run_with(name: &str, args: &Value) -> Result<Value, String> {
-    match name {
-        "pc_overview" => pc_overview(),
-        "pc_startup" => Ok(pc_startup()),
-        "pc_stability" => pc_stability(),
-        "files_scan" => Ok(files_scan()),
-        "files_duplicates" => files::duplicates(args),
-        "files_to_recycle_bin" => files::to_recycle_bin(args),
-        "files_copy" => files::copy(args),
-        "net_adapters" => Ok(net_adapters()),
-        "net_dns" => Ok(net_dns()),
-        "net_ping" => Ok(net_ping()),
-        "net_speedtest" => net::speedtest(),
-        "net_wifi" => net::wifi(),
-        "doc_list" => docs::list(args),
-        "doc_read" => docs::read(args),
-        "printer_list" => printers::list(),
-        "printer_queue" => printers::queue(args),
-        "printer_clear_queue" => printers::clear_queue(args),
-        "link_inspect" => link::inspect(args),
-        "link_visit" => link::visit(args),
-        "calendar_reminder" => calendar::reminder(args),
-        _ => Err(tr!(
-            format!("Unknown native tool: {name}"),
-            format!("Ferramenta nativa desconhecida: {name}"),
-            format!("Herramienta nativa desconocida: {name}")
-        )),
-    }
+/// O roteador: o gateway da rota padrão com a menor métrica, pelo `route print`.
+#[cfg(windows)]
+fn gateway() -> Option<String> {
+    let out = system_output("route.exe", &["print", "-4", "0.0.0.0"], Duration::from_secs(10))?;
+    parse_gateway(&String::from_utf8_lossy(&out.stdout))
+}
+
+#[cfg(not(windows))]
+fn gateway() -> Option<String> {
+    None
+}
+
+/// As linhas "0.0.0.0  0.0.0.0  192.168.0.1  192.168.0.10  35" da tabela de rotas; fica a de menor métrica.
+pub fn parse_gateway(text: &str) -> Option<String> {
+    text.lines()
+        .filter_map(|line| {
+            let cols: Vec<&str> = line.split_whitespace().collect();
+            if cols.len() < 5 || cols[0] != "0.0.0.0" || cols[1] != "0.0.0.0" {
+                return None;
+            }
+            let ip: std::net::Ipv4Addr = cols[2].parse().ok()?;
+            Some((cols[4].parse::<u32>().unwrap_or(u32::MAX), ip.to_string()))
+        })
+        .min()
+        .map(|(_, ip)| ip)
+}
+
+/// Um ping ICMP de verdade (o roteador quase nunca aceita conexão na porta 443): o tempo em ms, ou `None`.
+#[cfg(windows)]
+fn ping_once(ip: &str) -> Option<u64> {
+    let out = system_output("PING.EXE", &["-n", "2", "-w", "1000", ip], Duration::from_secs(10))?;
+    parse_ping(&String::from_utf8_lossy(&out.stdout))
+}
+
+#[cfg(not(windows))]
+fn ping_once(_: &str) -> Option<u64> {
+    None
+}
+
+/// A menor resposta do `ping`, em qualquer idioma: as linhas com "TTL=" trazem "tempo=2ms", "time<1ms"...
+pub fn parse_ping(text: &str) -> Option<u64> {
+    text.lines()
+        .filter(|l| l.to_uppercase().contains("TTL="))
+        .filter_map(|l| {
+            l.split_whitespace().find_map(|tok| {
+                let low = tok.to_lowercase();
+                let value = low.strip_suffix("ms")?;
+                let cut = value.rfind(['=', '<'])?;
+                value[cut + 1..].trim().parse::<u64>().ok().map(|ms| ms.max(1))
+            })
+        })
+        .min()
 }
 
 /// Um cliente HTTP. O reqwest deste app vem com rustls sem provedor de criptografia; o `run` do app já instala o
@@ -704,16 +627,99 @@ fn arg_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
 
 /// Uma lista de textos dos argumentos (aceita também um texto só).
 fn arg_list(args: &Value, key: &str) -> Vec<String> {
-    match &args[key] {
+    text_list(&args[key])
+}
+
+fn text_list(value: &Value) -> Vec<String> {
+    match value {
         Value::String(s) if !s.trim().is_empty() => vec![s.trim().to_owned()],
         Value::Array(list) => list.iter().filter_map(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect(),
         _ => vec![],
     }
 }
 
+/// Os argumentos de uma ferramenta que muda algo, num tipo: o teste do catálogo confere que os campos são os do
+/// esquema. Os campos aceitam o que `arg_str` e `arg_list` aceitam; o que vier de outro tipo conta como ausente.
+fn parse_args<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> {
+    T::deserialize(args).map_err(|e| tr!(format!("Invalid arguments: {e}"), format!("Argumentos inválidos: {e}"), format!("Argumentos no válidos: {e}")))
+}
+
+/// Um texto aparado; vazio ou de outro tipo vira `None`.
+fn de_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let value = <Value as serde::Deserialize>::deserialize(d)?;
+    Ok(value.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned))
+}
+
+/// Uma lista de textos, ou um texto só.
+fn de_text_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    Ok(text_list(&<Value as serde::Deserialize>::deserialize(d)?))
+}
+
+/// O texto obrigatório `key`, com o mesmo erro de `arg_str`.
+fn required<'a>(value: &'a Option<String>, key: &str) -> Result<&'a str, String> {
+    value
+        .as_deref()
+        .ok_or_else(|| tr!(format!("Missing argument \"{key}\"."), format!("Falta o argumento \"{key}\"."), format!("Falta el argumento \"{key}\".")))
+}
+
+/// Uma lista de arquivos (`arquivos`). files_to_recycle_bin.
+#[derive(serde::Deserialize)]
+#[cfg_attr(test, serde(deny_unknown_fields))]
+pub(crate) struct FilesArgs {
+    #[serde(default, deserialize_with = "de_text_list")]
+    pub arquivos: Vec<String>,
+}
+
+/// files_copy.
+#[derive(serde::Deserialize)]
+#[cfg_attr(test, serde(deny_unknown_fields))]
+pub(crate) struct CopyArgs {
+    #[serde(default, deserialize_with = "de_text_list")]
+    pub arquivos: Vec<String>,
+    #[serde(default, deserialize_with = "de_text")]
+    pub destino: Option<String>,
+}
+
+/// printer_clear_queue.
+#[derive(serde::Deserialize)]
+#[cfg_attr(test, serde(deny_unknown_fields))]
+pub(crate) struct PrinterArgs {
+    #[serde(default, deserialize_with = "de_text")]
+    pub impressora: Option<String>,
+}
+
+/// link_visit.
+#[derive(serde::Deserialize)]
+#[cfg_attr(test, serde(deny_unknown_fields))]
+pub(crate) struct UrlArgs {
+    #[serde(default, deserialize_with = "de_text")]
+    pub url: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::paths::{forbidden_place, readable};
+
+    /// Roda a ferramenta do catálogo dos MCPs embutidos pelo nome.
+    fn run_with(name: &str, args: &Value) -> Result<Value, String> {
+        let tool = crate::opendoo_mcp::catalog().into_iter().find(|t| t.name == name).expect("ferramenta do catálogo");
+        tool.call(args)
+    }
+
+    #[test]
+    fn program_parts_are_not_the_persons_files() {
+        for path in [
+            r"C:\Users\Ana\Documents\tcc\.venv\Lib\site-packages\torch\lib\torch_cuda.dll",
+            r"C:\Users\Ana\Documents\app\node_modules\esbuild\esbuild.exe",
+            r"C:\Users\Ana\Documents\conda\envs\ml\lib\cudnn.dll",
+        ] {
+            assert!(is_program_part(Path::new(path)), "{path}");
+        }
+        for path in [r"C:\Users\Ana\Videos\viagem.mp4", r"C:\Users\Ana\Documents\tcc\checkpoint-497\model.safetensors", r"C:\Users\Ana\Downloads\setup.exe"] {
+            assert!(!is_program_part(Path::new(path)), "{path}");
+        }
+    }
 
     #[test]
     fn parses_wevtutil_events() {
@@ -724,6 +730,36 @@ mod tests {
         assert_eq!(ev.len(), 2);
         assert_eq!(ev[0], (41, "2026-10-01".to_string(), None));
         assert_eq!(ev[1], (6008, "2026-09-02".to_string(), Some("chrome.exe".to_string())));
+    }
+
+    #[test]
+    fn parses_router_and_ping() {
+        let routes = "IPv4 Route Table\n===\nActive Routes:\nNetwork Destination        Netmask          Gateway       Interface  Metric\n          0.0.0.0          0.0.0.0      192.168.0.1    192.168.0.10     35\n          0.0.0.0          0.0.0.0         10.0.0.1       10.0.0.5     55\n        127.0.0.0        255.0.0.0         On-link         127.0.0.1    331\n";
+        assert_eq!(parse_gateway(routes).as_deref(), Some("192.168.0.1"));
+        assert_eq!(parse_gateway("nada aqui"), None);
+        let pt = "Disparando 192.168.0.1 com 32 bytes de dados:\nResposta de 192.168.0.1: bytes=32 tempo=3ms TTL=64\nResposta de 192.168.0.1: bytes=32 tempo<1ms TTL=64\n";
+        assert_eq!(parse_ping(pt), Some(1));
+        assert_eq!(parse_ping("Reply from 10.0.0.1: bytes=32 time=12ms TTL=255"), Some(12));
+        assert_eq!(parse_ping("Esgotado o tempo limite do pedido.\nHost de destino inacessível."), None);
+    }
+
+    /// As ferramentas novas de leitura, de verdade: `cargo test --lib print_new_read_tools -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn print_new_read_tools() {
+        for (name, args) in [
+            ("files_find", json!({ "nome": "orcamento", "extensoes": ["xlsx", "csv", "ods"] })),
+            ("files_organize", json!({})),
+            ("files_backup_plan", json!({ "destino": "D:\\" })),
+            ("net_ping", json!({})),
+            ("pc_stability", json!({})),
+        ] {
+            let t = Instant::now();
+            let out = run_with(name, &args);
+            let text = serde_json::to_string_pretty(&out).unwrap();
+            println!("=== {name} ({} ms)\n{}", t.elapsed().as_millis(), &text[..text.len().min(2500)]);
+            assert!(out.is_ok(), "{name}: {out:?}");
+        }
     }
 
     /// Roda as ferramentas de verdade neste computador: `cargo test -- --ignored --nocapture`.
@@ -743,7 +779,7 @@ mod tests {
     #[test]
     #[ignore]
     fn print_real_builtin_tools() {
-        let docs = user_folder("Documents");
+        let docs = known(Folder::Documents);
         let calls = [
             ("files_duplicates", json!({})),
             ("net_speedtest", json!({})),

@@ -1,0 +1,13 @@
+/* O cartão da conversa: confirmações, pedidos, blocos de leitura e de escolha. Cada um só diz a cor da borda
+   (`--conv-card-border`) e, no veredito, a borda da esquerda (`--conv-card-edge`, `--conv-card-edge-color`): as
+   variáveis não disputam a cascata com as regras de quem usa. */
+.card {
+  max-width: var(--conv-card-max);
+  padding: var(--space-5);
+  border-style: solid;
+  border-width: 1px 1px 1px var(--conv-card-edge, 1px);
+  border-color: var(--conv-card-border, var(--border));
+  border-left-color: var(--conv-card-edge-color, var(--conv-card-border, var(--border)));
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}

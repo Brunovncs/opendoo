@@ -34,6 +34,8 @@ jobs:
         run: node scripts/version.mjs
       - run: npm run typecheck
       - run: npm run lint
+      - name: Código morto (knip)
+        run: npm run knip
       - run: npm test
       - run: npm run build
       - name: Vulnerabilidades nas dependências que vão no app
@@ -65,6 +67,19 @@ jobs:
       - name: cargo test
         working-directory: src-tauri
         run: cargo test --locked --lib
+      # O cargo test reescreve src/bindings (ts-rs, served-tools.json, limits.json). Se mudou, o commit esqueceu de rodá-lo.
+      - name: src/bindings igual ao que o Rust gera
+        shell: bash
+        run: |
+          if ! git diff --exit-code -- src/bindings; then
+            echo "::error::src/bindings não bate com o Rust. Rode 'cargo test --lib bindings' em src-tauri e commite o resultado."
+            exit 1
+          fi
+          untracked=$(git ls-files --others --exclude-standard -- src/bindings)
+          if [ -n "$untracked" ]; then
+            echo "::error::Arquivos novos em src/bindings que não estão no commit: $untracked"
+            exit 1
+          fi
 
   deny:
     name: Rust (licenças, vulnerabilidades, origens)

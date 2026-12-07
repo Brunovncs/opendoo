@@ -1,9 +1,14 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { desktop, errorText } from "@/agent/bridge";
 import { texts } from "@/i18n";
+import { createSignal } from "@/lib/signal";
+import { useAgentInstalling } from "@/agent/useAgents";
+import { useStoreSelector } from "@/state/context";
+import { isActive } from "@/state/runMachine";
+import { storageKeys } from "@/state/storageKeys";
 
 /**
  * Atualização automática como máquina de estados explícita. A tela só lê o estado; quem muda é `send`, que aplica
@@ -41,7 +46,7 @@ type UpdateEvent =
 /** Dá para procurar uma versão agora. Com uma atualização encontrada, baixando ou pronta, a busca não a atropela. */
 export const canCheck = (state: UpdateState) => state.status === "idle" || state.status === "upToDate" || state.status === "error";
 
-export function transition(state: UpdateState, event: UpdateEvent): UpdateState {
+function transition(state: UpdateState, event: UpdateEvent): UpdateState {
   switch (event.type) {
     case "check":
       return canCheck(state) ? { status: "checking", manual: event.manual } : state;
@@ -73,18 +78,24 @@ const t = texts({
     badSignature: "the update's signature doesn't match, so it wasn't installed.",
     timeout: "the connection took too long.",
     offline: "no internet connection.",
+    runActive: "A conversation is in progress: restart when it finishes.",
+    agentInstalling: "An AI is being installed: restart when it finishes.",
   },
   "pt-BR": {
     noServer: "o servidor de atualizações não respondeu.",
     badSignature: "a assinatura da atualização não confere, então ela não foi instalada.",
     timeout: "a conexão demorou demais.",
     offline: "sem conexão com a internet.",
+    runActive: "Uma conversa está em andamento: reinicie quando ela terminar.",
+    agentInstalling: "Uma IA está sendo instalada: reinicie quando terminar.",
   },
   es: {
     noServer: "el servidor de actualizaciones no respondió.",
     badSignature: "la firma de la actualización no coincide, así que no se instaló.",
     timeout: "la conexión tardó demasiado.",
     offline: "sin conexión a internet.",
+    runActive: "Hay una conversación en curso: reinicia cuando termine.",
+    agentInstalling: "Se está instalando una IA: reinicia cuando termine.",
   },
 });
 
@@ -98,33 +109,21 @@ function friendly(error: unknown): string {
   return text;
 }
 
-let state: UpdateState = { status: "idle" };
+const state = createSignal<UpdateState>({ status: "idle" });
 let pending: Update | null = null;
 let lastCheck = 0;
-const listeners = new Set<() => void>();
 
 function send(event: UpdateEvent) {
-  const next = transition(state, event);
-  if (next === state) return;
-  state = next;
-  for (const listener of listeners) listener();
+  state.set(transition(state.get(), event));
 }
 
-export function useUpdateState(): UpdateState {
-  return useSyncExternalStore(
-    listener => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => state,
-  );
-}
+export const useUpdateState = state.use;
 
 export async function checkForUpdate(manual = false) {
   if (!desktop) return;
-  const before = state;
+  const before = state.get();
   send({ type: "check", manual });
-  if (state === before) return;
+  if (state.get() === before) return;
   lastCheck = Date.now();
   try {
     const update = await check({ timeout: 20_000 });
@@ -140,9 +139,9 @@ export async function checkForUpdate(manual = false) {
 
 export async function downloadUpdate() {
   if (!pending) return;
-  const before = state;
+  const before = state.get();
   send({ type: "download" });
-  if (state === before) return;
+  if (state.get() === before) return;
   let received = 0;
   let total: number | undefined;
   try {
@@ -157,12 +156,63 @@ export async function downloadUpdate() {
   }
 }
 
+/**
+ * Por que reiniciar agora atrapalharia: o instalador fecha o app, e uma conversa trabalhando ou um agente instalando
+ * ficariam pela metade. `null`: pode reiniciar.
+ */
+export function installBlocker(running: boolean, installingAgent: boolean): string | null {
+  if (running) return t().runActive;
+  if (installingAgent) return t().agentInstalling;
+  return null;
+}
+
+/** O motivo de agora, para a barra (acompanha as conversas e as instalações). */
+export function useInstallBlocker(): string | null {
+  const running = useStoreSelector(s => s.runs.some(r => isActive(r.status)));
+  return installBlocker(running, useAgentInstalling());
+}
+
+/** A atualização que começou a instalar: se o app abrir de novo na versão de antes, ela não terminou. */
+interface PendingUpdate {
+  from: string;
+  to: string;
+  at: number;
+}
+
+/** Depois de uma semana o registro já não diz nada: a pessoa pode ter voltado de versão de propósito. */
+const PENDING_FOR = 7 * 24 * 60 * 60 * 1000;
+
+/** Lê o registro ao abrir: `to` quando a instalação não terminou (ainda na versão `from`). Fora disso, apaga. */
+export function unfinishedUpdate(version: string, saved: string | null, now = Date.now()): { to: string; keep: boolean } | null {
+  if (!saved) return null;
+  let record: Partial<PendingUpdate> | null = null;
+  try {
+    record = JSON.parse(saved) as Partial<PendingUpdate> | null;
+  } catch {
+    return { to: "", keep: false };
+  }
+  const { from, to, at } = record ?? {};
+  if (typeof from !== "string" || typeof to !== "string" || typeof at !== "number" || from !== version || now - at > PENDING_FOR) return { to: "", keep: false };
+  return { to, keep: true };
+}
+
+function markPending(to: string) {
+  const from = versionInfo.get().version;
+  if (!from) return;
+  try {
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ from, to, at: Date.now() } satisfies PendingUpdate));
+  } catch {
+    /* sem armazenamento: só não avisa se der errado */
+  }
+}
+
 /** No Windows o instalador fecha o app sozinho e o reabre no fim; nos outros sistemas, reinicia aqui. */
 export async function installUpdate() {
   if (!pending) return;
-  const before = state;
+  const before = state.get();
   send({ type: "install" });
-  if (state === before) return;
+  if (state.get() === before) return;
+  if (before.status === "ready") markPending(before.version);
   try {
     await pending.install();
     await relaunch();
@@ -190,40 +240,53 @@ export function useAutoUpdate(enabled: boolean) {
   }, [enabled]);
 }
 
-const VERSION_KEY = "opendoo:lastVersion";
+const VERSION_KEY = storageKeys.lastVersion;
+const PENDING_KEY = storageKeys.updatePending;
 
-/** Versão em uso e, logo depois de uma atualização, a versão anterior (para avisar uma vez). */
-export function useAppVersion(): { version: string | null; updatedFrom: string | null } {
-  const version = useSyncExternalStore(subscribeVersion, () => versionInfo.version);
-  const updatedFrom = useSyncExternalStore(subscribeVersion, () => versionInfo.updatedFrom);
-  return { version, updatedFrom };
+interface VersionInfo {
+  version: string | null;
+  updatedFrom: string | null;
+  /** A versão que começou a instalar e não chegou: o app abriu de novo na de antes. */
+  unfinished: string | null;
 }
 
-const versionInfo: { version: string | null; updatedFrom: string | null } = { version: null, updatedFrom: null };
-const versionListeners = new Set<() => void>();
-function subscribeVersion(listener: () => void) {
-  versionListeners.add(listener);
-  return () => versionListeners.delete(listener);
-}
+/** Versão em uso, a anterior logo depois de uma atualização (para avisar uma vez) e uma atualização que não terminou. */
+export const useAppVersion = (): VersionInfo => versionInfo.use();
+
+const versionInfo = createSignal<VersionInfo>({ version: null, updatedFrom: null, unfinished: null });
 
 if (desktop) {
   getVersion()
     .then(version => {
       let previous: string | null = null;
+      let unfinished: string | null = null;
       try {
         previous = localStorage.getItem(VERSION_KEY);
         localStorage.setItem(VERSION_KEY, version);
+        const record = unfinishedUpdate(version, localStorage.getItem(PENDING_KEY));
+        if (record?.keep) unfinished = record.to;
+        else if (record) localStorage.removeItem(PENDING_KEY);
       } catch {
         /* sem armazenamento: só não avisa */
       }
-      versionInfo.version = version;
-      versionInfo.updatedFrom = previous && previous !== version ? previous : null;
-      for (const listener of versionListeners) listener();
+      versionInfo.set({ version, updatedFrom: previous && previous !== version ? previous : null, unfinished });
     })
     .catch(() => undefined);
 }
 
+/** A pessoa viu o aviso da atualização que não terminou: some daqui e do armazenamento. */
+export function dismissUnfinished() {
+  versionInfo.set({ ...versionInfo.get(), unfinished: null });
+  try {
+    localStorage.removeItem(PENDING_KEY);
+  } catch {
+    /* nada a apagar */
+  }
+}
+
+/** Onde baixar o instalador à mão, quando a atualização automática não terminou. */
+export const RELEASES_URL = "https://github.com/Brunovncs/opendoo/releases/latest";
+
 export function dismissUpdatedNotice() {
-  versionInfo.updatedFrom = null;
-  for (const listener of versionListeners) listener();
+  versionInfo.set({ ...versionInfo.get(), updatedFrom: null });
 }

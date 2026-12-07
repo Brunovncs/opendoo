@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { cleanSearch, isInternalRead, isInternalStep, isSearchStep, isTechnicalError } from "@/agent/agentSteps";
 import { statusTone, tagTone } from "@/components/statusTone";
-import { firstSentence, parseProposal, withoutProposal } from "@/data/prompt";
+import type { AgentToolKind } from "@/agent/bridge";
+import { parseProposal, withoutProposal } from "@/agent/proposal";
+import { firstSentence } from "@/lib/catalogFormat";
 
-const step = (label: string, detail?: string, agentKind?: string) => ({ id: "s", kind: "step" as const, label, detail, status: "done" as const, agentKind });
+const step = (label: string, detail?: string, agentKind?: AgentToolKind) => ({ id: "s", kind: "step" as const, label, detail, status: "done" as const, agentKind });
 
 describe("passos do agente", () => {
   it("limpa a busca: sem aspas escapadas, sem OR e sem o 'on Web'", () => {

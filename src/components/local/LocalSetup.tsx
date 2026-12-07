@@ -1,8 +1,8 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { Check, ChevronDown, Cpu, Download, FlaskConical, RefreshCw, Search } from "lucide-react";
+import { Check, Cpu, Download, FlaskConical, RefreshCw, Search } from "lucide-react";
 import { downloadModel, downloadStatus, loadModel, unloadModel, type DownloadJob, type Hardware, type LocalModel } from "@/agent/bridge";
 import { dismissRuntimeError, requestRuntimeOp, useRuntimeOp, type RuntimeOp } from "@/agent/localRuntime";
-import { testTools } from "@/agent/runner";
+import { testTools } from "@/agent/modelRunner";
 import { useHardware, useLocalProbe, type ProbeState } from "@/agent/useLocal";
 import { Alert } from "@/components/arc/alert/alert";
 import { Badge } from "@/components/arc/badge/badge";
@@ -13,15 +13,21 @@ import { RadioCards } from "@/components/arc/radio-cards/radio-cards";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { Switch } from "@/components/arc/switch/switch";
 import { TextShimmer } from "@/components/arc/text-shimmer/text-shimmer";
+import { Chevron } from "@/components/Chevron";
+import { ActiveNote, SetupTitle } from "@/components/connect/SetupParts";
+import { useActivateMode } from "@/components/connect/useActivateMode";
+import { useDisclosure } from "@/hooks/useDisclosure";
 import { InfoTip, TitleWithInfo } from "@/components/InfoTip";
 import type { LocalRuntimeId } from "@/data/connections";
 import { contextOptions, fitFor, localById, localRuntimes, recommendedModels, temperatureOptions, turnOptions, type RecommendedModel } from "@/data/local";
-import { formatGb, formatSize } from "@/lib/format";
+import { formatSize } from "@/lib/format";
 import { locale, texts } from "@/i18n";
-import { useStore } from "@/state/context";
+import { useDispatch, useStoreSelector } from "@/state/context";
 import { isActive } from "@/state/runMachine";
 import type { LocalConfig } from "@/state/types";
-import page from "@/pages/page.module.css";
+import page from "@/components/layout/page.module.css";
+import rows from "@/components/layout/rows.module.css";
+import setup from "@/components/connect/setup.module.css";
 import styles from "./LocalSetup.module.css";
 import { friendlyError } from "@/agent/errors";
 
@@ -33,7 +39,7 @@ const t = texts({
     runtimeLabel: "Local AI program",
     downloaded: "Downloaded models",
     downloadedInfo: "OpenDoo loads the model into memory on its own when you run an action.",
-    noModels: "No chat models downloaded yet. Download one of the picks below.",
+    noModels: "No chat models downloaded yet.",
     failed: "That didn't work",
     hideAdvanced: "Hide advanced options",
     showAdvanced: "Show advanced options",
@@ -88,7 +94,6 @@ const t = texts({
     contextInfo: "More memory lets the model read bigger tool results, but it takes up RAM. 16K is enough for OpenDoo's actions. Takes effect the next time the model is loaded.",
     turnLimit: "Turn limit per conversation",
     turnLimitDetail: "Each turn is one answer from the model",
-    turnLimitLabel: "Turn limit",
     toolTest: "Tool test",
     toolTestInfo: "Sends a short question with a fake tool. If the model calls the tool, it can follow OpenDoo's buttons. Loads the model if needed.",
     test: (name: string | null | undefined) => (name ? `Test ${name}` : "Test the model"),
@@ -105,7 +110,7 @@ const t = texts({
     runtimeLabel: "Programa de IA local",
     downloaded: "Modelos baixados",
     downloadedInfo: "O OpenDoo carrega o modelo na memória sozinho quando você roda uma ação.",
-    noModels: "Nenhum modelo de conversa baixado ainda. Baixe um dos indicados abaixo.",
+    noModels: "Nenhum modelo de conversa baixado ainda.",
     failed: "Não deu certo",
     hideAdvanced: "Esconder opções avançadas",
     showAdvanced: "Mostrar opções avançadas",
@@ -160,7 +165,6 @@ const t = texts({
     contextInfo: "Mais memória deixa o modelo ler resultados maiores das ferramentas, mas ocupa RAM. 16 mil basta para as ações do OpenDoo. Muda na próxima vez que o modelo for carregado.",
     turnLimit: "Limite de voltas por conversa",
     turnLimitDetail: "Cada volta é uma resposta do modelo",
-    turnLimitLabel: "Limite de voltas",
     toolTest: "Teste de ferramentas",
     toolTestInfo: "Manda uma pergunta curta com uma ferramenta falsa. Se o modelo chamar a ferramenta, ele consegue seguir os botões do OpenDoo. Carrega o modelo se precisar.",
     test: (name: string | null | undefined) => `Testar ${name ?? "o modelo"}`,
@@ -177,7 +181,7 @@ const t = texts({
     runtimeLabel: "Programa de IA local",
     downloaded: "Modelos descargados",
     downloadedInfo: "OpenDoo carga el modelo en la memoria por su cuenta cuando ejecutas una acción.",
-    noModels: "Todavía no hay modelos de conversación descargados. Descarga uno de los recomendados abajo.",
+    noModels: "Todavía no hay modelos de conversación descargados.",
     failed: "No funcionó",
     hideAdvanced: "Ocultar opciones avanzadas",
     showAdvanced: "Mostrar opciones avanzadas",
@@ -232,7 +236,6 @@ const t = texts({
     contextInfo: "Más memoria permite que el modelo lea resultados más grandes de las herramientas, pero ocupa RAM. 16 mil bastan para las acciones de OpenDoo. Cambia la próxima vez que se cargue el modelo.",
     turnLimit: "Límite de turnos por conversación",
     turnLimitDetail: "Cada turno es una respuesta del modelo",
-    turnLimitLabel: "Límite de turnos",
     toolTest: "Prueba de herramientas",
     toolTestInfo: "Envía una pregunta corta con una herramienta falsa. Si el modelo llama a la herramienta, puede seguir los botones de OpenDoo. Carga el modelo si hace falta.",
     test: (name: string | null | undefined) => (name ? `Probar ${name}` : "Probar el modelo"),
@@ -244,33 +247,37 @@ const t = texts({
   },
 });
 
+/** Modelos de conversa: os de embedding também aparecem na lista do programa, mas não rodam ações. */
+const isChat = (m: LocalModel) => m.kind === "llm" || m.kind === "vlm";
+
 const formatContext = (n: number) => t().thousands(Math.round(n / 1024).toLocaleString(locale()));
 
+/** Só a configuração local: assinar o estado inteiro desenharia a tela de novo a cada trecho de uma execução. */
 function useLocal() {
-  const { state, dispatch } = useStore();
-  const local = state.connection.local;
+  const local = useStoreSelector(s => s.connection.local);
+  const dispatch = useDispatch();
   const update = (change: Partial<LocalConfig>) => dispatch({ type: "updateLocal", local: change });
-  return { state, dispatch, local, update };
+  return { dispatch, local, update };
 }
 
 /** Configuração do modo IA local. O básico fica à mostra; o resto, em "Mostrar opções avançadas". */
 export function LocalSetup({ onDone }: { onDone?: () => void }) {
-  const { state, dispatch, local, update } = useLocal();
-  const active = state.connection.mode === "local";
+  const { local, update } = useLocal();
+  const { active, activate } = useActivateMode("local", onDone);
   const runtime = localById.get(local.runtime) ?? localRuntimes[0];
   const { state: found, refresh } = useLocalProbe(local.runtime, local.baseUrl);
   const hw = useHardware();
   // Carregar, descarregar e testar passam pela fila do app inteiro (localRuntime.ts), a mesma das execuções.
   const op = useRuntimeOp();
-  const [advanced, setAdvanced] = useState(false);
+  const advanced = useDisclosure();
 
   // Um erro antigo não fica esperando a pessoa voltar para esta tela.
   useEffect(() => dismissRuntimeError, []);
 
-  const models = found.status === "ok" ? found.probe.models.filter(m => m.kind === "llm" || m.kind === "vlm") : [];
+  const models = found.status === "ok" ? found.probe.models.filter(isChat) : [];
   const selected = models.find(m => m.id === local.model);
   // Descarregar o modelo no meio de uma execução derrubaria a resposta que está sendo gerada.
-  const inUse = state.runs.some(r => r.engine === "local" && isActive(r.status));
+  const inUse = useStoreSelector(s => s.runs.some(r => r.engine === "local" && isActive(r.status)));
 
   const vram = hw?.gpus[0]?.vramBytes ?? 0;
   const ram = hw?.ramTotal ?? 0;
@@ -283,12 +290,7 @@ export function LocalSetup({ onDone }: { onDone?: () => void }) {
 
   return (
     <div className={styles.panel}>
-      <TitleWithInfo
-        as="h3"
-        className={styles.title}
-        title={s.title}
-        info={s.titleInfo}
-      />
+      <SetupTitle title={s.title} info={s.titleInfo} />
 
       <RadioCards
         aria-label={s.runtimeLabel}
@@ -313,7 +315,7 @@ export function LocalSetup({ onDone }: { onDone?: () => void }) {
             info={s.downloadedInfo}
           />
           {models.length ? (
-            <div className={page.group}>
+            <div className={rows.group}>
               {models.map(m => (
                 <ModelRow
                   key={m.id}
@@ -321,7 +323,7 @@ export function LocalSetup({ onDone }: { onDone?: () => void }) {
                   selected={m.id === local.model}
                   vram={vram}
                   ram={ram}
-                  advanced={advanced}
+                  advanced={advanced.open}
                   op={op}
                   inUse={inUse}
                   onChoose={() => choose(m)}
@@ -345,13 +347,13 @@ export function LocalSetup({ onDone }: { onDone?: () => void }) {
         <Recommended key={local.baseUrl} downloaded={models} vram={vram} ram={ram} baseUrl={local.baseUrl} onFinished={() => void refresh()} />
       )}
 
-      <button type="button" className={styles.advancedToggle} aria-expanded={advanced} onClick={() => setAdvanced(v => !v)}>
-        {advanced ? s.hideAdvanced : s.showAdvanced}
-        <ChevronDown size={16} strokeWidth={1.75} className={styles.chevron} data-open={advanced} aria-hidden="true" />
+      <button type="button" className={styles.advancedToggle} {...advanced.buttonProps}>
+        {advanced.open ? s.hideAdvanced : s.showAdvanced}
+        <Chevron open={advanced.open} />
       </button>
 
-      {advanced && (
-        <div className={styles.advanced}>
+      {advanced.open && (
+        <div {...advanced.panelProps} className={styles.advanced}>
           {hw && <HardwareLine hw={hw} />}
           {found.status === "ok" && <LocalBehavior />}
           {found.status === "ok" && selected && (
@@ -370,20 +372,11 @@ export function LocalSetup({ onDone }: { onDone?: () => void }) {
         </div>
       )}
 
-      <div className={styles.actions}>
+      <div className={setup.actions}>
         {active ? (
-          <p className={styles.activeNote}>
-            <Check size={16} strokeWidth={2} aria-hidden="true" />
-            {selected ? s.inUseWith(selected.name) : s.inUsePick}
-          </p>
+          <ActiveNote>{selected ? s.inUseWith(selected.name) : s.inUsePick}</ActiveNote>
         ) : (
-          <Button
-            disabled={!selected}
-            onClick={() => {
-              dispatch({ type: "activateMode", mode: "local" });
-              onDone?.();
-            }}
-          >
+          <Button disabled={!selected} onClick={() => activate()}>
             {s.useLocal}
           </Button>
         )}
@@ -404,7 +397,7 @@ function ConnectionStatus({ runtimeName, start, state, onRetry }: { runtimeName:
           {start}
         </Alert>
         <p className={styles.hint}>{state.error}</p>
-        <div className={styles.actions}>
+        <div className={setup.actions}>
           <Button variant="secondary" onClick={onRetry}>
             <Search size={16} strokeWidth={1.75} aria-hidden="true" />
             {s.searchAgain}
@@ -413,13 +406,10 @@ function ConnectionStatus({ runtimeName, start, state, onRetry }: { runtimeName:
       </div>
     );
   }
-  const count = state.probe.models.filter(m => m.kind === "llm" || m.kind === "vlm").length;
+  const count = state.probe.models.filter(isChat).length;
   return (
     <div className={styles.statusRow}>
-      <p className={styles.activeNote}>
-        <Check size={16} strokeWidth={2} aria-hidden="true" />
-        {s.connectedAt(runtimeName, state.probe.root.replace(/^https?:\/\//, ""))}
-      </p>
+      <ActiveNote>{s.connectedAt(runtimeName, state.probe.root.replace(/^https?:\/\//, ""))}</ActiveNote>
       <span className={styles.hint}>{s.models(count)}</span>
       <Button variant="ghost" size="sm" onClick={onRetry} aria-label={s.refreshLabel}>
         <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -436,8 +426,8 @@ function HardwareLine({ hw }: { hw: Hardware }) {
     <p className={styles.hardware}>
       <Cpu size={16} strokeWidth={1.75} aria-hidden="true" />
       <span>
-        {gpu ? s.gpu(gpu.name, formatGb(gpu.vramBytes)) : s.noGpu}
-        {s.ram(formatGb(hw.ramTotal), formatGb(hw.ramAvailable))}
+        {gpu ? s.gpu(gpu.name, formatSize(gpu.vramBytes)) : s.noGpu}
+        {s.ram(formatSize(hw.ramTotal), formatSize(hw.ramAvailable))}
       </span>
       <InfoTip label={s.aboutMemory}>{s.memoryInfo}</InfoTip>
     </p>
@@ -468,15 +458,15 @@ function ModelRow({
   onUnload: () => void;
 }) {
   const fit = model.sizeBytes && vram ? fitFor(model.sizeBytes, vram, ram) : null;
-  const meta = [model.params, model.quantization, model.sizeBytes ? formatSize(model.sizeBytes) : null].filter(Boolean).join(" · ");
+  const meta = [model.params, model.quantization, model.sizeBytes ? formatSize(model.sizeBytes, 1000) : null].filter(Boolean).join(" · ");
   const busy = op.status === "busy";
   const doing = busy && op.model === model.id ? op.kind : null;
   const s = t();
   return (
-    <div className={`${page.row} ${styles.modelRow}`} data-selected={selected || undefined}>
-      <div className={page.rowMain}>
-        <span className={page.rowTitle}>{model.name}</span>
-        {meta && <span className={page.rowDetail}>{meta}</span>}
+    <div className={`${rows.row} ${styles.modelRow}`} data-selected={selected || undefined}>
+      <div className={rows.rowMain}>
+        <span className={rows.rowTitle}>{model.name}</span>
+        {meta && <span className={rows.rowDetail}>{meta}</span>}
         <div className={styles.badges}>
           {model.tools === true && (
             <Badge size="sm" tone="success">
@@ -500,7 +490,7 @@ function ModelRow({
           )}
         </div>
       </div>
-      <div className={page.rowActions}>
+      <div className={rows.rowActions}>
         {advanced &&
           (model.loaded ? (
             <Button variant="ghost" size="sm" loading={doing === "unload"} disabled={busy || inUse} title={inUse ? s.busyChat : undefined} onClick={onUnload}>
@@ -538,7 +528,7 @@ function Recommended({ downloaded, vram, ram, baseUrl, onFinished }: { downloade
         title={s.recommended}
         info={s.recommendedInfo}
       />
-      <div className={page.group}>
+      <div className={rows.group}>
         {missing.map(r => (
           <RecommendedRow key={r.download} model={r} vram={vram} ram={ram} baseUrl={baseUrl} onFinished={onFinished} />
         ))}
@@ -627,10 +617,10 @@ function RecommendedRow({ model, vram, ram, baseUrl, onFinished }: { model: Reco
   const s = t();
 
   return (
-    <div className={page.row}>
-      <div className={page.rowMain}>
-        <span className={page.rowTitle}>{model.name}</span>
-        <span className={page.rowDetail}>{model.why}</span>
+    <div className={rows.row}>
+      <div className={rows.rowMain}>
+        <span className={rows.rowTitle}>{model.name}</span>
+        <span className={rows.rowDetail}>{model.why}</span>
         {fit && (
           <div className={styles.badges}>
             <Badge size="sm" tone={fit.tone} dot>
@@ -649,7 +639,7 @@ function RecommendedRow({ model, vram, ram, baseUrl, onFinished }: { model: Reco
         )}
         {state.status === "failed" && <span className={styles.errorText}>{state.error}</span>}
       </div>
-      <div className={page.rowActions}>
+      <div className={rows.rowActions}>
         {done ? (
           <Badge tone="success" icon={<Check size={12} strokeWidth={2} />}>
             {s.done}
@@ -672,48 +662,48 @@ function RecommendedRow({ model, vram, ram, baseUrl, onFinished }: { model: Reco
 }
 
 /** Como o modelo se comporta. Fica nas opções avançadas. */
-export function LocalBehavior() {
+function LocalBehavior() {
   const { local, update } = useLocal();
   const s = t();
   return (
     <section className={styles.block} aria-labelledby="local-behavior">
       <TitleWithInfo as="h4" id="local-behavior" className={styles.subtitle} title={s.behavior} info={s.behaviorInfo} />
-      <div className={page.group}>
-        <div className={page.row}>
-          <div className={page.rowMain}>
-            <span className={page.rowTitle}>{s.think}</span>
-            <span className={page.rowDetail}>{local.reasoning ? s.thinkOn : s.thinkOff}</span>
+      <div className={rows.group}>
+        <div className={rows.row}>
+          <div className={rows.rowMain}>
+            <span className={rows.rowTitle}>{s.think}</span>
+            <span className={rows.rowDetail}>{local.reasoning ? s.thinkOn : s.thinkOff}</span>
           </div>
           <InfoTip label={s.aboutReasoning}>{s.reasoningInfo}</InfoTip>
           <Switch checked={local.reasoning} onCheckedChange={reasoning => update({ reasoning })} aria-label={s.think} />
         </div>
-        <div className={page.row}>
-          <div className={page.rowMain}>
-            <span className={page.rowTitle}>{s.showReasoning}</span>
-            <span className={page.rowDetail}>{s.showReasoningDetail}</span>
+        <div className={rows.row}>
+          <div className={rows.rowMain}>
+            <span className={rows.rowTitle}>{s.showReasoning}</span>
+            <span className={rows.rowDetail}>{s.showReasoningDetail}</span>
           </div>
           <Switch checked={local.showReasoning} onCheckedChange={showReasoning => update({ showReasoning })} aria-label={s.showReasoning} />
         </div>
-        <div className={`${page.row} ${styles.controlRow}`}>
-          <div className={page.rowMain}>
-            <span className={page.rowTitle}>{s.creativity}</span>
+        <div className={`${rows.row} ${styles.controlRow}`}>
+          <div className={rows.rowMain}>
+            <span className={rows.rowTitle}>{s.creativity}</span>
           </div>
           <SegmentedControl label={s.creativity} options={temperatureOptions} value={String(local.temperature)} onValueChange={v => update({ temperature: Number(v) })} />
         </div>
-        <div className={`${page.row} ${styles.controlRow}`}>
-          <div className={page.rowMain}>
-            <span className={page.rowTitle}>{s.memory}</span>
-            <span className={page.rowDetail}>{s.memoryDetail}</span>
+        <div className={`${rows.row} ${styles.controlRow}`}>
+          <div className={rows.rowMain}>
+            <span className={rows.rowTitle}>{s.memory}</span>
+            <span className={rows.rowDetail}>{s.memoryDetail}</span>
           </div>
           <InfoTip label={s.aboutContext}>{s.contextInfo}</InfoTip>
           <SegmentedControl label={s.memory} options={contextOptions} value={String(local.contextLength)} onValueChange={v => update({ contextLength: Number(v) })} />
         </div>
-        <div className={`${page.row} ${styles.controlRow}`}>
-          <div className={page.rowMain}>
-            <span className={page.rowTitle}>{s.turnLimit}</span>
-            <span className={page.rowDetail}>{s.turnLimitDetail}</span>
+        <div className={`${rows.row} ${styles.controlRow}`}>
+          <div className={rows.rowMain}>
+            <span className={rows.rowTitle}>{s.turnLimit}</span>
+            <span className={rows.rowDetail}>{s.turnLimitDetail}</span>
           </div>
-          <SegmentedControl label={s.turnLimitLabel} options={turnOptions} value={String(local.maxTurns)} onValueChange={v => update({ maxTurns: Number(v) })} />
+          <SegmentedControl label={s.turnLimit} options={turnOptions} value={String(local.maxTurns)} onValueChange={v => update({ maxTurns: Number(v) })} />
         </div>
       </div>
     </section>
@@ -738,7 +728,7 @@ function ToolTest({ op, onRun }: { op: RuntimeOp; onRun: () => void }) {
         title={s.toolTest}
         info={s.toolTestInfo}
       />
-      <div className={styles.actions}>
+      <div className={setup.actions}>
         <Button variant="secondary" loading={testing} disabled={busy && !testing} onClick={onRun}>
           <FlaskConical size={16} strokeWidth={1.75} aria-hidden="true" />
           {s.test(local.modelName)}

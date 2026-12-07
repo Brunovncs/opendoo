@@ -1,27 +1,20 @@
 import { useState } from "react";
-import { Cloud, Cpu, KeyRound } from "lucide-react";
 import { ActionIcon } from "@/components/ActionIcon";
-import { AgentSetup, type OtherOption } from "@/components/agents/AgentSetup";
-import { ModeSetup } from "@/components/ModeSetup";
+import { AgentSetup } from "@/components/agents/AgentSetup";
+import type { ProviderMode } from "@/components/connect/ProviderSetup";
 import { Button } from "@/components/arc/button/button";
 import { actionById } from "@/data/catalog";
-import { modes, type ExecMode } from "@/data/connections";
 import { texts } from "@/i18n";
 import { navigate } from "@/lib/router";
 import { useCommands } from "@/state/commands";
 import { useDispatch } from "@/state/context";
-import page from "./page.module.css";
+import page from "@/components/layout/page.module.css";
+import screen from "@/components/layout/screen.module.css";
 import styles from "./Welcome.module.css";
-import { BrandLines } from "@/components/brand/Brand";
-
-const icons: Partial<Record<ExecMode, OtherOption["icon"]>> = {
-  local: <Cpu size={18} strokeWidth={1.75} aria-hidden="true" />,
-  openrouter: <Cloud size={18} strokeWidth={1.75} aria-hidden="true" />,
-  byok: <KeyRound size={18} strokeWidth={1.75} aria-hidden="true" />,
-};
+import { BrandLines, BrandMark } from "@/components/brand/Brand";
 
 /** Os outros jeitos de rodar ficam em "Mais opções": quem está começando escolhe pela conta que já tem. */
-const otherOptions = (): OtherOption[] => modes.filter(m => m.id !== "external").map(m => ({ id: m.id, name: m.name, summary: m.summary, icon: icons[m.id] }));
+const extraModes: ProviderMode[] = ["local", "openrouter", "byok"];
 
 const t = texts({
   en: {
@@ -31,7 +24,7 @@ const t = texts({
     tryNow: "Find out now",
     goHome: "Go to home",
     title: "Connect the AI you already use.",
-    lead: "It handles tasks on your computer and asks your permission before changing anything.",
+    lead: "It handles tasks on your computer.",
   },
   "pt-BR": {
     notNow: "Agora não",
@@ -40,7 +33,7 @@ const t = texts({
     tryNow: "Descobrir agora",
     goHome: "Ir para o início",
     title: "Conecte a IA que você já usa.",
-    lead: "Ela resolve tarefas no seu computador e pede a sua permissão antes de mudar algo.",
+    lead: "Ela resolve tarefas no seu computador.",
   },
   es: {
     notNow: "Ahora no",
@@ -49,7 +42,7 @@ const t = texts({
     tryNow: "Descubrir ahora",
     goHome: "Ir al inicio",
     title: "Conecta la IA que ya usas.",
-    lead: "Resuelve tareas en tu computadora y te pide permiso antes de cambiar algo.",
+    lead: "Resuelve tareas en tu computadora.",
   },
 });
 
@@ -72,12 +65,12 @@ export function Welcome({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <main className={styles.screen}>
+    <main className={screen.screen}>
       <BrandLines motion="draw" corner="right" />
-      <div className={styles.column}>
+      <div className={screen.column}>
         <div className={styles.top}>
-          <div className={styles.brand}>
-            <span className={styles.mark} aria-hidden="true" />
+          <div className={screen.brand}>
+            <BrandMark />
             OpenDoo
           </div>
           {!connected && (
@@ -96,7 +89,7 @@ export function Welcome({ onDone }: { onDone: () => void }) {
 
         {connected ? (
           <section className={styles.ready} aria-labelledby="ready">
-            <header className={styles.hero}>
+            <header className={screen.hero}>
               <h1 id="ready" className={page.title}>
                 {s.ready}
               </h1>
@@ -111,7 +104,7 @@ export function Welcome({ onDone }: { onDone: () => void }) {
                 </div>
               </div>
             )}
-            <div className={styles.readyActions}>
+            <div className={screen.actions}>
               {firstAction && (
                 <Button
                   onClick={() => {
@@ -129,16 +122,12 @@ export function Welcome({ onDone }: { onDone: () => void }) {
           </section>
         ) : (
           <>
-            <header className={styles.hero}>
+            <header className={screen.hero}>
               <h1 className={page.title}>{s.title}</h1>
               <p className={page.lead}>{s.lead}</p>
             </header>
 
-            <AgentSetup
-              onDone={() => setConnected(true)}
-              others={otherOptions()}
-              renderOther={id => <ModeSetup key={id} mode={id as ExecMode} onDone={() => setConnected(true)} />}
-            />
+            <AgentSetup onDone={() => setConnected(true)} extraModes={extraModes} />
           </>
         )}
       </div>

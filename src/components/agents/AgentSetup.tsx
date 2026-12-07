@@ -1,17 +1,26 @@
 import { useEffect, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { Check, ChevronDown, Download, ExternalLink, LogIn, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, Cloud, Cpu, Download, ExternalLink, KeyRound, LogIn, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
 import { Progress } from "@/components/arc/progress/progress";
 import { Select } from "@/components/arc/select/select";
 import { TextShimmer } from "@/components/arc/text-shimmer/text-shimmer";
 import { openLink, type AgentStatus, type InstallEvent } from "@/agent/bridge";
-import { useAgentScan, useAgentStatus, type InstallState, type SignInState } from "@/agent/useAgents";
+import { useAgentScan, useAgentStatus, type InstallState } from "@/agent/useAgents";
 import { agentById, agents, suggestedModel, type AgentId, type AgentInfo } from "@/data/agents";
+import { modeById } from "@/data/connections";
+import { useDisclosure } from "@/hooks/useDisclosure";
+import type { SignInState } from "@/hooks/useBrowserSignIn";
 import { texts } from "@/i18n";
 import { useDispatch, useStoreSelector } from "@/state/context";
 import { store } from "@/state/storeRef";
+import { Chevron } from "../Chevron";
+import { ActiveNote } from "../connect/SetupParts";
+import { SignInWaiting } from "../connect/SignInWaiting";
+import { ProviderSetup, type ProviderMode } from "../connect/ProviderSetup";
+import { useActivateMode } from "../connect/useActivateMode";
+import setup from "../connect/setup.module.css";
 import { CopyButton } from "../CopyButton";
 import { TechDetails } from "../TechDetails";
 import { AgentLogo } from "./AgentLogo";
@@ -42,7 +51,6 @@ const t = texts({
     setUpAccount: "To set up the account:",
     switchToApi: "Switch to an API account",
     finishSignIn: "Finish signing in in your browser…",
-    openAgain: "Open again",
     cancel: "Cancel",
     signInFailed: "Sign-in didn't finish",
     alreadySignedIn: "I've signed in",
@@ -92,7 +100,6 @@ const t = texts({
     setUpAccount: "Para configurar a conta:",
     switchToApi: "Trocar para uma conta da API",
     finishSignIn: "Termine o login no navegador…",
-    openAgain: "Abrir de novo",
     cancel: "Cancelar",
     signInFailed: "O login não terminou",
     alreadySignedIn: "Já entrei",
@@ -142,7 +149,6 @@ const t = texts({
     setUpAccount: "Para configurar la cuenta:",
     switchToApi: "Cambiar a una cuenta de la API",
     finishSignIn: "Termina de iniciar sesión en el navegador…",
-    openAgain: "Abrir de nuevo",
     cancel: "Cancelar",
     signInFailed: "El inicio de sesión no terminó",
     alreadySignedIn: "Ya inicié sesión",
@@ -170,13 +176,14 @@ const t = texts({
   },
 });
 
-/** Outro jeito de rodar as ações (IA local, OpenRouter, chave de API), mostrado em "Mais opções" por quem usa. */
-export interface OtherOption {
-  id: string;
-  name: string;
-  summary: string;
-  icon: ReactNode;
-}
+/** O que está marcado: uma IA de conta, ou outro jeito de rodar (IA local, OpenRouter, chave de API). */
+type SetupChoice = { kind: "agent"; id: AgentId } | { kind: "mode"; mode: ProviderMode };
+
+const modeIcons: Record<ProviderMode, ReactNode> = {
+  local: <Cpu size={18} strokeWidth={1.75} aria-hidden="true" />,
+  openrouter: <Cloud size={18} strokeWidth={1.75} aria-hidden="true" />,
+  byok: <KeyRound size={18} strokeWidth={1.75} aria-hidden="true" />,
+};
 
 const featured = agents.filter(a => a.featured);
 const more = agents.filter(a => !a.featured);
@@ -202,26 +209,27 @@ function radioKeys(event: KeyboardEvent<HTMLDivElement>) {
 /**
  * Escolher e conectar a IA que vai rodar as ações. A pergunta é pela conta que a pessoa já tem (ChatGPT, Gemini,
  * Claude); o programa que roda por trás aparece pequeno, como "via Codex". Embaixo, os passos da escolhida.
- * `others` e `renderOther` põem outros jeitos de rodar em "Mais opções" (a tela de configuração usa; as opções têm
- * o próprio seletor).
+ * `extraModes` põe outros jeitos de rodar em "Mais opções" (a tela de configuração usa; as opções têm o próprio
+ * seletor).
  */
-export function AgentSetup({ onDone, others = [], renderOther }: { onDone?: () => void; others?: OtherOption[]; renderOther?: (id: string) => ReactNode }) {
-  const connection = useStoreSelector(s => s.connection);
-  const [selected, setSelected] = useState<string>(connection.external.agent);
+export function AgentSetup({ onDone, extraModes = [] }: { onDone?: () => void; extraModes?: ProviderMode[] }) {
+  // Só a escolha inicial: a tela não precisa renderizar de novo a cada mudança da conexão.
+  const [choice, setChoice] = useState<SetupChoice>(() => ({ kind: "agent", id: store().get().connection.external.agent }));
+  const selected: string = choice.kind === "agent" ? choice.id : choice.mode;
   // "Não tenho nenhuma": o Gemini, com a explicação do plano grátis no painel.
   const [free, setFree] = useState(false);
-  const [showMore, setShowMore] = useState(() => more.some(a => a.id === selected));
+  const moreList = useDisclosure(more.some(a => a.id === selected));
   const { found, error } = useAgentScan();
-  const agent = agentById.get(selected as AgentId);
+  const agent = choice.kind === "agent" ? agentById.get(choice.id) : undefined;
 
-  const pick = (id: string) => {
-    setSelected(id);
+  const pick = (next: SetupChoice) => {
+    setChoice(next);
     setFree(false);
     // Quem chega a um de "Mais opções" por um link (o "sem conta nenhuma") vê o cartão marcado.
-    if (!featured.some(a => a.id === id)) setShowMore(true);
+    if (next.kind === "mode" || !featured.some(a => a.id === next.id)) moreList.setOpen(true);
   };
   // A parada do Tab de cada grupo: o cartão marcado, ou o primeiro se a escolha está no outro grupo.
-  const moreIds = [...more.map(a => a.id), ...others.map(o => o.id)];
+  const moreIds: string[] = [...more.map(a => a.id), ...extraModes];
   const tabStop = (ids: string[], id: string) => (ids.includes(selected) ? selected === id : ids[0] === id);
   const card = (a: AgentInfo, index: number, big = false) => (
     <AgentCard
@@ -232,7 +240,7 @@ export function AgentSetup({ onDone, others = [], renderOther }: { onDone?: () =
       tabStop={tabStop(big ? featured.map(f => f.id) : moreIds, a.id)}
       selected={selected === a.id}
       installed={found?.get(a.id)?.path != null}
-      onSelect={pick}
+      onSelect={id => pick({ kind: "agent", id })}
     />
   );
 
@@ -250,24 +258,27 @@ export function AgentSetup({ onDone, others = [], renderOther }: { onDone?: () =
           size="sm"
           aria-pressed={free}
           onClick={() => {
-            setSelected("antigravity");
+            setChoice({ kind: "agent", id: "antigravity" });
             setFree(true);
           }}
         >
           {s.noneYet}
         </Button>
-        <button type="button" className={styles.moreToggle} aria-expanded={showMore} onClick={() => setShowMore(v => !v)}>
+        <button type="button" className={styles.moreToggle} {...moreList.buttonProps}>
           {s.moreOptions}
-          <ChevronDown size={16} strokeWidth={1.75} className={styles.chevron} data-open={showMore} aria-hidden="true" />
+          <Chevron open={moreList.open} />
         </button>
       </div>
 
-      {showMore && (
-        <div className={styles.more} role="radiogroup" aria-label={s.moreOptions} onKeyDown={radioKeys}>
+      {moreList.open && (
+        <div {...moreList.panelProps} className={styles.more} role="radiogroup" aria-label={s.moreOptions} onKeyDown={radioKeys}>
           {more.map((a, i) => card(a, i))}
-          {others.map((o, i) => (
-            <OptionCard key={o.id} index={more.length + i} tabStop={tabStop(moreIds, o.id)} selected={selected === o.id} name={o.name} detail={o.summary} logo={<span className={styles.otherIcon}>{o.icon}</span>} onSelect={() => pick(o.id)} />
-          ))}
+          {extraModes.map((mode, i) => {
+            const info = modeById.get(mode)!;
+            return (
+              <OptionCard key={mode} index={more.length + i} tabStop={tabStop(moreIds, mode)} selected={selected === mode} name={info.name} detail={info.summary} logo={<span className={styles.otherIcon}>{modeIcons[mode]}</span>} onSelect={() => pick({ kind: "mode", mode })} />
+            );
+          })}
         </div>
       )}
 
@@ -276,7 +287,7 @@ export function AgentSetup({ onDone, others = [], renderOther }: { onDone?: () =
           {error}
         </Alert>
       )}
-      {agent ? <AgentConnect key={agent.id} agent={agent} free={free} onDone={onDone} /> : renderOther?.(selected)}
+      {agent ? <AgentConnect key={agent.id} agent={agent} free={free} onDone={onDone} /> : choice.kind === "mode" && <ProviderSetup key={choice.mode} mode={choice.mode} onDone={onDone} />}
     </div>
   );
 }
@@ -355,9 +366,7 @@ function AgentCard({
   installed: boolean;
   onSelect: (id: AgentId) => void;
 }) {
-  const connection = useStoreSelector(s => s.connection);
-  const ext = connection.external;
-  const inUse = connection.mode === "external" && ext.agent === agent.id && ext.connected;
+  const inUse = useStoreSelector(s => s.connection.mode === "external" && s.connection.external.agent === agent.id && s.connection.external.connected);
   return (
     <OptionCard
       index={index}
@@ -438,10 +447,8 @@ function AgentConnect({ agent, free, onDone }: { agent: AgentInfo; free: boolean
     void refresh();
   };
 
-  const use = () => {
-    dispatch({ type: "activateMode", mode: "external", connection: { external: { ...ext, agent: agent.id, connected: true, account: status?.account ?? null, plan: status?.plan ?? null } } });
-    onDone?.();
-  };
+  const { activate } = useActivateMode("external", onDone);
+  const use = () => activate({ external: { ...ext, agent: agent.id, connected: true, account: status?.account ?? null, plan: status?.plan ?? null } });
 
   const step1: StepState = installed ? "done" : "current";
   const step2: StepState = !installed ? "todo" : signedIn ? "done" : "current";
@@ -501,16 +508,13 @@ function AgentConnect({ agent, free, onDone }: { agent: AgentInfo; free: boolean
                 />
               )}
               {active && onDone ? (
-                <div className={styles.actions}>
+                <div className={setup.actions}>
                   <Button onClick={onDone}>{s.continue}</Button>
                 </div>
               ) : active ? (
-                <p className={styles.activeNote}>
-                  <Check size={16} strokeWidth={2} aria-hidden="true" />
-                  {s.inUse}
-                </p>
+                <ActiveNote>{s.inUse}</ActiveNote>
               ) : (
-                <div className={styles.actions}>
+                <div className={setup.actions}>
                   <Button onClick={use}>{s.activate(agent.name)}</Button>
                 </div>
               )}
@@ -569,7 +573,7 @@ function SignIn({
       <div className={styles.install}>
         {line && <p className={styles.muted}>{line}</p>}
         {canSwitch && (
-          <div className={styles.actions}>
+          <div className={setup.actions}>
             <Button variant="ghost" size="sm" onClick={() => onSignIn(true)}>
               {s.switchToApi}
             </Button>
@@ -579,22 +583,7 @@ function SignIn({
     );
   }
   if (signIn.phase === "waiting") {
-    return (
-      <div className={styles.install}>
-        <TextShimmer className={styles.muted}>{s.finishSignIn}</TextShimmer>
-        <div className={styles.actions}>
-          {signIn.url && (
-            <Button variant="secondary" size="sm" onClick={() => openLink(signIn.url!)}>
-              <ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
-              {s.openAgain}
-            </Button>
-          )}
-          <Button variant="ghost" size="sm" onClick={onCancel}>
-            {s.cancel}
-          </Button>
-        </div>
-      </div>
-    );
+    return <SignInWaiting size="sm" className={styles.install} textClassName={styles.muted} text={s.finishSignIn} url={signIn.url} onCancel={onCancel} />;
   }
   return (
     <div className={styles.install}>
@@ -609,7 +598,7 @@ function SignIn({
           {signIn.error}
         </Alert>
       )}
-      <div className={styles.actions}>
+      <div className={setup.actions}>
         <Button onClick={() => onSignIn()}>
           <LogIn size={16} strokeWidth={1.75} aria-hidden="true" />
           {agent.signIn.label}
@@ -640,7 +629,7 @@ function InstallChoice({ agent, install, checking, onInstall, onRefresh }: { age
           {install.error}
         </Alert>
       )}
-      <div className={styles.actions}>
+      <div className={setup.actions}>
         <Button onClick={onInstall}>
           <Download size={16} strokeWidth={1.75} aria-hidden="true" />
           {failed ? s.tryAgain : s.prepare}
@@ -654,7 +643,7 @@ function InstallChoice({ agent, install, checking, onInstall, onRefresh }: { age
             <CopyButton value={agent.install.command} label={s.copyCommand} iconOnly variant="ghost" />
           </div>
         )}
-        <div className={styles.actions}>
+        <div className={setup.actions}>
           <Button variant="secondary" size="sm" onClick={() => openLink(agent.install.page)}>
             <ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
             {s.installPage}
@@ -690,7 +679,7 @@ function InstallProgress({ agent, install, onCancel }: { agent: AgentInfo; insta
   return (
     <div className={styles.install}>
       <Progress className={styles.progress} value={value} label={t().preparing(agent.name)} />
-      <div className={styles.actions}>
+      <div className={setup.actions}>
         <Button variant="ghost" size="sm" onClick={onCancel}>
           {t().cancel}
         </Button>
@@ -715,7 +704,7 @@ function Installed({ agent, version, managed, install, onUpdate, onRemove }: { a
         <p>{line}</p>
         {install.phase === "done" && !install.updated && <p className={styles.fine}>{s.latest}</p>}
         {managed && (
-          <div className={styles.actions}>
+          <div className={setup.actions}>
             <Button variant="ghost" size="sm" onClick={onUpdate}>
               <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
               {s.update}

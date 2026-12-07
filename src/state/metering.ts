@@ -1,7 +1,7 @@
 import { agentName } from "@/data/agents";
 import { byokProviders } from "@/data/connections";
 import { locale, texts } from "@/i18n";
-import { formatUsd } from "@/lib/format";
+import { clockTime, formatUsd } from "@/lib/format";
 import { isReady } from "./connection";
 import { currentMonth } from "./reducer";
 import type { Connection, RunMessage } from "./types";
@@ -21,6 +21,7 @@ const t = texts({
     apiKey: "API key",
     connect: "Connect",
     thisMonth: (spent: string) => `${spent} this month`,
+    estimated: (spent: string) => `≈ ${spent} this month (estimated)`,
     ofCap: (cap: string) => ` of ${cap}`,
     notConnected: "Not connected",
     keyEnding: (last4: string) => `Key ending in ${last4}`,
@@ -29,6 +30,10 @@ const t = texts({
     fiveHours: (p: string) => `${p} in the last 5 hours`,
     week: (p: string) => `${p} this week`,
     planUsage: (parts: string) => `Plan usage: ${parts}`,
+    planUsedUp: (agent: string) => `${agent} plan used up`,
+    planBackAt: (agent: string, time: string) => `Your ${agent} plan is back at ${time}. Until then, you can use another AI.`,
+    otherAi: "Use another AI",
+    planMaybeFull: (agent: string, time: string) => `The last reading of your ${agent} plan showed it used up until ${time}, so this may not work.`,
     capReached: "Monthly cap reached",
     capReachedDetail: (cap: string) => `You set a cap of ${cap} a month on OpenRouter, and this month's spending has already reached it.`,
     adjustCap: "Adjust cap",
@@ -47,6 +52,7 @@ const t = texts({
     apiKey: "Chave de API",
     connect: "Conectar",
     thisMonth: (spent: string) => `${spent} este mês`,
+    estimated: (spent: string) => `≈ ${spent} este mês (estimado)`,
     ofCap: (cap: string) => ` de ${cap}`,
     notConnected: "Não conectado",
     keyEnding: (last4: string) => `Chave terminada em ${last4}`,
@@ -55,6 +61,10 @@ const t = texts({
     fiveHours: (p: string) => `${p} nas últimas 5 horas`,
     week: (p: string) => `${p} na semana`,
     planUsage: (parts: string) => `Uso do plano: ${parts}`,
+    planUsedUp: (agent: string) => `Plano do ${agent} esgotado`,
+    planBackAt: (agent: string, time: string) => `Seu plano do ${agent} volta às ${time}. Até lá, dá para usar outra IA.`,
+    otherAi: "Usar outra IA",
+    planMaybeFull: (agent: string, time: string) => `A última leitura do seu plano do ${agent} mostrou ele esgotado até as ${time}, então pode não dar certo.`,
     capReached: "Teto do mês atingido",
     capReachedDetail: (cap: string) => `Você definiu um teto de ${cap} por mês no OpenRouter, e o gasto deste mês já chegou nele.`,
     adjustCap: "Ajustar teto",
@@ -73,6 +83,7 @@ const t = texts({
     apiKey: "Clave de API",
     connect: "Conectar",
     thisMonth: (spent: string) => `${spent} este mes`,
+    estimated: (spent: string) => `≈ ${spent} este mes (estimado)`,
     ofCap: (cap: string) => ` de ${cap}`,
     notConnected: "No conectado",
     keyEnding: (last4: string) => `Clave que termina en ${last4}`,
@@ -81,6 +92,10 @@ const t = texts({
     fiveHours: (p: string) => `${p} en las últimas 5 horas`,
     week: (p: string) => `${p} en la semana`,
     planUsage: (parts: string) => `Uso del plan: ${parts}`,
+    planUsedUp: (agent: string) => `Plan de ${agent} agotado`,
+    planBackAt: (agent: string, time: string) => `Tu plan de ${agent} vuelve a las ${time}. Mientras tanto, puedes usar otra IA.`,
+    otherAi: "Usar otra IA",
+    planMaybeFull: (agent: string, time: string) => `La última lectura de tu plan de ${agent} lo mostró agotado hasta las ${time}, así que puede no funcionar.`,
     capReached: "Se alcanzó el límite del mes",
     capReachedDetail: (cap: string) => `Pusiste un límite de ${cap} por mes en OpenRouter, y el gasto de este mes ya lo alcanzó.`,
     adjustCap: "Ajustar límite",
@@ -130,7 +145,7 @@ export function usageSummary(c: Connection): string {
     case "openrouter":
       return c.openrouter.connected ? `${t().thisMonth(formatUsd(monthSpend(c)))}${c.openrouter.monthlyCap !== null ? t().ofCap(formatUsd(c.openrouter.monthlyCap)) : ""}` : t().notConnected;
     case "byok":
-      return c.byok ? t().keyEnding(c.byok.last4) : t().noKey;
+      return c.byok ? [t().keyEnding(c.byok.last4), byokEstimate(c)].filter(Boolean).join(" · ") : t().noKey;
     case "local":
       return isReady(c, "local") ? "" : t().notSetUp;
     case "external":
@@ -152,6 +167,12 @@ function limitsSummary(c: Connection): string {
 
 const formatPercent = (n: number) => `${n.toLocaleString(locale(), { maximumFractionDigits: 1 })}%`;
 
+/** O gasto estimado do mês com a chave própria (preço público do OpenRouter); vazio sem estimativa. */
+function byokEstimate(c: Connection): string {
+  const estimate = c.byok?.estimate;
+  return estimate && estimate.month === currentMonth() && estimate.usd > 0 ? t().estimated(formatUsd(estimate.usd)) : "";
+}
+
 /** O gasto do mês no OpenRouter, somado do custo que ele informa em cada resposta. Zera na virada do mês. */
 export function monthSpend(c: Connection): number {
   return c.openrouter.spent.month === currentMonth() ? c.openrouter.spent.usd : 0;
@@ -167,7 +188,39 @@ export function gate(c: Connection): Gate {
   if (c.mode === "openrouter" && cap !== null && monthSpend(c) >= cap) {
     return blocked(t().capReached, t().capReachedDetail(formatUsd(cap)), "connect", t().adjustCap);
   }
+  const plan = c.mode === "external" ? planFull(c, now()) : null;
+  if (plan?.fresh) {
+    const name = agentName(c.external.agent);
+    return blocked(t().planUsedUp(name), t().planBackAt(name, clockTime(plan.resetsAt)), "connect", t().otherAi);
+  }
   return { ok: true };
+}
+
+const now = () => Date.now();
+
+/** Leitura do uso com menos de 10 minutos: confiável para barrar. Mais velha, só avisa (o plano pode ter voltado). */
+const FRESH_MS = 10 * 60 * 1000;
+
+/**
+ * O plano do agente escolhido estava esgotado na última leitura (uso de 100% numa janela que ainda não zerou). `fresh`:
+ * a leitura é recente o bastante para barrar a execução; senão, a conversa só ganha um aviso.
+ */
+export function planFull(c: Connection, at: number): { resetsAt: number; fresh: boolean } | null {
+  const limits = c.external.limits;
+  if (!limits || (limits.agent && limits.agent !== c.external.agent)) return null;
+  const windows = [
+    [limits.fiveHour, limits.fiveHourResetsAt],
+    [limits.sevenDay, limits.sevenDayResetsAt],
+  ] as const;
+  const resets = windows.filter(([used, resetsAt]) => used !== null && used >= 1 && resetsAt && resetsAt > at).map(([, resetsAt]) => resetsAt!);
+  if (!resets.length) return null;
+  return { resetsAt: Math.max(...resets), fresh: at - limits.at < FRESH_MS };
+}
+
+/** O aviso de uma leitura velha que mostrava o plano esgotado, para a conversa. */
+export function planWarning(c: Connection): string | null {
+  const plan = c.mode === "external" ? planFull(c, now()) : null;
+  return plan && !plan.fresh ? t().planMaybeFull(agentName(c.external.agent), clockTime(plan.resetsAt)) : null;
 }
 
 function notConnected(): Gate {

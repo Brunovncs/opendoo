@@ -1,8 +1,9 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Button } from "@/components/arc/button/button";
 import { texts } from "@/i18n";
-import page from "@/pages/page.module.css";
-import styles from "@/pages/Welcome.module.css";
+import page from "@/components/layout/page.module.css";
+import screen from "@/components/layout/screen.module.css";
+import { BrandMark } from "./brand/Brand";
 
 const t = texts({
   en: {
@@ -30,21 +31,21 @@ const t = texts({
  * ou voltar ao início. Trocar de página (o endereço muda) também tenta de novo, porque o erro pode ser só daquela tela.
  */
 export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
+  override state = { failed: false };
 
   static getDerivedStateFromError() {
     return { failed: true };
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo) {
+  override componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("Erro ao desenhar a tela", error, info.componentStack);
   }
 
-  componentDidMount() {
+  override componentDidMount() {
     window.addEventListener("hashchange", this.retry);
   }
 
-  componentWillUnmount() {
+  override componentWillUnmount() {
     window.removeEventListener("hashchange", this.retry);
   }
 
@@ -57,21 +58,21 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
     else window.location.hash = "#/";
   };
 
-  render() {
+  override render() {
     if (!this.state.failed) return this.props.children;
     const s = t();
     return (
-      <main className={styles.screen}>
-        <div className={styles.column}>
-          <div className={styles.brand}>
-            <span className={styles.mark} aria-hidden="true" />
+      <main className={screen.screen}>
+        <div className={screen.column}>
+          <div className={screen.brand}>
+            <BrandMark />
             OpenDoo
           </div>
-          <header className={styles.hero} role="alert">
+          <header className={screen.hero} role="alert">
             <h1 className={page.title}>{s.title}</h1>
             <p className={page.lead}>{s.lead}</p>
           </header>
-          <div className={styles.readyActions}>
+          <div className={screen.actions}>
             <Button onClick={() => window.location.reload()}>{s.reload}</Button>
             <Button variant="secondary" onClick={this.home}>
               {s.home}

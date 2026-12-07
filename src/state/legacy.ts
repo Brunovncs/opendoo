@@ -1,9 +1,11 @@
+import { LEGACY_PREFIX } from "./storageKeys";
+
 /**
  * O OpenDoo se chamava Doable até a 0.3.0, e o que ele guardava no localStorage tem o nome antigo nas chaves
  * (`doable:v2`, `doable:idioma`...). Este módulo é importado antes de todos os outros em main.tsx: as chaves mudam de
  * nome antes de qualquer leitura. Uma chave que o OpenDoo já gravou fica como está.
  */
-const OLD = "doable:";
+const OLD = LEGACY_PREFIX;
 const NEW = "opendoo:";
 
 export function migrateLegacyStorage(storage: Storage) {

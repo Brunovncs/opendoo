@@ -1,0 +1,123 @@
+name: Instalador (atualização de ponta a ponta)
+
+# Quem já usa o OpenDoo recebe cada versão nova pelo instalador NSIS (src-tauri/windows/installer.nsi). Este workflow
+# faz o caminho dessa pessoa num Windows limpo: instala a última release em silêncio, grava um dado de usuário, instala
+# por cima o instalador gerado deste commit e confere que continua uma instalação só em Program Files, que os dados e
+# os atalhos ficaram e que o app abre. Roda toda semana, à mão e quando o modelo NSIS ou o tauri.conf.json mudam.
+# Sem chave: o instalador deste commit não é assinado nem gera os arquivos do updater.
+on:
+  schedule:
+    - cron: "0 10 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src-tauri/windows/**"
+      - "src-tauri/tauri.conf.json"
+      - ".github/workflows/installer-e2e.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src-tauri/windows/**"
+      - "src-tauri/tauri.conf.json"
+      - ".github/workflows/installer-e2e.yml"
+
+concurrency:
+  group: installer-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    name: Última release → este commit
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Toolchain (versão do rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          workspaces: src-tauri
+          shared-key: installer
+      - name: Gerar o instalador deste commit
+        shell: bash
+        run: |
+          echo '{"bundle":{"createUpdaterArtifacts":false}}' > "$RUNNER_TEMP/no-updater.json"
+          npx tauri build --bundles nsis --config "$(cygpath -m "$RUNNER_TEMP/no-updater.json")" -- --locked
+          mkdir -p "$RUNNER_TEMP/new"
+          cp src-tauri/target/release/bundle/nsis/*_x64-setup.exe "$RUNNER_TEMP/new/"
+
+      - name: Baixar o instalador da última release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          echo "Última release: $tag"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*_x64-setup.exe' --dir "$RUNNER_TEMP/old"
+          ls -la "$RUNNER_TEMP/old"
+
+      - name: Instalar a última release e gravar um dado de usuário
+        shell: pwsh
+        run: |
+          $old = Get-ChildItem "$env:RUNNER_TEMP\old\*_x64-setup.exe" | Select-Object -First 1
+          $p = Start-Process $old.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "O instalador antigo saiu com $($p.ExitCode)" }
+          $data = Join-Path $env:LOCALAPPDATA 'app.opendoo.desktop'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content (Join-Path $data 'opendoo-e2e.txt') 'dado de usuário'
+          Get-ChildItem 'C:\Program Files\OpenDoo'
+
+      - name: Instalar este commit por cima
+        shell: pwsh
+        run: |
+          $new = Get-ChildItem "$env:RUNNER_TEMP\new\*_x64-setup.exe" | Select-Object -First 1
+          $p = Start-Process $new.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "O instalador novo saiu com $($p.ExitCode)" }
+
+      - name: Conferir instalação única, dados e atalhos
+        shell: pwsh
+        run: |
+          $problems = @()
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $exe = 'C:\Program Files\OpenDoo\OpenDoo.exe'
+          if (-not (Test-Path $exe)) { $problems += "falta $exe" }
+          $keys = @(
+            'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          )
+          $entries = @(Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -in 'OpenDoo', 'Doable' })
+          if ($entries.Count -ne 1) { $problems += "esperava 1 instalação registrada, achei $($entries.Count): $($entries.PSPath -join ', ')" }
+          elseif ($entries[0].DisplayVersion -ne $version) { $problems += "versão registrada $($entries[0].DisplayVersion), esperava $version" }
+          foreach ($dir in "$env:LOCALAPPDATA\OpenDoo", "$env:LOCALAPPDATA\Programs\OpenDoo", 'C:\Program Files (x86)\OpenDoo') {
+            if (Test-Path $dir) { $problems += "sobrou uma instalação em $dir" }
+          }
+          $seed = Join-Path $env:LOCALAPPDATA 'app.opendoo.desktop\opendoo-e2e.txt'
+          if (-not (Test-Path $seed)) { $problems += "o dado do usuário sumiu ($seed)" }
+          $startMenu = [Environment]::GetFolderPath('CommonPrograms')
+          $desktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
+          foreach ($lnk in (Join-Path $startMenu 'OpenDoo.lnk'), (Join-Path $desktop 'OpenDoo.lnk')) {
+            if (-not (Test-Path $lnk)) { $problems += "o atalho $lnk sumiu" }
+          }
+          if ($problems) { $problems | ForEach-Object { Write-Output "::error::$_" }; exit 1 }
+          Write-Output "ok: uma instalação, versão $version, dados e atalhos preservados"
+
+      - name: O app abre
+        shell: pwsh
+        run: |
+          $p = Start-Process 'C:\Program Files\OpenDoo\OpenDoo.exe' -PassThru
+          Start-Sleep -Seconds 20
+          $p.Refresh()
+          if ($p.HasExited) { Write-Output "::error::O OpenDoo fechou sozinho (código $($p.ExitCode))"; exit 1 }
+          Write-Output "ok: o OpenDoo está aberto há 20 s"
+          Stop-Process -Id $p.Id -Force

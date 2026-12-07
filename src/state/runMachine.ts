@@ -1,4 +1,11 @@
+import { texts } from "@/i18n";
 import type { ChatMessage, RunStatus } from "./types";
+
+const t = texts({
+  en: { notRun: "Cancelled before running." },
+  "pt-BR": { notRun: "Cancelado antes de rodar." },
+  es: { notRun: "Cancelado antes de ejecutarse." },
+});
 
 /**
  * O ciclo de vida de uma execução, num lugar só. Ninguém escreve `status` direto: o reducer aplica um evento e
@@ -42,7 +49,7 @@ export function sealHistory(history: ChatMessage[]): ChatMessage[] {
     out.push(m);
     if (m.role !== "assistant" || !m.tool_calls) continue;
     for (const call of m.tool_calls) {
-      if (!answered.has(call.id)) out.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ erro: "Cancelado antes de rodar." }) });
+      if (!answered.has(call.id)) out.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ erro: t().notRun }) });
     }
   }
   return out;

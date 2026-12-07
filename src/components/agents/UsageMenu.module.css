@@ -88,11 +88,6 @@
   cursor: default;
 }
 
-.refresh:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 .refresh [data-spinning="true"] {
   animation: spin 900ms linear infinite;
 }
@@ -259,7 +254,9 @@
   }
 }
 
+/* O contorno de teclado (foundation.css) fica por dentro: o link quase encosta na borda do painel. */
 .link {
+  --focus-outline-offset: -2px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -275,11 +272,6 @@
   transition:
     background-color var(--duration-instant) var(--ease-standard),
     color var(--duration-fast) var(--ease-standard);
-}
-
-.link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
 }
 
 @media (hover: hover) and (pointer: fine) {

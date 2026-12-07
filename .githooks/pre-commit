@@ -1,0 +1,35 @@
+#!/bin/sh
+# Confere o que vai no commit antes de ele existir. Ligado por "npm install" (prepare → scripts/install-git-hooks.mjs).
+# Roda no Git Bash do Windows. As checagens leem os arquivos do disco: num arquivo com parte das mudanças fora do
+# commit, o resultado vale para o disco, não só para o que foi adicionado. Pular de propósito: git commit --no-verify.
+set -eu
+
+cd "$(git rev-parse --show-toplevel)"
+
+staged=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR)
+[ -n "$staged" ] || exit 0
+
+has() {
+  printf '%s\n' "$staged" | grep -Eq "$1"
+}
+
+if has '\.(ts|tsx)$'; then
+  echo "pre-commit: oxlint nos .ts/.tsx do commit"
+  git -c core.quotePath=false diff --cached --name-only -z --diff-filter=ACMR -- '*.ts' '*.tsx' ':!src/components/arc/**' |
+    xargs -0 -r npx --no oxlint --deny-warnings
+fi
+
+if has '\.rs$'; then
+  echo "pre-commit: cargo fmt --check"
+  (cd src-tauri && cargo fmt --check)
+fi
+
+if has '^(package\.json|src-tauri/tauri\.conf\.json|src-tauri/Cargo\.toml)$'; then
+  echo "pre-commit: versões batem (package.json, tauri.conf.json, Cargo.toml)"
+  node scripts/version.mjs
+fi
+
+if has '\.(ts|tsx)$|(^|/)tsconfig[^/]*\.json$|^package(-lock)?\.json$|^src/bindings/'; then
+  echo "pre-commit: typecheck"
+  npm run --silent typecheck
+fi

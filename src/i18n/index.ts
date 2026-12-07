@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { createSignal } from "@/lib/signal";
 
 /**
  * Os idiomas do OpenDoo. O inglês é o padrão: o instalador grava o escolhido no registro e o app abre nele
@@ -14,33 +14,22 @@ export const languages: { value: Lang; label: string }[] = [
 
 export const isLang = (value: unknown): value is Lang => value === "en" || value === "pt-BR" || value === "es";
 
-let current: Lang = "en";
-const listeners = new Set<() => void>();
+const current = createSignal<Lang>("en");
 
 /** O idioma de agora. Lido na hora de montar cada texto, não na importação do módulo. */
-export const lang = (): Lang => current;
+export const lang = (): Lang => current.get();
 
 /** Para Intl e toLocaleString: o inglês formata como nos Estados Unidos (1,234.5; Jan 5). */
-export const locale = (): string => (current === "en" ? "en-US" : current);
+export const locale = (): string => (lang() === "en" ? "en-US" : lang());
 
 /** Troca o idioma e avisa quem escuta. Quem chama de fora do i18n é language.ts, que também traduz o catálogo. */
 export function setLang(next: Lang) {
-  if (next === current) return;
-  current = next;
+  if (next === lang()) return;
   if (typeof document !== "undefined") document.documentElement.lang = next;
-  for (const listener of listeners) listener();
+  current.set(next);
 }
 
-export function onLangChange(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-export function useLang(): Lang {
-  return useSyncExternalStore(onLangChange, lang);
-}
+export const useLang = current.use;
 
 type Entry = string | ((...args: never[]) => string);
 type Dict = Record<string, Entry>;
@@ -55,8 +44,22 @@ type Same<T extends Dict> = { [K in keyof T]: T[K] };
  *   t().title; t().runs(3);
  */
 export function texts<T extends Dict>(all: { en: T; "pt-BR": Same<T>; es: Same<T> }): () => T {
-  return () => all[current] as T;
+  const t = () => all[lang()] as T;
+  tables.set(t, [all.en, all["pt-BR"] as T, all.es as T]);
+  return t;
+}
+
+const tables = new WeakMap<() => Dict, Dict[]>();
+
+/**
+ * Os textos de `t` nos três idiomas, para reconhecer o que o OpenDoo escreveu antes: o histórico fica salvo e o idioma
+ * pode mudar no meio de uma conversa. A tabela de `texts` é a fonte única; ninguém repete as traduções à mão.
+ */
+export function allLangs<T extends Dict>(t: () => T): T[] {
+  const table = tables.get(t);
+  if (!table) throw new Error("allLangs só aceita o que texts() devolveu");
+  return table as T[];
 }
 
 /** Um texto solto nos três idiomas, para listas e constantes pequenas. */
-export const tr = (en: string, pt: string, es: string): string => (current === "pt-BR" ? pt : current === "es" ? es : en);
+export const tr = (en: string, pt: string, es: string): string => (lang() === "pt-BR" ? pt : lang() === "es" ? es : en);

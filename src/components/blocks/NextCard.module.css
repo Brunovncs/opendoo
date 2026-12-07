@@ -1,0 +1,116 @@
+/* A próxima ação de um bloco (NextCard.tsx): o que ela acrescenta e a tecla que começa; depois, o andamento e o
+   veredito da conversa que começou. O cartão é o da conversa (layout/convCard.module.css). */
+.card {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.names {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.over {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.name {
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.spinner {
+  flex: none;
+  color: var(--accent);
+  animation: spin 900ms linear infinite;
+}
+
+.reason {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* O veredito da outra conversa, menor que o de um bloco: a cor do tom no ponto, na borda e num fundo leve. */
+.verdict {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in oklab, var(--tone, var(--text-muted)) 35%, transparent);
+  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--tone, var(--text-muted)) 8%, transparent);
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: var(--tone, var(--text-muted));
+}
+
+.verdictText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.verdictTitle {
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+
+.verdictDetail {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2400ms;
+  }
+}

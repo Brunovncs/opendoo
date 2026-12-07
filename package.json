@@ -9,12 +9,16 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "lint": "oxlint --deny-warnings",
+    "knip": "knip --no-config-hints",
     "test": "vitest run",
     "installer:art": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/installer-art.ps1",
     "preview": "vite preview",
     "tauri": "tauri",
+    "tauri:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
     "version:check": "node scripts/version.mjs",
-    "version:set": "node scripts/version.mjs set"
+    "version:set": "node scripts/version.mjs set",
+    "app:automation": "node scripts/automation.mjs",
+    "prepare": "node scripts/install-git-hooks.mjs"
   },
   "dependencies": {
     "@fontsource/geist": "^5.3.0",
@@ -27,6 +31,7 @@
     "@radix-ui/react-tabs": "^1.2.1",
     "@radix-ui/react-tooltip": "^1.4.1",
     "@tauri-apps/api": "^2.12.4",
+    "@tauri-apps/plugin-notification": "2.8.1",
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
     "lucide-react": "^1.70.0",
@@ -40,7 +45,10 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "axe-core": "4.14.1",
+    "knip": "6.53.0",
     "oxlint": "^1.90.0",
+    "playwright-core": "1.65.2",
     "typescript": "~7.0.2",
     "vite": "^8.3.6",
     "vitest": "^5.1.2"

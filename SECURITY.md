@@ -1,7 +1,7 @@
 # Security
 
 OpenDoo runs AI agents and MCP servers on people's own computers, so a security bug here can cost someone their
-files or their accounts. Reports are welcome and taken seriously.
+files or their accounts.
 
 ## Reporting a vulnerability
 
@@ -30,6 +30,10 @@ A report that breaks any of these is a security bug, even if it needs an unusual
 7. **Signed updates only.** The updater installs only builds signed with the release key.
 8. **Errors are redacted.** Text from agents and MCP servers passes through `src-tauri/src/redact.rs` before it is
    shown, so keys and tokens don't end up in screenshots or issues.
+9. **The log holds no content.** The local log (`%LOCALAPPDATA%\app.opendoo.desktop\logs`, 2 MB × 3 files) records
+   a run's command, duration and failure cause, never prompts, answers, files or tool results. Every line goes through
+   `redact`, and keys read from the vault are masked by their exact value. The diagnostics report is built from the
+   same log and is only copied when the person asks.
 
 ## Known limits
 

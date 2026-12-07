@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { startNotifications } from "@/agent/notify";
 import { Shell } from "@/components/Shell";
 import { useRoute } from "@/lib/router";
 import { ActionDetail } from "@/pages/ActionDetail";
@@ -20,6 +21,7 @@ export function App() {
   const onboarded = useStoreSelector(s => s.onboarded);
   const noMode = useStoreSelector(s => s.connection.mode === null);
   useAutoUpdate(checkUpdates);
+  useEffect(() => startNotifications(), []);
 
   // Sem nenhuma opção escolhida, o app abre na configuração. Decidido uma vez ao abrir: uma conta que caiu no meio
   // do uso aparece na barra lateral, sem tirar a pessoa de onde está.

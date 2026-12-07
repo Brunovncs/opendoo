@@ -37,11 +37,9 @@
   text-decoration: none;
 }
 
+/* O símbolo (BrandMark) não encolhe na barra lateral. */
 .mark {
-  width: 30px;
-  height: 30px;
   flex: none;
-  background: url("/opendoo.svg") center / contain no-repeat;
 }
 
 .brandName {
@@ -104,7 +102,7 @@
   text-align: center;
 }
 
-/* Embaixo: o aviso de atualização, Configurações e o botão da IA com o tema. */
+/* Embaixo: o aviso de armazenamento, Configurações e o botão da IA com o tema. */
 .bottom {
   display: grid;
   gap: var(--space-2);
@@ -130,6 +128,7 @@
   border-radius: 12px;
   color: var(--foreground);
   text-decoration: none;
+  transition: border-color var(--duration-fast) var(--ease-standard);
 }
 
 button.agent {
@@ -137,11 +136,11 @@ button.agent {
   font: inherit;
   text-align: start;
   cursor: pointer;
-  transition: border-color var(--duration-fast) var(--ease-standard);
 }
 
+/* O link para conectar (sem IA pronta) responde ao ponteiro como o botão do uso. */
 @media (hover: hover) and (pointer: fine) {
-  button.agent:hover {
+  .agent:hover {
     border-color: var(--border-strong);
   }
 }
@@ -261,18 +260,8 @@ button.agent[data-state="open"] {
   border-color: var(--accent);
 }
 
-
-.update:empty {
-  display: none;
-}
-
-.update {
-  display: grid;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-}
-
 .storageWarning {
+  margin-bottom: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
@@ -282,7 +271,7 @@ button.agent[data-state="open"] {
 }
 
 @media (max-width: 760px) {
-  .update {
+  .storageWarning {
     display: none;
   }
 }

@@ -1,0 +1,6 @@
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fake-acp-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Vou conferir. "}}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fake-acp-1","update":{"sessionUpdate":"tool_call","toolCallId":"call_1","title":"Get-Date","kind":"execute","status":"pending","rawInput":{"command":"Get-Date"}}}}
+{"jsonrpc":"2.0","id":"perm-1","method":"session/request_permission","params":{"sessionId":"fake-acp-1","toolCall":{"toolCallId":"call_1","title":"Get-Date","kind":"execute","rawInput":{"command":"Get-Date"}},"options":[{"optionId":"allow","name":"Allow","kind":"allow_once"},{"optionId":"reject","name":"Reject","kind":"reject_once"}]}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fake-acp-1","update":{"sessionUpdate":"tool_call_update","toolCallId":"call_1","title":"Get-Date","kind":"execute","status":"completed"}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fake-acp-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" Pronto."}}}}
+{"fake":"prompt_result","result":{"stopReason":"end_turn","usage":{"inputTokens":10,"outputTokens":5}}}

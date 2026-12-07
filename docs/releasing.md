@@ -2,8 +2,10 @@
 
 ## Steps
 
-1. In `CHANGELOG.md`, rename `## Não lançado` to `## X.Y.Z`. That section becomes the release notes; an empty
-   section blocks the release.
+1. In `CHANGELOG.md`, rename `## Não lançado` to `## X.Y.Z`. That section becomes the release notes (in Portuguese);
+   an empty section blocks the release. Rename `## Unreleased` in `changelog/en.md` and `## Sin publicar` in
+   `changelog/es.md` the same way: the app shows "What's new" from them in the screen's language.
+   The [release-check skill](../.claude/skills/release-check/SKILL.md) audits the range since the last tag first.
 2. `npm run version:set X.Y.Z`, then `cargo check` in `src-tauri` so `Cargo.lock` follows.
 3. Commit, `git tag -a vX.Y.Z -m vX.Y.Z`, `git push --follow-tags`.
 
@@ -47,3 +49,20 @@ npx tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":fal
 
 When Dependabot bumps Tauri, the CI job "Instalador NSIS" builds it. If it fails, compare `installer.nsi` with the
 new tauri-cli template before merging.
+
+The "Instalador (atualização de ponta a ponta)" workflow (`installer-e2e.yml`) installs the latest release silently on
+a clean Windows runner, saves a file in `%LOCALAPPDATA%\app.opendoo.desktop`, installs this commit's installer over
+it and checks there is still one install in `C:\Program Files\OpenDoo`, the data and shortcuts survived and the app
+opens. It runs weekly, by hand and when `src-tauri/windows/` or `tauri.conf.json` change.
+
+## Agent versions
+
+The "Canário dos agentes" workflow (`canary.yml`) downloads the newest version of each agent OpenDoo installs, every
+6 hours, the same way the app does, and runs it without an account (`scripts/agent-cli-canary.mjs`). After two
+failed runs in a row it opens an issue. To stop offering a broken version, add it to `agent-blocklist.json` on `main`:
+
+```json
+{ "schemaVersion": 1, "agents": { "codex": [{ "version": "0.175.0", "reason": "breaks --json" }] } }
+```
+
+Installed apps read that file from `main`; a managed install then picks the newest version not on the list.

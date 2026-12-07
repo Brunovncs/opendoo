@@ -1,13 +1,14 @@
 import { ArrowLeft } from "lucide-react";
 import { ActionCard } from "@/components/ActionCard";
+import { AddCollectionButton } from "@/components/CollectionCard";
 import { ShareCollectionButton } from "@/components/ShareCollection";
 import { Button } from "@/components/arc/button/button";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
 import { actionById, collectionById } from "@/data/catalog";
 import { texts } from "@/i18n";
 import { href, navigate } from "@/lib/router";
-import { useDispatch, useStoreSelector } from "@/state/context";
-import page from "./page.module.css";
+import page from "@/components/layout/page.module.css";
+import rows from "@/components/layout/rows.module.css";
 
 const t = texts({
   en: {
@@ -16,9 +17,6 @@ const t = texts({
     seeCollections: "See collections",
     collections: "Collections",
     count: (n: number) => (n === 1 ? "1 action" : `${n} actions`),
-    added: "Collection added",
-    addAll: "Add collection",
-    addMissing: (n: number) => `Add ${n} missing`,
   },
   "pt-BR": {
     notFound: "Coleção não encontrada",
@@ -26,9 +24,6 @@ const t = texts({
     seeCollections: "Ver coleções",
     collections: "Coleções",
     count: (n: number) => (n === 1 ? "1 ação" : `${n} ações`),
-    added: "Coleção adicionada",
-    addAll: "Adicionar coleção",
-    addMissing: (n: number) => `Adicionar ${n} que faltam`,
   },
   es: {
     notFound: "No se encontró la colección",
@@ -36,15 +31,10 @@ const t = texts({
     seeCollections: "Ver colecciones",
     collections: "Colecciones",
     count: (n: number) => (n === 1 ? "1 acción" : `${n} acciones`),
-    added: "Colección agregada",
-    addAll: "Agregar colección",
-    addMissing: (n: number) => `Agregar ${n} que faltan`,
   },
 });
 
 export function CollectionDetail({ id }: { id: string }) {
-  const installed = useStoreSelector(s => s.installed);
-  const dispatch = useDispatch();
   const collection = collectionById.get(id);
   const s = t();
 
@@ -62,9 +52,8 @@ export function CollectionDetail({ id }: { id: string }) {
     );
   }
 
-  // Só o que existe no catálogo conta: um id que saiu do OpenDoo não aparece, não é instalado e não entra no total.
+  // Só o que existe no catálogo conta: um id que saiu do OpenDoo não aparece nem entra no total.
   const items = collection.actionIds.map(a => actionById.get(a)).filter(a => a !== undefined);
-  const missing = items.filter(a => !installed[a.id]).map(a => a.id);
 
   return (
     <div className={page.stack}>
@@ -77,15 +66,11 @@ export function CollectionDetail({ id }: { id: string }) {
           <div className={page.header}>
             <h1 className={page.title}>{collection.name}</h1>
             <p className={page.lead}>{collection.description}</p>
-            <p className={page.sectionHint}>
-              {s.count(items.length)}
-            </p>
+            <p className={page.sectionHint}>{s.count(items.length)}</p>
           </div>
-          <div className={page.rowActions}>
+          <div className={rows.rowActions}>
             <ShareCollectionButton name={collection.name} actionIds={items.map(a => a.id)} />
-            <Button disabled={missing.length === 0} onClick={() => dispatch({ type: "install", ids: missing })}>
-              {missing.length === 0 ? s.added : missing.length === items.length ? s.addAll : s.addMissing(missing.length)}
-            </Button>
+            <AddCollectionButton collection={collection} />
           </div>
         </div>
       </div>

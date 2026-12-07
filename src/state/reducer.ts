@@ -2,13 +2,14 @@ import { agentById, type AgentId } from "@/data/agents";
 import { actionById, mcpById } from "@/data/catalog";
 import { byokProviders, modeById, type ExecMode } from "@/data/connections";
 import { localRuntimes } from "@/data/local";
-import type { Tone } from "@/data/types";
+import type { ChoiceBody, Tone, Visual } from "@/data/types";
 import { isReady, patchLocal } from "./connection";
 import { closeOpenMessages, patchMessage, type MessageEvent } from "./messageMachine";
 import { isActive, nextStatus, sealHistory, type RunEvent } from "./runMachine";
-import type { AgentConnection, AgentRunState, AppState, ApprovalMessage, ChatMessage, Connection, CustomCategory, InputMessage, LocalConfig, OpenRouterConfig, Run, RunMessage, RunStats, RunTrust, RunWait, Settings } from "./types";
+import { migrate, runKey, savedRunIds, STORAGE_KEY } from "./storage";
+import type { AgentConnection, AgentRunState, AppState, ApprovalMessage, ByokEstimate, ChatMessage, Connection, CustomCategory, InputMessage, LocalConfig, OpenRouterConfig, Run, RunMessage, RunStats, RunTrust, RunWait, Settings } from "./types";
 
-export const STORAGE_KEY = "opendoo:v2";
+export { STORAGE_KEY } from "./storage";
 
 const byokIds = new Set<string>(byokProviders.map(p => p.value));
 
@@ -42,7 +43,7 @@ export const initialState: AppState = {
   installedMcps: [],
   runs: [],
   onboarded: false,
-  settings: { name: "", theme: "dark", accent: "neutral", checkUpdates: true, keySound: false },
+  settings: { name: "", theme: "dark", accent: "neutral", checkUpdates: true, keySound: false, notify: true },
   connection: {
     mode: null,
     openrouter: initialOpenRouter,
@@ -75,6 +76,12 @@ export type StoreAction =
   | { type: "runEvent"; runId: string; event: Exclude<RunEvent, "ask" | "answer"> }
   /** O que um motor grava durante a execução. `history` vale nos motores `local` e `cloud`, e `agent` no `agent`. */
   | { type: "runPatch"; runId: string; patch: RunPatch }
+  /**
+   * Uma mensagem de acompanhamento, de uma vez: a mensagem entra, a execução retoma, a nota do que o OpenDoo fez fora
+   * da IA sai e, nos motores com histórico, `told` (a mensagem com a nota) entra no histórico.
+   */
+  /** `message: null`: o texto já aparece na conversa (escrito no lugar de um cartão) e só vai para a IA. */
+  | { type: "followUp"; runId: string; message: RunMessage | null; told: string }
   | { type: "mcpInstalled"; id: string }
   | { type: "updateLocal"; local: Partial<LocalConfig> }
   | { type: "removeMcp"; id: string }
@@ -88,6 +95,8 @@ export type StoreAction =
   | { type: "disconnectMode"; mode: "openrouter" | "byok" }
   /** O custo que o OpenRouter informou numa resposta, somado ao gasto do mês. */
   | { type: "addSpend"; usd: number }
+  /** O gasto estimado de uma resposta com a chave de API própria (preço público do OpenRouter, lido em `basis`). */
+  | { type: "addEstimate"; usd: number; basis: number }
   /** O modelo de um agente (escolhido pela pessoa ou sugerido pelo OpenDoo ao conectar). */
   | { type: "setAgentModel"; agent: AgentId; model: string }
   /** Sai da tela de configuração sem conectar nada ("Agora não"). */
@@ -120,7 +129,7 @@ function applyEvent(run: Run, event: Exclude<RunEvent, "ask" | "answer">): Run {
   }
 }
 
-const sealed = (run: Run): Run => (run.engine === "agent" ? run : { ...run, history: sealHistory(run.history) });
+const sealed = (run: Run): Run => (run.engine === "local" || run.engine === "cloud" ? { ...run, history: sealHistory(run.history) } : run);
 
 function patchRun(run: Run, { stats, history, agent, note }: RunPatch): Run {
   let next = stats ? { ...run, stats } : run;
@@ -128,9 +137,17 @@ function patchRun(run: Run, { stats, history, agent, note }: RunPatch): Run {
     const { note: _old, ...rest } = next;
     next = (note ? { ...rest, note } : rest) as Run;
   }
-  if (history && next.engine !== "agent") return { ...next, history };
+  if (history && (next.engine === "local" || next.engine === "cloud")) return { ...next, history };
   if (agent && next.engine === "agent") return { ...next, agent };
   return next;
+}
+
+function followUp(run: Run, message: RunMessage | null, told: string): Run {
+  const status = nextStatus(run.status, "resume");
+  if (!status) return run;
+  const { note: _note, ...rest } = run;
+  const next = { ...rest, status, messages: message ? [...run.messages, message] : run.messages } as Run;
+  return next.engine === "local" || next.engine === "cloud" ? { ...next, history: [...next.history, { role: "user", content: told }] } : next;
 }
 
 /** A mensagem do pedido e a espera entram juntas: não existe pedido aberto sem execução esperando, nem o contrário. */
@@ -251,6 +268,8 @@ export function reducer(state: AppState, action: StoreAction): AppState {
       return updateRun(state, action.runId, run => ({ ...run, messages: patchMessage(run.messages, action.messageId, action.event) }));
     case "runPatch":
       return updateRun(state, action.runId, run => patchRun(run, action.patch));
+    case "followUp":
+      return updateRun(state, action.runId, run => followUp(run, action.message, action.told));
     case "mcpInstalled":
       return state.installedMcps.includes(action.id) ? state : { ...state, installedMcps: [...state.installedMcps, action.id] };
     case "updateLocal":
@@ -269,6 +288,13 @@ export function reducer(state: AppState, action: StoreAction): AppState {
       return { ...state, connection: disconnect(state.connection, action.mode) };
     case "addSpend":
       return action.usd > 0 ? { ...state, connection: addSpend(state.connection, action.usd) } : state;
+    case "addEstimate": {
+      const byok = state.connection.byok;
+      if (!byok || !(action.usd > 0)) return state;
+      const month = currentMonth();
+      const before = byok.estimate?.month === month ? byok.estimate.usd : 0;
+      return { ...state, connection: { ...state.connection, byok: { ...byok, estimate: { month, usd: before + action.usd, basis: action.basis } } } };
+    }
     case "finishSetup":
       return { ...state, onboarded: true };
     case "setAgentModel": {
@@ -288,6 +314,8 @@ export function reducer(state: AppState, action: StoreAction): AppState {
 export interface Loaded {
   state: AppState;
   damaged: { raw: string | null; fields: string[] } | null;
+  /** O salvo veio de um OpenDoo mais novo (o número do formato dele): o app abre com o que leu e não grava por cima. */
+  newer?: number;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -329,8 +357,23 @@ export function load(): Loaded {
   } catch {
     return { state: initialState, damaged: { raw, fields: ["tudo"] } };
   }
+  const upgraded = migrate(saved);
+  saved = upgraded.saved;
+  const newer = upgraded.newer;
 
   const fields: string[] = [];
+  // O formato de agora: a ordem das conversas aqui, cada uma na sua chave (storage.ts).
+  const brokenRuns: Record<string, string> = {};
+  if (saved.runs === undefined && Array.isArray(saved.runIds)) saved = { ...saved, runs: readRuns(saved.runIds, brokenRuns) };
+  // Conversas gravadas na sua chave que o índice não lista: uma versão anterior (que não conhece as chaves) gravou por
+  // cima. Voltam, senão a próxima gravação as apagaria.
+  if (Array.isArray(saved.runs)) {
+    const listed = new Set(saved.runs.flatMap(r => (isRecord(r) && isString(r.id) ? [r.id] : [])));
+    const orphans = readRuns(savedRunIds(localStorage).filter(id => !listed.has(id)), brokenRuns);
+    if (orphans.length) saved = { ...saved, runs: [...saved.runs, ...orphans].sort((a, b) => startedAt(b) - startedAt(a)).slice(0, 50) };
+  }
+  if (Object.keys(brokenRuns).length) fields.push("runs");
+
   const field = <T,>(name: keyof AppState, fallback: T, read: (value: unknown) => T): T => {
     if (saved[name] === undefined) return fallback;
     try {
@@ -376,9 +419,10 @@ export function load(): Loaded {
     accent: accents.has(savedSettings.accent) ? (savedSettings.accent as Settings["accent"]) : initialState.settings.accent,
     checkUpdates: typeof savedSettings.checkUpdates === "boolean" ? savedSettings.checkUpdates : initialState.settings.checkUpdates,
     keySound: typeof savedSettings.keySound === "boolean" ? savedSettings.keySound : initialState.settings.keySound,
+    notify: typeof savedSettings.notify === "boolean" ? savedSettings.notify : initialState.settings.notify,
   };
 
-  const handled = new Set<string>(["installed", "favorites", "customCategories", "installedMcps", "settings", "onboarded", "connection", "runs"]);
+  const handled = new Set<string>(["installed", "favorites", "customCategories", "installedMcps", "settings", "onboarded", "connection", "runs", "schema"]);
   // Campos que este código não conhece um a um (novos no estado) vêm do salvo se tiverem o mesmo tipo do padrão.
   const others = Object.fromEntries(
     Object.entries(initialState).flatMap(([key, fallback]) => (!handled.has(key) && key in saved && typeof saved[key] === typeof fallback && Array.isArray(saved[key]) === Array.isArray(fallback) ? [[key, saved[key]]] : [])),
@@ -418,22 +462,64 @@ export function load(): Loaded {
       ),
     ),
   };
-  return { state, damaged: fields.length ? { raw, fields } : null };
+  // A cópia de segurança leva também as conversas que não deu para ler, como estavam.
+  const backup = Object.keys(brokenRuns).length ? JSON.stringify({ principal: raw, conversas: brokenRuns }) : raw;
+  return { state, damaged: fields.length ? { raw: backup, fields } : null, ...(newer ? { newer } : {}) };
+}
+
+const startedAt = (run: unknown) => (isRecord(run) && typeof run.startedAt === "number" ? run.startedAt : 0);
+
+/** As conversas do índice. Uma que não é JSON fica em `broken`; uma que sumiu (gravação interrompida) fica de fora. */
+function readRuns(ids: unknown[], broken: Record<string, string>): unknown[] {
+  return ids.filter(isString).flatMap(id => {
+    const text = localStorage.getItem(runKey(id));
+    if (text === null) return [];
+    try {
+      return [JSON.parse(text) as unknown];
+    } catch {
+      broken[id] = text;
+      return [];
+    }
+  });
 }
 
 type SavedRun = Omit<Run, "engine"> & { engine?: string; queue?: unknown; history?: ChatMessage[]; agent?: AgentRunState; pending?: unknown; provider?: unknown; model?: unknown };
 
 /**
  * Execuções salvas sem os dados de um motor de verdade eram demonstrações (o antigo motor `sim`) e saem do
- * histórico. As outras perdem os campos que só a demonstração usava.
+ * histórico. As outras perdem os campos que só a demonstração usava. Uma barrada antes de começar era gravada como
+ * `local` sem histórico e agora não tem motor (`none`).
  */
 function migrateRun(saved: SavedRun): Run | null {
   const { pending: _pending, queue: _queue, trust: _trust, engine, history, agent, provider, model, ...base } = saved;
-  const run = { ...base, wait: undefined, messages: base.messages.filter(m => (m.kind as string) !== "result") };
+  const run = { ...base, wait: undefined, messages: base.messages.filter(m => (m.kind as string) !== "result").map(migrateMessage) };
+  if (base.status === "blocked") return { ...run, engine: "none" };
   if (engine === "local" && history) return { ...run, engine, history };
   if (engine === "cloud" && history && typeof provider === "string" && typeof model === "string") return { ...run, engine, history, provider: provider as Extract<Run, { engine: "cloud" }>["provider"], model };
   if (engine === "agent" && agent) return { ...run, engine, agent };
   return null;
+}
+
+function migrateMessage(message: RunMessage): RunMessage {
+  if (message.kind === "visual") return { ...message, visual: migrateVisual(message.visual) };
+  if (message.kind !== "step" || !message.tool) return message;
+  const { tool } = message;
+  const args = isRecord(tool.args) ? tool.args : {};
+  if (args === tool.args && !tool.visuals) return message;
+  return { ...message, tool: { ...tool, args, ...(tool.visuals ? { visuals: tool.visuals.map(v => migrateVisual(v, tool.mcpId)) } : {}) } };
+}
+
+/**
+ * Blocos de escolha gravados até a 0.5.5 diziam `mcpId` ("agenticdisk" ou sempre "file-scout") e `plan` (o id do
+ * plano ou o nome da ferramenta). Passam a dizer a origem: o plano do agenticdisk, ou o tipo e o MCP de arquivos que
+ * respondeu ao passo (`stepMcp`), para aplicar e desfazer pelo mesmo MCP estreito.
+ */
+export function migrateVisual(visual: Visual, stepMcp?: string): Visual {
+  if (visual.type !== "choice" || "source" in visual) return visual;
+  const { mcpId, plan, ...body } = visual as unknown as ChoiceBody & { mcpId?: string; plan?: string };
+  if (mcpId === "agenticdisk") return { ...body, source: "agenticdisk", planId: plan ?? "" };
+  const kind = plan === "files_organize" ? "organize" : plan === "files_backup_plan" ? "backup" : "recycle";
+  return { ...body, source: "files", kind, mcpId: stepMcp && stepMcp !== "agenticdisk" ? stepMcp : (mcpId ?? "file-scout") };
 }
 
 type SavedConnection = Omit<Partial<Connection>, "mode" | "openrouter" | "byok"> & {
@@ -460,7 +546,7 @@ function migrateConnection(saved: SavedConnection | undefined): Connection {
   const openrouter = savedOpenRouter && "model" in savedOpenRouter && savedOpenRouter.spent && typeof savedOpenRouter.spent === "object" ? { ...initialOpenRouter, ...savedOpenRouter } : initialOpenRouter;
   const byok =
     savedByok && "model" in savedByok && savedByok.provider && savedByok.last4 && byokIds.has(savedByok.provider)
-      ? { provider: savedByok.provider, last4: savedByok.last4, model: savedByok.model ?? null }
+      ? { provider: savedByok.provider, last4: savedByok.last4, model: savedByok.model ?? null, ...validEstimate(savedByok.estimate) }
       : null;
   const wasChatgpt = saved?.mode === "chatgpt";
   const external = saved?.external as (Partial<AgentConnection> & { detected?: boolean }) | undefined;
@@ -475,6 +561,12 @@ function migrateConnection(saved: SavedConnection | undefined): Connection {
     external: { ...initialExternal, ...(external?.agent === agent ? external : {}), agent, connected: Boolean(external?.connected && external.agent === agent) },
     local: migrateLocal(saved?.local),
   };
+}
+
+function validEstimate(saved: unknown): { estimate?: ByokEstimate } {
+  if (!isRecord(saved)) return {};
+  const { month, usd, basis } = saved;
+  return typeof month === "string" && typeof usd === "number" && Number.isFinite(usd) && typeof basis === "number" ? { estimate: { month, usd, basis } } : {};
 }
 
 function migrateLocal(saved: Partial<LocalConfig> | undefined): LocalConfig {

@@ -11,8 +11,9 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::{
-    arg_list, arg_str, canonical, forbidden_place, home, is_cloud_only, is_link, is_network, is_private_config, is_within, local_real, mb, reaches_network,
-    readable, tidy, user_folder, user_path, walk_tree,
+    CopyArgs, FilesArgs, Folder, arg_list, is_cloud_only, is_link, is_within, known, mb, parse_args,
+    paths::{Access, check},
+    required, tidy, user_path, walk_tree,
 };
 
 const DUPLICATES_BUDGET: Duration = Duration::from_secs(60);
@@ -54,11 +55,11 @@ fn fingerprint(path: &Path) -> Option<[u8; 32]> {
     Some(hasher.finalize().into())
 }
 
-/// Separa arquivos do mesmo tamanho pelo conteúdo: primeiro pela impressão digital (barato), depois pelo arquivo
-/// inteiro. Devolve só os grupos com duas ou mais cópias, e `false` se o prazo acabou no meio.
 /// Arquivos com o mesmo SHA-256.
 type SameHash = ([u8; 32], Vec<PathBuf>);
 
+/// Separa arquivos do mesmo tamanho pelo conteúdo: primeiro pela impressão digital (barato), depois pelo arquivo
+/// inteiro. Devolve só os grupos com duas ou mais cópias, e `false` se o prazo acabou no meio.
 fn same_content(paths: &[PathBuf], deadline: Instant) -> (Vec<SameHash>, bool) {
     let mut by_head: HashMap<[u8; 32], Vec<PathBuf>> = HashMap::new();
     for p in paths {
@@ -106,10 +107,15 @@ pub fn duplicates(args: &Value) -> Result<Value, String> {
     let mut roots = vec![];
     let mut skipped = vec![];
     if asked.is_empty() {
-        roots.extend(["Downloads", "Desktop", "Documents", "Pictures", "Videos", "Music"].into_iter().map(user_folder).filter(|p| p.is_dir()));
+        roots.extend(
+            [Folder::Downloads, Folder::Desktop, Folder::Documents, Folder::Pictures, Folder::Videos, Folder::Music]
+                .into_iter()
+                .map(known)
+                .filter(|p| p.is_dir()),
+        );
     } else {
         for raw in &asked {
-            match readable(raw) {
+            match check(raw, Access::Read) {
                 Ok(p) if p.is_dir() => roots.push(p),
                 Ok(p) => skipped.push(json!({ "pasta": tidy(&p), "motivo": tr!("not a folder", "não é uma pasta", "no es una carpeta") })),
                 Err(e) => skipped.push(json!({ "pasta": raw, "motivo": e })),
@@ -244,47 +250,9 @@ pub fn duplicates(args: &Value) -> Result<Value, String> {
     }))
 }
 
-/// Confere se um arquivo pode ir para a Lixeira: existe, é arquivo (não pasta nem atalho de pasta), está dentro da
-/// pasta do usuário e fora de AppData e das pastas ocultas.
-fn recyclable(raw: &str, home: &Path) -> Result<PathBuf, String> {
-    let path = user_path(raw);
-    if !path.is_absolute() {
-        return Err(tr!("I need the full path", "preciso do caminho completo", "necesito la ruta completa").into());
-    }
-    if reaches_network(&path) {
-        return Err(tr!(
-            "it's a network path (or goes through a link that leads to the network)",
-            "é um caminho de rede (ou passa por um link que leva à rede)",
-            "es una ruta de red (o pasa por un enlace que lleva a la red)"
-        )
-        .into());
-    }
-    let meta = std::fs::symlink_metadata(&path).map_err(|_| tr!("couldn't find the file", "não achei o arquivo", "no encontré el archivo").to_owned())?;
-    if meta.is_dir() || is_link(&meta) {
-        return Err(tr!(
-            "it's not a file (folders and folder shortcuts don't go to the Recycle Bin this way)",
-            "não é um arquivo (pastas e atalhos de pasta não vão para a Lixeira por aqui)",
-            "no es un archivo (las carpetas y los accesos directos a carpetas no van a la Papelera de reciclaje por aquí)"
-        )
-        .into());
-    }
-    let real = canonical(&path).map_err(|e| e.to_string())?;
-    if !is_within(&real, home) {
-        return Err(tr!("it's outside your user folder", "está fora da sua pasta de usuário", "está fuera de tu carpeta de usuario").into());
-    }
-    if is_private_config(&real, home) {
-        return Err(tr!(
-            "it's in AppData or in a hidden folder, where programs keep their settings",
-            "está em AppData ou numa pasta oculta, onde ficam as configurações dos programas",
-            "está en AppData o en una carpeta oculta, donde los programas guardan su configuración"
-        )
-        .into());
-    }
-    Ok(real)
-}
-
+/// Uma chamada ao `SHFileOperationW` para todos os caminhos: o código que ela devolve e se algo foi cancelado.
 #[cfg(windows)]
-fn recycle(path: &Path) -> Result<(), String> {
+fn shell_delete(paths: &[&Path]) -> (i32, bool) {
     use std::os::windows::ffi::OsStrExt;
 
     use windows::{
@@ -292,15 +260,49 @@ fn recycle(path: &Path) -> Result<(), String> {
         core::PCWSTR,
     };
 
-    // A lista do SHFileOperation termina com dois zeros.
-    let mut from: Vec<u16> = path.as_os_str().encode_wide().collect();
-    from.extend([0, 0]);
+    // Cada caminho termina com um zero e a lista inteira com mais um.
+    let mut from: Vec<u16> = vec![];
+    for path in paths {
+        from.extend(path.as_os_str().encode_wide());
+        from.push(0);
+    }
+    from.push(0);
     // FOF_WANTNUKEWARNING: se o arquivo não couber na Lixeira, o Windows pergunta antes de apagar de vez, em vez de
     // apagar calado (o que FOF_NOCONFIRMATION faria).
     let flags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING;
     let mut op = SHFILEOPSTRUCTW { wFunc: FO_DELETE, pFrom: PCWSTR(from.as_ptr()), fFlags: flags.0 as u16, ..Default::default() };
     let code = unsafe { SHFileOperationW(&mut op) };
-    if op.fAnyOperationsAborted.as_bool() {
+    (code, op.fAnyOperationsAborted.as_bool())
+}
+
+/// Manda todos de uma vez e confere um por um o que saiu do lugar. Se o Windows recusou o lote, o que ficou tenta
+/// de novo sozinho, para cada falha ter o próprio motivo. Um cancelamento (o arquivo não cabia na Lixeira e a
+/// pessoa não deixou apagar de vez) não tenta de novo: perguntaria outra vez.
+#[cfg(windows)]
+fn recycle_all(paths: &[&Path]) -> Vec<Result<(), String>> {
+    if paths.is_empty() {
+        return vec![];
+    }
+    let (code, aborted) = shell_delete(paths);
+    paths
+        .iter()
+        .map(|path| match () {
+            _ if !path.exists() => Ok(()),
+            _ if code != 0 && !aborted && paths.len() > 1 => recycle(path),
+            _ => outcome(path, code, aborted),
+        })
+        .collect()
+}
+
+#[cfg(windows)]
+fn recycle(path: &Path) -> Result<(), String> {
+    let (code, aborted) = shell_delete(&[path]);
+    outcome(path, code, aborted)
+}
+
+#[cfg(windows)]
+fn outcome(path: &Path, code: i32, aborted: bool) -> Result<(), String> {
+    if aborted {
         return Err(tr!(
             "canceled (the file didn't fit in the Recycle Bin and wasn't deleted)",
             "cancelado (o arquivo não cabia na Lixeira e não foi apagado)",
@@ -334,8 +336,27 @@ fn recycle(_: &Path) -> Result<(), String> {
     Err(tr!("Only available on Windows in this version.", "Disponível só no Windows nesta versão.", "Disponible solo en Windows en esta versión.").into())
 }
 
+#[cfg(not(windows))]
+fn recycle_all(paths: &[&Path]) -> Vec<Result<(), String>> {
+    paths.iter().map(|path| recycle(path)).collect()
+}
+
+/// Tamanho e se está só na nuvem, lidos antes de o arquivo sair do lugar.
+fn measure(path: &Path) -> (u64, bool) {
+    let meta = std::fs::symlink_metadata(path).ok();
+    let only_cloud = meta.as_ref().is_some_and(is_cloud_only);
+    (if only_cloud { 0 } else { meta.map(|m| m.len()).unwrap_or(0) }, only_cloud)
+}
+
+enum Recycling {
+    Ready(PathBuf, u64, bool),
+    Refused(String),
+    /// O mesmo arquivo de novo na lista: vai sozinho depois do lote, como ia antes.
+    Repeated,
+}
+
 pub fn to_recycle_bin(args: &Value) -> Result<Value, String> {
-    let files = arg_list(args, "arquivos");
+    let files = parse_args::<FilesArgs>(args)?.arquivos;
     if files.is_empty() {
         return Err(tr!(
             "Missing argument \"arquivos\": the list of files to send to the Recycle Bin.",
@@ -352,18 +373,37 @@ pub fn to_recycle_bin(args: &Value) -> Result<Value, String> {
         )
         .into());
     }
-    let home = canonical(&home()).unwrap_or_else(|_| home());
     let mut moved = vec![];
     let mut cloud = vec![];
     let mut failed = vec![];
     let mut bytes = 0u64;
-    for raw in &files {
-        let result = recyclable(raw, &home).and_then(|path| {
-            let meta = std::fs::symlink_metadata(&path).ok();
-            let only_cloud = meta.as_ref().is_some_and(is_cloud_only);
-            let size = if only_cloud { 0 } else { meta.map(|m| m.len()).unwrap_or(0) };
-            recycle(&path).map(|_| (path, size, only_cloud))
-        });
+    // Confere todos antes: só os aprovados vão para a Lixeira, numa chamada só.
+    let mut seen = HashSet::new();
+    let items: Vec<Recycling> = files
+        .iter()
+        .map(|raw| match check(raw, Access::HomeFile) {
+            Ok(path) if !seen.insert(path.clone()) => Recycling::Repeated,
+            Ok(path) => {
+                let (size, only_cloud) = measure(&path);
+                Recycling::Ready(path, size, only_cloud)
+            }
+            Err(reason) => Recycling::Refused(reason),
+        })
+        .collect();
+    let ready: Vec<&Path> = items.iter().filter_map(|item| if let Recycling::Ready(path, ..) = item { Some(path.as_path()) } else { None }).collect();
+    let mut outcomes = recycle_all(&ready).into_iter();
+    for (raw, item) in files.iter().zip(items) {
+        let result = match item {
+            Recycling::Ready(path, size, only_cloud) => outcomes
+                .next()
+                .unwrap_or_else(|| Err(tr!("Windows didn't move the file", "o Windows não moveu o arquivo", "Windows no movió el archivo").into()))
+                .map(|_| (path, size, only_cloud)),
+            Recycling::Refused(reason) => Err(reason),
+            Recycling::Repeated => check(raw, Access::HomeFile).and_then(|path| {
+                let (size, only_cloud) = measure(&path);
+                recycle(&path).map(|_| (path, size, only_cloud))
+            }),
+        };
         match result {
             Ok((path, size, only_cloud)) => {
                 bytes += size;
@@ -426,7 +466,7 @@ fn other_names(target: &Path) -> impl Iterator<Item = PathBuf> + '_ {
     (2..10_000).map(move |n| dir.join(format!("{stem} ({n}){ext}")))
 }
 
-fn free_name(target: &Path) -> Option<PathBuf> {
+pub(super) fn free_name(target: &Path) -> Option<PathBuf> {
     other_names(target).find(|p| std::fs::symlink_metadata(p).is_err())
 }
 
@@ -595,58 +635,16 @@ fn copy_into(src: &Path, dest_dir: &Path, stats: &mut CopyStats, deadline: Insta
 
 /// A pasta Inicializar do Windows (deste usuário ou de todos): o que é posto lá abre sozinho a cada vez que o
 /// computador liga. As pastas físicas têm o nome em inglês mesmo no Windows em português.
-fn is_startup(dest: &Path) -> bool {
+pub(super) fn is_startup(dest: &Path) -> bool {
     let lower = format!("{}\\", dest.to_string_lossy().replace('/', "\\").to_lowercase());
     lower.contains(r"\start menu\programs\startup\")
 }
 
-/// A pasta de destino de uma cópia, conferida antes de gravar qualquer coisa: existe, é local (nem rede, nem link
-/// para a rede), não é a pasta Inicializar e fica onde as ferramentas podem mexer (fora do sistema, de AppData e
-/// das pastas ocultas e privadas, também em outros discos).
-fn copy_destination(raw: &str) -> Result<PathBuf, String> {
-    let path = user_path(raw);
-    // O mesmo caso do "Não achei" de local_real: caminho completo, local, que não existe.
-    let missing = || path.is_absolute() && !is_network(&path) && !reaches_network(&path) && canonical(&path).is_err();
-    let dest = local_real(raw).map_err(|e| {
-        if missing() {
-            let path = tidy(&path);
-            tr!(
-                format!("The destination folder {path} doesn't exist."),
-                format!("A pasta de destino {path} não existe."),
-                format!("La carpeta de destino {path} no existe.")
-            )
-        } else {
-            e
-        }
-    })?;
-    if !dest.is_dir() {
-        let dest = tidy(&dest);
-        return Err(tr!(
-            format!("The destination {dest} is not a folder."),
-            format!("O destino {dest} não é uma pasta."),
-            format!("El destino {dest} no es una carpeta.")
-        ));
-    }
-    if is_startup(&dest) {
-        return Err(tr!(
-            "For safety, I don't copy anything into the Windows Startup folder: whatever is there opens by itself every time the computer starts.",
-            "Por segurança, não copio nada para a pasta Inicializar do Windows: o que fica lá abre sozinho toda vez que o computador liga.",
-            "Por seguridad, no copio nada en la carpeta Inicio de Windows: lo que está ahí se abre solo cada vez que se enciende la computadora."
-        )
-        .into());
-    }
-    if let Some(why) = forbidden_place(&dest) {
-        return Err(tr!(
-            format!("For safety, I don't copy anything into {why}."),
-            format!("Por segurança, não copio nada para {why}."),
-            format!("Por seguridad, no copio nada en {why}.")
-        ));
-    }
-    Ok(dest)
-}
+/// Itens (arquivos ou pastas) por chamada do files_copy; o esquema diz o mesmo (`maxItems`).
+pub const MAX_COPY: usize = 500;
 
 pub fn copy(args: &Value) -> Result<Value, String> {
-    let sources = arg_list(args, "arquivos");
+    let CopyArgs { arquivos: sources, destino } = parse_args(args)?;
     if sources.is_empty() {
         return Err(tr!(
             "Missing argument \"arquivos\": the files or folders to copy.",
@@ -655,12 +653,19 @@ pub fn copy(args: &Value) -> Result<Value, String> {
         )
         .into());
     }
-    let dest = copy_destination(arg_str(args, "destino")?)?;
+    if sources.len() > MAX_COPY {
+        return Err(tr!(
+            format!("That's too many items at once: send at most {MAX_COPY} per call."),
+            format!("São muitos itens de uma vez: mande no máximo {MAX_COPY} por chamada."),
+            format!("Son demasiados elementos a la vez: envía como máximo {MAX_COPY} por llamada.")
+        ));
+    }
+    let dest = check(required(&destino, "destino")?, Access::CopyDest)?;
     let mut stats = CopyStats::default();
     let mut sources_ok = vec![];
     for raw in &sources {
         // As mesmas regras da leitura: nada de AppData, pastas ocultas ou do sistema indo parar num pen drive.
-        match readable(raw) {
+        match check(raw, Access::Read) {
             Ok(real) => sources_ok.push(real),
             Err(reason) => stats.failed.push(json!({ "arquivo": tidy(&user_path(raw)), "motivo": reason })),
         }
@@ -738,6 +743,10 @@ fn copy_paths_until(sources: &[PathBuf], dest: &Path, mut stats: CopyStats, dead
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::{
+        canonical, home,
+        paths::{copy_destination, home_file},
+    };
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("opendoo-test-{name}-{}", std::process::id()));
@@ -860,15 +869,31 @@ mod tests {
     #[test]
     fn recycle_bin_guards() {
         let home = canonical(&home()).unwrap();
-        assert!(recyclable(r"C:\Windows\win.ini", &home).is_err());
-        assert!(recyclable("~", &home).is_err());
-        assert!(recyclable("~/AppData/Local/naoexiste.txt", &home).is_err());
+        assert!(home_file(r"C:\Windows\win.ini", &home).is_err());
+        assert!(home_file("~", &home).is_err());
+        assert!(home_file("~/AppData/Local/naoexiste.txt", &home).is_err());
         // O temp fica em AppData: mesmo um arquivo de verdade lá é recusado.
         let temp = std::env::temp_dir().join(format!("opendoo-recycle-{}.txt", std::process::id()));
         std::fs::write(&temp, b"x").unwrap();
         if is_within(&canonical(&temp).unwrap(), &home) {
-            assert!(recyclable(&temp.to_string_lossy(), &home).unwrap_err().contains("AppData"));
+            assert!(home_file(&temp.to_string_lossy(), &home).unwrap_err().contains("AppData"));
         }
         let _ = std::fs::remove_file(temp);
+    }
+
+    /// Manda dois arquivos de teste para a Lixeira de verdade numa chamada só:
+    /// `cargo test --lib recycles_in_one_call -- --ignored`.
+    #[test]
+    #[cfg(windows)]
+    #[ignore]
+    fn recycles_in_one_call() {
+        let dir = std::env::temp_dir();
+        let files: Vec<PathBuf> = (0..2).map(|i| dir.join(format!("opendoo-recycle-{}-{i}.txt", std::process::id()))).collect();
+        for f in &files {
+            std::fs::write(f, b"x").unwrap();
+        }
+        let paths: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
+        assert_eq!(recycle_all(&paths), [Ok(()), Ok(())]);
+        assert!(files.iter().all(|f| !f.exists()));
     }
 }

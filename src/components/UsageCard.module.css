@@ -20,20 +20,6 @@
   font-weight: 500;
 }
 
-.link {
-  color: var(--accent-strong);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  text-decoration: none;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .link:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-}
-
 .detail {
   font-size: var(--text-sm);
 }

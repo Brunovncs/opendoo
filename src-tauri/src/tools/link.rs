@@ -13,7 +13,7 @@ use std::{
 use serde_json::{Value, json};
 use url::{Host, Url};
 
-use super::{arg_str, days_from_civil};
+use super::{UrlArgs, arg_str, days_from_civil, parse_args, required};
 
 const PAGE_CAP: usize = 200 * 1024;
 const MAX_REDIRECTS: usize = 5;
@@ -769,7 +769,7 @@ async fn follow(start: &Url) -> Visit {
 }
 
 pub fn visit(args: &Value) -> Result<Value, String> {
-    let url = parse_web_url(arg_str(args, "url")?)?;
+    let url = parse_web_url(required(&parse_args::<UrlArgs>(args)?.url, "url")?)?;
     let start = analyze(&url);
     if start.local {
         return Err(tr!(

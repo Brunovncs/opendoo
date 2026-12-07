@@ -1,0 +1,57 @@
+/* Uma ação para começar com um clique: a próxima ação de um bloco e as sugestões no fim da conversa. */
+.startCard {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-standard), transform var(--duration-instant) var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .startCard:hover {
+    border-color: var(--accent);
+  }
+}
+
+.startCard:active {
+  transform: scale(0.985);
+}
+
+.startIcon {
+  flex: none;
+  color: var(--accent);
+}
+
+.startText {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.startName {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.startArrow {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.caption {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .startCard {
+    transition: none;
+  }
+}

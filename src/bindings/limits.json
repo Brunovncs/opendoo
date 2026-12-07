@@ -1,0 +1,5 @@
+{
+  "maxStdioLine": 8388608,
+  "maxMcpOutput": 1000000,
+  "maxToolResult": 4194304
+}

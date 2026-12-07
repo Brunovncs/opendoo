@@ -1,0 +1,94 @@
+name: Canário dos agentes
+
+# Quem instala um agente pelo OpenDoo recebe a versão mais nova do fabricante, sem release do OpenDoo no meio. A cada
+# 6 h este workflow baixa cada um pelo mesmo caminho do app, roda "--version" e, no Claude Code, uma conversa em
+# stream-json contra um servidor de modelo falso local (scripts/agent-cli-canary.mjs). Sem conta e sem chave.
+# Na 2ª falha seguida abre uma issue; a primeira execução que passa a fecha. Versão quebrada: acrescente em
+# agent-blocklist.json na main, e o app deixa de oferecê-la.
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  canary:
+    name: Agentes mais novos
+    if: github.repository == 'Brunovncs/opendoo'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # Roda programas de terceiros que este repositório não compila: nada de credencial no .git.
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      # Só módulos do Node: sem npm ci, nenhum pacote do repositório roda aqui.
+      - name: Baixar e testar cada agente
+        env:
+          # Só para a API de releases do GitHub não limitar as consultas; os agentes não recebem o token.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/agent-cli-canary.mjs
+      - name: Relatório
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-cli-canary
+          path: .automation/canary/
+          if-no-files-found: ignore
+
+  alert:
+    name: Avisar quando o canário falha
+    needs: canary
+    if: always() && github.repository == 'Brunovncs/opendoo'
+    concurrency:
+      group: agent-cli-canary-alert
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - name: Abrir ou fechar a issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FAILED: ${{ needs.canary.result == 'failure' }}
+          PASSED: ${{ needs.canary.result == 'success' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Canário dos agentes falhando"
+          open=$(gh api -X GET "repos/$GH_REPO/issues" -f state=open -f creator='github-actions[bot]' -f per_page=100 \
+            --jq "[.[] | select(.title == \"$title\")][0].number // empty")
+          if [ "$FAILED" = "true" ]; then
+            [ -z "$open" ] || exit 0
+            # Uma falha solta pode ser a rede ou o registro do npm. Só a 2ª seguida abre a issue, e só essa execução:
+            # se alguém fechar a issue com o canário ainda falhando, ela fica fechada até ele passar e falhar 2 vezes.
+            failed() {
+              [ -n "$1" ] || return 1
+              count=$(gh api -X GET "repos/$GH_REPO/actions/runs/$1/jobs" \
+                --jq '[.jobs[] | select(.name == "Agentes mais novos" and .conclusion == "failure")] | length') || exit 1
+              [ "$count" != "0" ]
+            }
+            runs=$(gh api -X GET "repos/$GH_REPO/actions/workflows/canary.yml/runs" -f status=completed -f per_page=20 \
+              --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID) | .id][0:2] | map(tostring) | join(\" \")")
+            read -r previous before <<< "$runs"
+            failed "$previous" || exit 0
+            ! failed "$before" || exit 0
+            gh issue create --title "$title" --body "O canário dos agentes falhou 2 vezes seguidas. Uma versão nova de um agente pode estar quebrada para quem instala pelo OpenDoo, ou o endereço de onde o app baixa mudou. O relatório (artefato agent-cli-canary) diz o agente, a versão e o passo.
+
+          Para parar de oferecer uma versão quebrada, acrescente-a em \`agent-blocklist.json\` na main.
+
+          Execução: $RUN_URL
+
+          A próxima execução que passar fecha esta issue."
+          elif [ "$PASSED" = "true" ] && [ -n "$open" ]; then
+            gh issue close "$open" --comment "O canário voltou a passar: $RUN_URL"
+          fi

@@ -29,7 +29,7 @@ describe("novidades do CHANGELOG", () => {
 
   it("lê as seções de versão e ignora o que não foi lançado", () => {
     expect(parseChangelog(text).map(r => r.version)).toEqual(["0.5.10", "0.5.2", "0.5.1"]);
-    expect(parseChangelog(text)[1].notes).toBe("- Dois.");
+    expect(parseChangelog(text)[1]?.notes).toBe("- Dois.");
   });
 
   it("mostra todas as versões puladas, sem a anterior", () => {

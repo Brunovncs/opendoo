@@ -9,7 +9,11 @@ use std::{
 
 use serde_json::{Value, json};
 
-use super::{arg_str, clip_chars, is_cloud_only, readable, tidy, totals, user_folder, walk_tree, ymd};
+use super::{
+    Folder, arg_str, clip_chars, is_cloud_only, known,
+    paths::{Access, check},
+    tidy, totals, walk_tree, ymd,
+};
 
 const LIST_CAP: usize = 300;
 const TEXT_CAP: usize = 40_000;
@@ -23,20 +27,21 @@ const MAX_CELLS: usize = 2_000_000;
 const TABLE_READ_CAP: u64 = 50 * 1024 * 1024;
 const PDF_PAGES: usize = 300;
 const PDF_BUDGET: Duration = Duration::from_secs(25);
-const LISTED: &[&str] = &["pdf", "docx", "xlsx", "xls", "csv", "ofx", "txt", "md", "odt"];
+/// Só o que `read` sabe ler.
+const LISTED: &[&str] = &["pdf", "docx", "xlsx", "csv", "ofx", "txt", "md"];
 const PLAIN: &[&str] = &["txt", "md", "csv", "tsv", "ofx", "json", "xml", "log"];
 
 pub fn list(args: &Value) -> Result<Value, String> {
     let roots: Vec<PathBuf> = match args["pasta"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
         Some(raw) => {
-            let p = readable(raw)?;
+            let p = check(raw, Access::Read)?;
             if !p.is_dir() {
                 let p = tidy(&p);
                 return Err(tr!(format!("{p} is not a folder."), format!("{p} não é uma pasta."), format!("{p} no es una carpeta.")));
             }
             vec![p]
         }
-        None => ["Documents", "Downloads", "Desktop"].into_iter().map(user_folder).filter(|p| p.is_dir()).collect(),
+        None => [Folder::Documents, Folder::Downloads, Folder::Desktop].into_iter().map(known).filter(|p| p.is_dir()).collect(),
     };
     let mut found: Vec<(SystemTime, PathBuf, u64, bool)> = vec![];
     let mut seen = std::collections::HashSet::new();
@@ -90,7 +95,7 @@ fn extension(path: &Path) -> String {
 }
 
 pub fn read(args: &Value) -> Result<Value, String> {
-    let path = readable(arg_str(args, "arquivo")?)?;
+    let path = check(arg_str(args, "arquivo")?, Access::Read)?;
     let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
     if !meta.is_file() {
         let path = tidy(&path);
@@ -232,18 +237,17 @@ pub fn read(args: &Value) -> Result<Value, String> {
     }
     if let Value::Object(map) = &mut out {
         map.extend(extra);
-        if truncated {
-            map.insert(
-                "observacao".into(),
-                json!(tr!(
-                    format!("Text cut at the first {TEXT_CAP} characters of {chars}."),
-                    format!("Texto cortado nos primeiros {TEXT_CAP} caracteres de {chars}."),
-                    format!("Texto cortado en los primeros {TEXT_CAP} caracteres de {chars}.")
-                )),
-            );
-        }
-        if let Some(note) = note {
-            map.insert("observacao".into(), json!(note));
+        // O corte do texto e o aviso do formato valem juntos: um não apaga o outro.
+        let cut = truncated.then(|| {
+            tr!(
+                format!("Text cut at the first {TEXT_CAP} characters of {chars}."),
+                format!("Texto cortado nos primeiros {TEXT_CAP} caracteres de {chars}."),
+                format!("Texto cortado en los primeros {TEXT_CAP} caracteres de {chars}.")
+            )
+        });
+        let notes: Vec<String> = cut.into_iter().chain(note).collect();
+        if !notes.is_empty() {
+            map.insert("observacao".into(), json!(notes.join(" ")));
         }
     }
     Ok(out)
@@ -828,6 +832,13 @@ mod tests {
     use std::io::Write;
 
     use super::*;
+
+    #[test]
+    fn lists_only_what_it_reads() {
+        for kind in LISTED {
+            assert!(PLAIN.contains(kind) || ["docx", "xlsx", "pdf"].contains(kind), "{kind}");
+        }
+    }
 
     fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
         let mut buf = Cursor::new(Vec::new());

@@ -11,7 +11,7 @@ import { texts } from "@/i18n";
 
 /**
  * Agentes de IA que a pessoa já tem (ou instala) no computador. O OpenDoo roda o programa oficial com o login que a
- * própria pessoa fez nele e entrega a ação inteira; nunca pega o token da assinatura. Ver src-tauri/src/agents.rs.
+ * própria pessoa fez nele e entrega a ação inteira; nunca pega o token da assinatura. Ver src-tauri/src/agents/.
  */
 export type AgentId = "antigravity" | "claude-code" | "codex" | "copilot" | "opencode" | "cursor";
 
@@ -50,10 +50,11 @@ export interface AgentInfo {
    */
   download: { from: string; checked: boolean };
   /**
-   * Como o agente pede confirmação: `live` pergunta antes de cada comando (ACP); `after` é barrado pelo próprio
-   * agente e a pessoa libera depois (Claude Code), ou só lê até a pessoa confirmar as mudanças (Codex).
+   * Como o agente pede confirmação e recebe a liberação: `live` pergunta antes de cada comando (ACP);
+   * `allowedTools` é barrado pelo próprio agente e a pessoa libera depois, ferramenta por ferramenta (Claude Code);
+   * `elevate` só lê até a pessoa confirmar as mudanças, e então volta com as ferramentas de escrita (Codex).
    */
-  approvals: "live" | "after";
+  approvals: "live" | "allowedTools" | "elevate";
   /** Aparece primeiro, nos cartões grandes. Os outros ficam em "Mais opções". */
   featured?: boolean;
 }
@@ -179,7 +180,7 @@ export const agents: AgentInfo[] = [
       },
       checked: true,
     },
-    approvals: "after",
+    approvals: "elevate",
     featured: true,
   },
   {
@@ -249,7 +250,7 @@ export const agents: AgentInfo[] = [
       },
       checked: true,
     },
-    approvals: "after",
+    approvals: "allowedTools",
     featured: true,
   },
   {

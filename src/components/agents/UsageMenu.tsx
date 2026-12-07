@@ -107,6 +107,9 @@ function fetchUsage(id: AgentId): Promise<AgentUsage> {
 
 const stale = (id: AgentId) => Date.now() - (cache.get(id)?.at ?? 0) > FRESH_MS;
 
+/** O último uso que chegou, se está sendo perguntado de novo (o ícone gira) e o erro da última pergunta. */
+type UsageView = { data?: AgentUsage; phase: "idle" | "refreshing"; error?: string };
+
 /**
  * O botão da IA na barra lateral abre os limites do plano. O uso é perguntado ao próprio agente logo que o botão
  * aparece e de novo ao abrir, se já passou um tempo; o painel nunca espera a resposta para abrir. Nada disso gasta a
@@ -114,9 +117,7 @@ const stale = (id: AgentId) => Date.now() - (cache.get(id)?.at ?? 0) > FRESH_MS;
  */
 export function UsageMenu({ agent, className, children }: { agent: AgentInfo; className?: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const [usage, setUsage] = useState(() => cache.get(agent.id)?.usage ?? null);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useState<UsageView>(() => ({ data: cache.get(agent.id)?.usage, phase: "idle" }));
   const titleId = useId();
   const alive = useRef(true);
 
@@ -124,21 +125,16 @@ export function UsageMenu({ agent, className, children }: { agent: AgentInfo; cl
   const load = useCallback(() => {
     fetchUsage(agent.id).then(
       next => {
-        if (!alive.current) return;
-        setUsage(next);
-        setError(null);
-        setRefreshing(false);
+        if (alive.current) setView({ data: next, phase: "idle" });
       },
       reason => {
-        if (!alive.current) return;
-        setError(friendlyError(reason));
-        setRefreshing(false);
+        if (alive.current) setView(previous => ({ data: previous.data, phase: "idle", error: friendlyError(reason) }));
       },
     );
   }, [agent.id]);
 
   const refresh = () => {
-    setRefreshing(true);
+    setView(previous => ({ ...previous, phase: "refreshing" }));
     load();
   };
 
@@ -155,6 +151,8 @@ export function UsageMenu({ agent, className, children }: { agent: AgentInfo; cl
     if (next && stale(agent.id)) refresh();
   };
 
+  const { data: usage, error } = view;
+  const refreshing = view.phase === "refreshing";
   const s = t();
   return (
     <Popover open={open} onOpenChange={toggle}>
@@ -302,7 +300,7 @@ function parseReset(w: UsageWindow): Date | null {
   const now = new Date();
   const month = m[1] ? months.indexOf(m[1].toLowerCase()) : now.getMonth();
   if (month < 0) return null;
-  const hour = (Number(m[3]) % 12) + (m[5].toLowerCase() === "pm" ? 12 : 0);
+  const hour = (Number(m[3]) % 12) + (m[5]?.toLowerCase() === "pm" ? 12 : 0);
   const date = new Date(now.getFullYear(), month, m[2] ? Number(m[2]) : now.getDate(), hour, Number(m[4] ?? 0));
   // Sem ano no texto: "Jan 2" visto em dezembro é do ano que vem; só a hora, já passada, é de amanhã.
   if (m[1] && date.getTime() < now.getTime() - 86_400_000) date.setFullYear(date.getFullYear() + 1);

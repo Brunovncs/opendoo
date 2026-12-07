@@ -3,7 +3,8 @@ import { Download, RefreshCw, RotateCcw, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/arc/button/button";
 import { KeyboardPattern } from "@/components/brand/Brand";
 import { texts } from "@/i18n";
-import { dismissUpdatedNotice, downloadUpdate, installUpdate, useAppVersion, useUpdateState, type UpdateState } from "./updater";
+import { openLink } from "@/agent/bridge";
+import { dismissUnfinished, dismissUpdatedNotice, downloadUpdate, installUpdate, RELEASES_URL, useAppVersion, useInstallBlocker, useUpdateState, type UpdateState } from "./updater";
 import { releasesBetween } from "./changelog";
 import { WhatsNew } from "./WhatsNew";
 import styles from "./UpdateBar.module.css";
@@ -21,6 +22,8 @@ const t = texts({
     restarting: "Restarting…",
     failed: "The update didn't work.",
     retry: "Try again",
+    unfinished: (v: string) => `The update to version ${v} didn't finish.`,
+    installer: "Download the installer",
   },
   "pt-BR": {
     available: (v: string) => `A versão ${v} do OpenDoo está disponível.`,
@@ -34,6 +37,8 @@ const t = texts({
     restarting: "Reiniciando…",
     failed: "A atualização não deu certo.",
     retry: "Tentar de novo",
+    unfinished: (v: string) => `A atualização para a versão ${v} não terminou.`,
+    installer: "Baixar o instalador",
   },
   es: {
     available: (v: string) => `La versión ${v} de OpenDoo está disponible.`,
@@ -47,6 +52,8 @@ const t = texts({
     restarting: "Reiniciando…",
     failed: "La actualización no funcionó.",
     retry: "Intentar de nuevo",
+    unfinished: (v: string) => `La actualización a la versión ${v} no terminó.`,
+    installer: "Descargar el instalador",
   },
 });
 
@@ -62,7 +69,8 @@ const hidden = new Set<string>();
  */
 export function UpdateBar() {
   const state = useUpdateState();
-  const { version, updatedFrom } = useAppVersion();
+  const { version, updatedFrom, unfinished } = useAppVersion();
+  const blocker = useInstallBlocker();
   const [, rerender] = useState(0);
   const [notesOpen, setNotesOpen] = useState(false);
   const s = t();
@@ -122,9 +130,11 @@ export function UpdateBar() {
           <div className={styles.bar} data-ready role="status">
             <KeyboardPattern mode="still" className={styles.keys} />
             <RotateCcw size={16} strokeWidth={1.75} className={styles.icon} aria-hidden="true" />
-            <span className={styles.text}>{s.ready(state.version)}</span>
+            <span className={styles.text}>
+              {s.ready(state.version)} {blocker && <span className={styles.detail}>{blocker}</span>}
+            </span>
             <span className={styles.actions}>
-              <Button variant="secondary" size="sm" onClick={() => void installUpdate()}>
+              <Button variant="secondary" size="sm" disabled={Boolean(blocker)} onClick={() => void installUpdate()}>
                 {s.restart}
               </Button>
               {close}
@@ -158,6 +168,24 @@ export function UpdateBar() {
         );
         break;
     }
+  }
+
+  // A atualização de antes fechou o app e ele voltou na mesma versão: com nada mais a mostrar, avisa e leva ao instalador.
+  if (!bar && unfinished) {
+    bar = (
+      <div className={styles.bar} data-error role="status">
+        <RotateCcw size={16} strokeWidth={1.75} className={styles.icon} aria-hidden="true" />
+        <span className={styles.text}>{s.unfinished(unfinished)}</span>
+        <span className={styles.actions}>
+          <Button variant="secondary" size="sm" onClick={() => openLink(RELEASES_URL)}>
+            {s.installer}
+          </Button>
+          <button type="button" className={styles.close} aria-label={s.later} title={s.later} onClick={dismissUnfinished}>
+            <X size={14} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </span>
+      </div>
+    );
   }
 
   return (

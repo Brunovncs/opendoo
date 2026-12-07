@@ -11,6 +11,7 @@
 
 /* O teclado e, ao lado, o painel da tecla escolhida. */
 .workspace {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -84,9 +85,11 @@
   line-height: 1.3;
 }
 
-.key[aria-pressed="true"] {
-  outline: 2px solid var(--signature);
-  outline-offset: 3px;
+/* A tecla escolhida. Fora do foco de teclado, o contorno precisa vencer o reset global (foundation.css), que tira o
+   outline do foco de clique: sem o !important, a tecla recém-clicada não mostrava que foi escolhida. */
+.key[aria-pressed="true"]:not(:focus-visible) {
+  outline: 2px solid var(--signature) !important;
+  outline-offset: 3px !important;
 }
 
 .key[data-off] {
@@ -218,6 +221,15 @@
   min-width: 220px;
 }
 
+/* Sem espaço para o painel ao lado (teclado 480px + vão + painel 288px), ele desce com a largura toda, em vez de
+   ficar numa coluna estreita com um vazio à direita. */
+@container (max-width: 787px) {
+  .panel {
+    position: static;
+    flex: 1 1 100%;
+  }
+}
+
 @media (max-width: 760px) {
   .row {
     flex-direction: column;
@@ -226,10 +238,5 @@
   .rowLabel {
     flex: none;
     padding: 0;
-  }
-
-  .panel {
-    position: static;
-    flex: 1 1 100%;
   }
 }

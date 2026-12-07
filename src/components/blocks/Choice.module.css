@@ -1,16 +1,15 @@
-/* Bloco de escolha: o mesmo cartão dos outros blocos, com a borda de destaque das confirmações enquanto espera. */
+/* Bloco de escolha: o cartão da conversa (layout/convCard.module.css), com a borda de destaque das confirmações
+   enquanto espera. */
 .choice {
+  --conv-card-border: var(--accent);
   display: grid;
+  /* Sem o minmax, um nome sem espaços ("Filme.2016.2160p.x265.mkv") alarga a coluna e o bloco vaza do cartão. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
-  max-width: 600px;
-  padding: var(--space-5);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-panel);
-  background: var(--surface);
 }
 
 .choice[data-done] {
-  border-color: var(--border);
+  --conv-card-border: var(--border);
 }
 
 .caption {
@@ -47,28 +46,14 @@
   background: var(--surface-muted);
 }
 
+/* A cor de cada grupo (`--tone`, de index.css): a mesma na barra, no ponto do título e nos blocos marcados. */
+.barPart,
+.dot {
+  background: var(--tone, var(--text-muted));
+}
+
 .barPart {
   transition: width var(--duration-standard) var(--ease-standard);
-}
-
-.barPart[data-tone="success"],
-.dot[data-tone="success"] {
-  background: var(--success);
-}
-
-.barPart[data-tone="warning"],
-.dot[data-tone="warning"] {
-  background: var(--warning);
-}
-
-.barPart[data-tone="accent"],
-.dot[data-tone="accent"] {
-  background: var(--accent);
-}
-
-.barPart[data-tone="neutral"],
-.dot[data-tone="neutral"] {
-  background: var(--text-muted);
 }
 
 .group {
@@ -134,6 +119,7 @@
   justify-content: space-between;
   align-items: flex-start;
   gap: var(--space-2);
+  min-width: 0;
   min-height: 76px;
   padding: var(--space-3);
   border: 1px solid var(--border);
@@ -152,33 +138,15 @@
   border-color: var(--border-strong);
 }
 
-.tile:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 .tile:disabled {
   cursor: default;
 }
 
+/* Marcado, o bloco ganha a cor do grupo; o grupo neutro marca com o destaque. */
 .tile[data-on] {
+  border-color: color-mix(in srgb, var(--tone, var(--accent)) 60%, transparent);
+  background: color-mix(in srgb, var(--tone, var(--accent)) 14%, var(--surface));
   color: var(--foreground);
-}
-
-.tile[data-on][data-tone="success"] {
-  border-color: color-mix(in srgb, var(--success) 60%, transparent);
-  background: color-mix(in srgb, var(--success) 14%, var(--surface));
-}
-
-.tile[data-on][data-tone="warning"] {
-  border-color: color-mix(in srgb, var(--warning) 60%, transparent);
-  background: color-mix(in srgb, var(--warning) 14%, var(--surface));
-}
-
-.tile[data-on][data-tone="accent"],
-.tile[data-on][data-tone="neutral"] {
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
 }
 
 .tile[data-info] {
@@ -187,10 +155,30 @@
   cursor: default;
 }
 
+.tileName {
+  display: grid;
+  gap: 2px;
+  max-width: 100%;
+}
+
+/* Nomes longos de arquivo quebram em qualquer ponto e param na segunda linha; o caminho inteiro fica na dica. */
 .tileLabel {
+  display: -webkit-box;
+  overflow: hidden;
   font-size: var(--text-sm);
   font-weight: 500;
   line-height: 1.3;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.tilePlace {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tileSize {
@@ -220,8 +208,15 @@
   cursor: pointer;
 }
 
-.row:hover {
-  background: var(--surface-muted);
+/* Depois de aplicado, a linha não reage ao mouse: não há mais o que marcar. */
+.row:has(:disabled) {
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .row:not(:has(:disabled)):hover {
+    background: var(--surface-muted);
+  }
 }
 
 .row[data-on] {
@@ -237,8 +232,7 @@
   cursor: pointer;
 }
 
-.check:disabled,
-.check:disabled + .rowText {
+.check:disabled {
   cursor: default;
 }
 
@@ -252,6 +246,7 @@
 .rowLabel {
   font-size: var(--text-sm);
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 .rowSize {
@@ -287,6 +282,20 @@
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
+}
+
+.doneRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barPart,
+  .tile {
+    transition: none;
+  }
 }

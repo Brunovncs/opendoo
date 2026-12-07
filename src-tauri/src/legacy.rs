@@ -35,6 +35,18 @@ mod tests {
         assert_eq!(conf["identifier"], IDENTIFIER);
     }
 
+    /// O perfil de desenvolvimento (`npm run tauri:dev`) tem outro identificador: outras pastas, outra instância única
+    /// e outras chaves no cofre. O `--config` troca a lista de janelas inteira, então fora o título ela é a mesma.
+    #[test]
+    fn dev_profile_is_separate() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let dev: serde_json::Value = serde_json::from_str(include_str!("../tauri.dev.conf.json")).unwrap();
+        assert!(dev["identifier"].as_str().is_some_and(|id| id != IDENTIFIER && id != OLD_IDENTIFIER));
+        let mut window = dev["app"]["windows"][0].clone();
+        window["title"] = conf["app"]["windows"][0]["title"].clone();
+        assert_eq!(window, conf["app"]["windows"][0]);
+    }
+
     #[test]
     fn moves_only_when_the_new_folder_is_missing() {
         let base = std::env::temp_dir().join(format!("opendoo-legacy-{}", std::process::id()));

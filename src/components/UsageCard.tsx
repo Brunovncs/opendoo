@@ -4,6 +4,7 @@ import { formatUsd } from "@/lib/format";
 import { href } from "@/lib/router";
 import { useStoreSelector } from "@/state/context";
 import { describeVia, monthSpend, usageSummary } from "@/state/metering";
+import page from "@/components/layout/page.module.css";
 import styles from "./UsageCard.module.css";
 
 const t = texts({
@@ -40,7 +41,7 @@ export function UsageCard() {
     <section className={styles.card} aria-label={s.label}>
       <div className={styles.head}>
         <span className={styles.via}>{describeVia(c)}</span>
-        <a className={styles.link} href={href({ name: "connect" })}>
+        <a className={page.link} href={href({ name: "connect" })}>
           {s.change}
         </a>
       </div>

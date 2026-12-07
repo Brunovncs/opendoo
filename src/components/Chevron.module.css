@@ -1,0 +1,17 @@
+.chevron {
+  transition: transform var(--duration-standard) var(--ease-standard);
+}
+
+.chevron[data-speed="fast"] {
+  transition-duration: var(--duration-fast);
+}
+
+.chevron[data-open="true"] {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}

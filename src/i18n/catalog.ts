@@ -21,7 +21,7 @@ export interface ActionText {
   input?: InputFieldText;
 }
 
-export interface McpText {
+interface McpText {
   name: string;
   description: string;
   /** As mesmas chaves das `labels` em português. */
@@ -36,41 +36,23 @@ export interface CatalogText {
   collections: Record<string, { name: string; description: string }>;
 }
 
-type Snapshot = {
-  categories: Map<string, string>;
-  passwordField: InputFieldText;
-  mcps: Map<string, McpText>;
-  actions: Map<string, ActionText>;
-  collections: Map<string, { name: string; description: string }>;
-};
-
 const inputText = (f: InputField): InputFieldText => ({ title: f.title, detail: f.detail, label: f.label, placeholder: f.placeholder, submitLabel: f.submitLabel, note: f.note });
 
 /** O português original, guardado antes da primeira troca. */
-let original: Snapshot | null = null;
+let original: CatalogText | null = null;
 
-function snapshot(): Snapshot {
+function snapshot(): CatalogText {
   return {
-    categories: new Map(categories.map(c => [c.id, c.name])),
+    categories: Object.fromEntries(categories.map(c => [c.id, c.name])) as Record<CategoryId, string>,
     passwordField: inputText(passwordField),
-    mcps: new Map(mcps.map(m => [m.id, { name: m.name, description: m.description, labels: m.labels && { ...m.labels } }])),
-    actions: new Map(
+    mcps: Object.fromEntries(mcps.map(m => [m.id, { name: m.name, description: m.description, labels: m.labels && { ...m.labels } }])),
+    actions: Object.fromEntries(
       actions.map(a => [
         a.id,
         { name: a.name, summary: a.summary, description: a.description, steps: [...a.steps], can: [...a.can], never: [...a.never], tags: [...a.tags], input: a.input && inputText(a.input) },
       ]),
     ),
-    collections: new Map(collections.map(c => [c.id, { name: c.name, description: c.description }])),
-  };
-}
-
-function toText(snap: Snapshot): CatalogText {
-  return {
-    categories: Object.fromEntries(snap.categories) as Record<CategoryId, string>,
-    passwordField: snap.passwordField,
-    mcps: Object.fromEntries(snap.mcps),
-    actions: Object.fromEntries(snap.actions),
-    collections: Object.fromEntries(snap.collections),
+    collections: Object.fromEntries(collections.map(c => [c.id, { name: c.name, description: c.description }])),
   };
 }
 
@@ -94,17 +76,19 @@ function applyAction(action: Action, text: ActionText | undefined) {
 }
 
 /** Põe os textos do catálogo no idioma pedido. O português volta do original guardado. */
-export function applyCatalogLanguage(lang: Lang, translations: Record<Exclude<Lang, "pt-BR">, CatalogText>) {
+export function applyCatalogLanguage(lang: Lang, translation: CatalogText | null) {
   original ??= snapshot();
-  const text = lang === "pt-BR" ? toText(original) : translations[lang];
-  for (const c of categories) c.name = text.categories[c.id] || (original.categories.get(c.id) ?? c.name);
+  const text = lang === "pt-BR" || !translation ? original : translation;
+  for (const c of categories) c.name = text.categories[c.id] || original.categories[c.id] || c.name;
   setInput(passwordField, text.passwordField);
   for (const m of mcps) {
     const t = text.mcps[m.id];
     if (!t) continue;
     m.name = t.name;
     m.description = t.description;
-    if (m.labels && t.labels) m.labels = { ...m.labels, ...t.labels };
+    // Parte sempre do português: trocando de idioma não sobra rótulo do anterior.
+    const labels = original.mcps[m.id]?.labels;
+    if (labels || t.labels) m.labels = { ...labels, ...t.labels };
   }
   for (const a of actions) applyAction(a, text.actions[a.id]);
   for (const c of collections) {
