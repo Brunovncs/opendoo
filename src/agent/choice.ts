@@ -15,28 +15,53 @@ const t = texts({
   en: {
     note: (picked: string, result: string) =>
       `[OpenDoo note: in the plan block on screen the person picked ${picked}, and OpenDoo already ran pc_preview and pc_apply with exactly that. Don't apply it again. pc_apply returned: ${result}]`,
-    noAgenticdisk: "agenticdisk isn't in this version of OpenDoo.",
+    recycleNote: (picked: string, result: string) =>
+      `[OpenDoo note: in the files block on screen the person picked ${picked}, and OpenDoo already sent exactly those to the Recycle Bin with files_to_recycle_bin. Don't do it again. It returned: ${result}]`,
+    noTool: "This tool isn't in this version of OpenDoo.",
   },
   "pt-BR": {
     note: (picked: string, result: string) =>
       `[Nota do OpenDoo: no bloco do plano na tela a pessoa marcou ${picked}, e o OpenDoo já rodou pc_preview e pc_apply com exatamente isso. Não aplique de novo. O pc_apply devolveu: ${result}]`,
-    noAgenticdisk: "O agenticdisk não está nesta versão do OpenDoo.",
+    recycleNote: (picked: string, result: string) =>
+      `[Nota do OpenDoo: no bloco de arquivos na tela a pessoa marcou ${picked}, e o OpenDoo já mandou exatamente esses para a Lixeira com files_to_recycle_bin. Não faça de novo. Devolveu: ${result}]`,
+    noTool: "Esta ferramenta não está nesta versão do OpenDoo.",
   },
   es: {
     note: (picked: string, result: string) =>
       `[Nota de OpenDoo: en el bloque del plan en pantalla la persona marcó ${picked}, y OpenDoo ya ejecutó pc_preview y pc_apply con exactamente eso. No lo apliques de nuevo. pc_apply devolvió: ${result}]`,
-    noAgenticdisk: "agenticdisk no está en esta versión de OpenDoo.",
+    recycleNote: (picked: string, result: string) =>
+      `[Nota de OpenDoo: en el bloque de archivos en pantalla la persona marcó ${picked}, y OpenDoo ya envió exactamente esos a la Papelera con files_to_recycle_bin. No lo hagas de nuevo. Devolvió: ${result}]`,
+    noTool: "Esta herramienta no está en esta versión de OpenDoo.",
   },
 });
 
-/** O resultado do pc_apply que vai na nota para a IA: o bastante para ela responder perguntas depois. */
+/** O resultado que vai na nota para a IA: o bastante para ela responder perguntas depois. */
 const MAX_NOTE_RESULT = 4_000;
 
 /**
- * O que já foi aplicado de um plano nesta conversa: os ids da prévia de cada pc_apply que deu certo, por quem quer que
- * tenha chamado (o bloco ou a própria IA). O bloco de escolha se fecha com isso, sem estado próprio.
+ * O que já foi aplicado de um bloco nesta conversa, por quem quer que tenha chamado (o bloco ou a própria IA). O bloco
+ * de escolha se fecha com isso, sem estado próprio.
  */
-export function appliedFrom(messages: RunMessage[], plan: string): { ids: string[]; result: Record<string, unknown> } | null {
+export function appliedFrom(messages: RunMessage[], visual: ChoiceVisual): Applied | null {
+  return visual.mcpId === "file-scout" ? recycledFrom(messages, visual) : planApplied(messages, visual.plan);
+}
+
+type Applied = { ids: string[]; result: Record<string, unknown> };
+
+/** Os arquivos do bloco que já foram para a Lixeira: os caminhos que o files_to_recycle_bin diz ter movido. */
+function recycledFrom(messages: RunMessage[], visual: ChoiceVisual): Applied | null {
+  const items = new Set(visual.groups.flatMap(g => g.items.map(i => i.id)));
+  for (const m of messages) {
+    if (m.kind !== "step" || m.status !== "done" || m.tool?.mcpId !== "file-scout" || m.tool.name !== "files_to_recycle_bin") continue;
+    const r = record(m.tool.result);
+    const moved = ids(r.movidos).filter(path => items.has(path));
+    if (moved.length) return { ids: moved, result: r };
+  }
+  return null;
+}
+
+/** Os ids da prévia de cada pc_apply que deu certo no plano. */
+function planApplied(messages: RunMessage[], plan: string): Applied | null {
   const tokens = new Map<string, string[]>();
   let last: string[] = [];
   for (const m of messages) {
@@ -60,8 +85,8 @@ export function appliedFrom(messages: RunMessage[], plan: string): { ids: string
 export const canChoose = (run: Run) => !isActive(run.status) && canResume(run.status);
 
 /**
- * Aplica o que a pessoa marcou no bloco: prévia e aplicação direto no agenticdisk, sem passar pela IA. Marcar e
- * clicar é a confirmação; a prévia fica no passo, com o texto exato, e a IA recebe uma nota na próxima mensagem.
+ * Aplica o que a pessoa marcou no bloco, sem passar pela IA: no agenticdisk, prévia e aplicação; no file-scout, a
+ * Lixeira. Marcar e clicar é a confirmação; a IA recebe uma nota na próxima mensagem.
  */
 export async function applyChoice(runId: string, visual: ChoiceVisual, picked: { id: string; label: string }[]): Promise<void> {
   const run = runOf(runId);
@@ -70,15 +95,19 @@ export async function applyChoice(runId: string, visual: ChoiceVisual, picked: {
   const control = begin(runId);
   const mcp = mcpById.get(visual.mcpId);
   try {
-    if (!mcp) throw new Error(t().noAgenticdisk);
+    if (!mcp) throw new Error(t().noTool);
     await startMcp(mcp);
-    const preview = await step(control, "pc_preview", { plan: visual.plan, actions: picked.map(p => p.id) });
-    const token = str(record(preview).token);
-    if (!control.aborted && token) {
-      const result = await step(control, "pc_apply", { token });
-      const text = JSON.stringify(result);
-      const note = t().note(picked.map(p => p.label).join(", "), text.length > MAX_NOTE_RESULT ? `${text.slice(0, MAX_NOTE_RESULT)}...` : text);
-      save(control, { note });
+    const labels = picked.map(p => p.label).join(", ");
+    if (visual.mcpId === "file-scout") {
+      const result = await step(control, visual.mcpId, "files_to_recycle_bin", { arquivos: picked.map(p => p.id) });
+      save(control, { note: t().recycleNote(labels, clipped(result)) });
+    } else {
+      const preview = await step(control, visual.mcpId, "pc_preview", { plan: visual.plan, actions: picked.map(p => p.id) });
+      const token = str(record(preview).token);
+      if (!control.aborted && token) {
+        const result = await step(control, visual.mcpId, "pc_apply", { token });
+        save(control, { note: t().note(labels, clipped(result)) });
+      }
     }
   } catch {
     /* o passo que falhou já está na conversa */
@@ -89,16 +118,21 @@ export async function applyChoice(runId: string, visual: ChoiceVisual, picked: {
 /** O erro já foi gravado no passo. */
 class Recorded extends Error {}
 
-/** Uma chamada ao agenticdisk como passo da conversa, igual às da IA. Falhou: o passo mostra o erro e a promessa rejeita. */
-async function step(control: Control, name: string, args: Record<string, unknown>): Promise<unknown> {
-  const mcp = mcpById.get("agenticdisk");
+function clipped(result: unknown): string {
+  const text = JSON.stringify(result);
+  return text.length > MAX_NOTE_RESULT ? `${text.slice(0, MAX_NOTE_RESULT)}...` : text;
+}
+
+/** Uma chamada ao MCP como passo da conversa, igual às da IA. Falhou: o passo mostra o erro e a promessa rejeita. */
+async function step(control: Control, mcpId: string, name: string, args: Record<string, unknown>): Promise<unknown> {
+  const mcp = mcpById.get(mcpId);
   const label = mcp?.labels?.[name] ?? name;
   const id = uid("step");
-  append(control.runId, { id, kind: "step", label, detail: name, status: "running", tool: { name, args, source: "mcp", mcpId: "agenticdisk" } });
+  append(control.runId, { id, kind: "step", label, detail: name, status: "running", tool: { name, args, source: "mcp", mcpId } });
   const t0 = performance.now();
-  const trace = (result: unknown): ToolTrace => ({ name, args, source: "mcp", mcpId: "agenticdisk", result, ms: Math.round(performance.now() - t0) });
+  const trace = (result: unknown): ToolTrace => ({ name, args, source: "mcp", mcpId, result, ms: Math.round(performance.now() - t0) });
   try {
-    const out = await mcpCall("agenticdisk", name, args);
+    const out = await mcpCall(mcpId, name, args);
     const parsed = parse(out);
     if (out.isError) {
       update(control.runId, id, { type: "stepFailed", tool: trace(parsed) });
@@ -106,7 +140,7 @@ async function step(control: Control, name: string, args: Record<string, unknown
     }
     // A prévia pedida pelo bloco repetiria a lista que a pessoa acabou de marcar: fica só o texto exato (`confirm`).
     const kept = name === "pc_preview" ? withoutLines(parsed) : parsed;
-    const visuals = mcpVisuals("agenticdisk", name, kept);
+    const visuals = mcpVisuals(mcpId, name, kept);
     update(control.runId, id, { type: "stepDone", tool: { ...trace(kept), ...(visuals.length ? { visuals } : {}) } });
     return parsed;
   } catch (error) {

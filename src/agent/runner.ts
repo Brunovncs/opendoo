@@ -27,7 +27,7 @@ const t = texts({
     drawn: (questions: boolean) =>
       `The person is already seeing this result in panels on screen, with names in English, sizes and whether it's safe. Don't repeat the list item by item or make a table of it, and never show ids like a1 or a12. Summarize in a few sentences and highlight what needs a decision.${questions ? " The result includes questions: ask the person those questions and let them choose." : ""}`,
     choiceNote:
-      "OpenDoo shows this plan to the person as a block where they check what to do and press one button; OpenDoo then runs pc_preview and pc_apply itself. Don't list the items, don't ask the plan's questions and don't call pc_preview or pc_apply. Write at most one short sentence, only if something isn't in the block, and end your turn.",
+      "OpenDoo shows these items to the person as a block where they check what to do and press one button; OpenDoo then does it itself (pc_preview and pc_apply, or files_to_recycle_bin). Don't list the items, don't ask which ones and don't call those tools for them. Write at most one short sentence, only if something isn't in the block, and end your turn.",
     note: (text: string) => `[OpenDoo note: ${text}]`,
     localModel: "local model",
     localFailed: "The local AI couldn't continue",
@@ -100,7 +100,7 @@ const t = texts({
     drawn: (questions: boolean) =>
       `A pessoa já está vendo este resultado em quadros na tela, com os nomes em português, tamanhos e se é seguro. Não repita a lista item por item nem faça tabela dela, e nunca mostre ids como a1 ou a12. Resuma em poucas frases e destaque o que pede decisão.${questions ? " O resultado traz perguntas: faça essas perguntas à pessoa e deixe que ela escolha." : ""}`,
     choiceNote:
-      "O OpenDoo mostra este plano à pessoa como um bloco em que ela marca o que fazer e aperta um botão; depois o próprio OpenDoo roda pc_preview e pc_apply. Não liste os itens, não faça as perguntas do plano e não chame pc_preview nem pc_apply. Escreva no máximo uma frase curta, só se algo não estiver no bloco, e encerre a sua vez.",
+      "O OpenDoo mostra estes itens à pessoa como um bloco em que ela marca o que fazer e aperta um botão; depois o próprio OpenDoo faz (pc_preview e pc_apply, ou files_to_recycle_bin). Não liste os itens, não pergunte quais e não chame essas ferramentas para eles. Escreva no máximo uma frase curta, só se algo não estiver no bloco, e encerre a sua vez.",
     note: (text: string) => `[Nota do OpenDoo: ${text}]`,
     localModel: "modelo local",
     localFailed: "A IA local não conseguiu continuar",
@@ -173,7 +173,7 @@ const t = texts({
     drawn: (questions: boolean) =>
       `La persona ya está viendo este resultado en recuadros en la pantalla, con los nombres en español, tamaños y si es seguro. No repitas la lista punto por punto ni hagas una tabla con ella, y nunca muestres ids como a1 o a12. Resume en pocas frases y destaca lo que requiere una decisión.${questions ? " El resultado trae preguntas: hazle esas preguntas a la persona y deja que ella elija." : ""}`,
     choiceNote:
-      "OpenDoo le muestra este plan a la persona como un bloque en el que marca qué hacer y pulsa un botón; luego el propio OpenDoo ejecuta pc_preview y pc_apply. No enumeres los elementos, no hagas las preguntas del plan y no llames a pc_preview ni a pc_apply. Escribe como mucho una frase corta, solo si algo no está en el bloque, y termina tu turno.",
+      "OpenDoo le muestra estos elementos a la persona como un bloque en el que marca qué hacer y pulsa un botón; luego el propio OpenDoo lo hace (pc_preview y pc_apply, o files_to_recycle_bin). No enumeres los elementos, no preguntes cuáles y no llames a esas herramientas para ellos. Escribe como mucho una frase corta, solo si algo no está en el bloque, y termina tu turno.",
     note: (text: string) => `[Nota de OpenDoo: ${text}]`,
     localModel: "modelo local",
     localFailed: "La IA local no pudo continuar",

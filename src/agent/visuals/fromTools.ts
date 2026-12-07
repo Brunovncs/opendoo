@@ -1,4 +1,4 @@
-import type { Tone, Visual } from "@/data/types";
+import type { ChoiceGroup, ChoiceItem, Tone, Visual } from "@/data/types";
 import { locale, texts } from "@/i18n";
 import { agenticdiskVisuals } from "./fromAgenticdisk";
 import { openMeteoVisuals } from "./fromOpenMeteo";
@@ -27,6 +27,14 @@ const t = texts({
     measuredTotal: (size: string) => `${size} adding up the measured folders`,
     largestFiles: "Largest files",
     unusedFor: (days: number) => ` · unused for ${days} days`,
+    oldInstallers: "Old installers in Downloads",
+    oldInstallersHint: "Downloaded more than 90 days ago.",
+    bigFiles: "Your largest files",
+    bigFilesHint: "Nothing here comes checked.",
+    untouched: (days: number) => `untouched for ${days} days`,
+    inRecycleBin: (n: number, size: string) => `${n === 1 ? "1 file" : `${n} files`} in the Recycle Bin${size ? ` · ${size}` : ""}`,
+    spaceComesBack: "The space comes back when you empty the Recycle Bin. Until then, you can restore them.",
+    notMoved: (n: number) => (n === 1 ? "1 file couldn't be moved." : `${n} files couldn't be moved.`),
     timeToInternet: "Time to reach the internet",
     failedOf: (fails: number, tries: number) => `${fails} of ${tries} failed`,
     average: (ms: number) => `${ms} ms on average`,
@@ -55,6 +63,14 @@ const t = texts({
     measuredTotal: (size: string) => `${size} somando as pastas medidas`,
     largestFiles: "Maiores arquivos",
     unusedFor: (days: number) => ` · sem uso há ${days} dias`,
+    oldInstallers: "Instaladores antigos em Downloads",
+    oldInstallersHint: "Baixados há mais de 90 dias.",
+    bigFiles: "Seus maiores arquivos",
+    bigFilesHint: "Nada aqui vem marcado.",
+    untouched: (days: number) => `sem mudar há ${days} dias`,
+    inRecycleBin: (n: number, size: string) => `${n === 1 ? "1 arquivo" : `${n} arquivos`} na Lixeira${size ? ` · ${size}` : ""}`,
+    spaceComesBack: "O espaço volta quando você esvaziar a Lixeira. Até lá, dá para restaurar.",
+    notMoved: (n: number) => (n === 1 ? "1 arquivo não pôde ser movido." : `${n} arquivos não puderam ser movidos.`),
     timeToInternet: "Tempo até a internet",
     failedOf: (fails: number, tries: number) => `${fails} de ${tries} falharam`,
     average: (ms: number) => `${ms} ms em média`,
@@ -83,6 +99,14 @@ const t = texts({
     measuredTotal: (size: string) => `${size} sumando las carpetas medidas`,
     largestFiles: "Archivos más grandes",
     unusedFor: (days: number) => ` · sin uso hace ${days} días`,
+    oldInstallers: "Instaladores viejos en Descargas",
+    oldInstallersHint: "Descargados hace más de 90 días.",
+    bigFiles: "Tus archivos más grandes",
+    bigFilesHint: "Nada aquí viene marcado.",
+    untouched: (days: number) => `sin cambios hace ${days} días`,
+    inRecycleBin: (n: number, size: string) => `${n === 1 ? "1 archivo" : `${n} archivos`} en la Papelera${size ? ` · ${size}` : ""}`,
+    spaceComesBack: "El espacio vuelve cuando vacíes la Papelera. Hasta entonces, puedes restaurarlos.",
+    notMoved: (n: number) => (n === 1 ? "1 archivo no se pudo mover." : `${n} archivos no se pudieron mover.`),
     timeToInternet: "Tiempo hasta internet",
     failedOf: (fails: number, tries: number) => `${fails} de ${tries} fallaron`,
     average: (ms: number) => `${ms} ms en promedio`,
@@ -107,6 +131,8 @@ function builtinVisuals(name: string, result: unknown): Visual[] {
       return stability(r);
     case "files_scan":
       return files(r);
+    case "files_to_recycle_bin":
+      return recycled(r);
     case "net_ping":
       return ping(r);
     default:
@@ -131,6 +157,7 @@ export function mcpVisuals(mcpId: string, name: string, result: unknown): Visual
 const arr = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === "object") : []);
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const str = (v: unknown) => (typeof v === "string" ? v : "");
+const record = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const gb = (v: number) => `${v.toLocaleString(locale(), { maximumFractionDigits: v < 100 ? 1 : 0 })} GB`;
 const usedTone = (pct: number): Tone => (pct >= 90 ? "danger" : pct >= 75 ? "warning" : "success");
 
@@ -215,6 +242,8 @@ function files(r: Record<string, unknown>): Visual[] {
       segments: folders.map(f => ({ label: f.label, value: f.value, tone: f.temp ? "success" : "accent" })),
     });
   }
+  const choice = fileChoice(r);
+  if (choice) return [...out, choice];
   const big = arr(r.maiores_arquivos).slice(0, 4);
   if (big.length) {
     out.push({
@@ -228,6 +257,49 @@ function files(r: Record<string, unknown>): Visual[] {
     });
   }
   return out;
+}
+
+const fileLabel = (path: string) => path.split(/[\\/]/).pop() || path;
+
+/**
+ * Os instaladores antigos e os maiores arquivos do files_scan como bloco de escolha: o OpenDoo manda para a Lixeira o
+ * que estiver marcado. Só os instaladores de verdade (exe, msi) vêm marcados; compactados e imagens de disco podem
+ * guardar coisa da pessoa, e os maiores arquivos são dela.
+ */
+function fileChoice(r: Record<string, unknown>): Visual | null {
+  const x = t();
+  const installers: ChoiceItem[] = arr(record(r.instaladores_antigos_em_downloads).arquivos)
+    .map(f => {
+      const path = str(f.caminho);
+      return { id: path, label: fileLabel(path), meta: path, gb: num(f.tamanho_mb) / 1024, checked: /\.(exe|msi)$/i.test(path) };
+    })
+    .filter(f => f.id);
+  const seen = new Set(installers.map(i => i.id));
+  const big: ChoiceItem[] = arr(r.maiores_arquivos)
+    .map(f => {
+      const path = str(f.arquivo);
+      const days = num(f.dias_sem_mudar);
+      return { id: path, label: fileLabel(path), meta: [path, days > 90 ? x.untouched(days) : ""].filter(Boolean).join(" · "), gb: num(f.tamanho_gb), checked: false };
+    })
+    .filter(f => f.id && !seen.has(f.id));
+  const groups: ChoiceGroup[] = [
+    { title: x.oldInstallers, hint: x.oldInstallersHint, tone: "success", items: installers },
+    { title: x.bigFiles, hint: x.bigFilesHint, tone: "accent", personal: true, items: big },
+  ];
+  const shown = groups.filter(g => g.items.length);
+  if (!shown.length) return null;
+  return { type: "choice", mcpId: "file-scout", plan: "files_scan", goal: "space", layout: "tiles", groups: shown };
+}
+
+function recycled(r: Record<string, unknown>): Visual[] {
+  const x = t();
+  const moved = Array.isArray(r.movidos) ? r.movidos.length : 0;
+  const failed = arr(r.falhas).length;
+  if (!moved && !failed) return [];
+  const mb = num(r.liberado_mb);
+  const amount = mb >= 1024 ? gb(mb / 1024) : mb > 0 ? `${Math.max(1, Math.round(mb)).toLocaleString(locale())} MB` : "";
+  const detail = [moved ? x.spaceComesBack : "", failed ? x.notMoved(failed) : ""].filter(Boolean).join(" ");
+  return [{ type: "verdict", tone: failed ? "warning" : "success", title: x.inRecycleBin(moved, amount), detail }];
 }
 
 function ping(r: Record<string, unknown>): Visual[] {

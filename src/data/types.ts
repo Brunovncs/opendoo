@@ -74,7 +74,7 @@ export type Visual =
  */
 export interface ChoiceVisual {
   type: "choice";
-  mcpId: "agenticdisk";
+  mcpId: "agenticdisk" | "file-scout";
   plan: string;
   goal: string;
   layout: "tiles" | "list";

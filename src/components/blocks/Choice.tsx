@@ -14,6 +14,8 @@ import styles from "./Choice.module.css";
 const t = texts({
   en: {
     free: (size: string) => `Free up ${size}`,
+    recycle: (size: string) => `Send ${size} to the Recycle Bin`,
+    recycleCount: (n: number) => (n === 1 ? "Send 1 file to the Recycle Bin" : `Send ${n} files to the Recycle Bin`),
     apply: (n: number) => (n === 1 ? "Apply 1 change" : `Apply ${n} changes`),
     pickSomething: "Pick what can go",
     picked: (n: number, total: number) => `${n} of ${total} checked`,
@@ -29,6 +31,8 @@ const t = texts({
   },
   "pt-BR": {
     free: (size: string) => `Liberar ${size}`,
+    recycle: (size: string) => `Mandar ${size} para a Lixeira`,
+    recycleCount: (n: number) => (n === 1 ? "Mandar 1 arquivo para a Lixeira" : `Mandar ${n} arquivos para a Lixeira`),
     apply: (n: number) => (n === 1 ? "Aplicar 1 mudança" : `Aplicar ${n} mudanças`),
     pickSomething: "Marque o que pode sair",
     picked: (n: number, total: number) => `${n} de ${total} marcados`,
@@ -44,6 +48,8 @@ const t = texts({
   },
   es: {
     free: (size: string) => `Liberar ${size}`,
+    recycle: (size: string) => `Enviar ${size} a la Papelera`,
+    recycleCount: (n: number) => (n === 1 ? "Enviar 1 archivo a la Papelera" : `Enviar ${n} archivos a la Papelera`),
     apply: (n: number) => (n === 1 ? "Aplicar 1 cambio" : `Aplicar ${n} cambios`),
     pickSomething: "Marca lo que puede irse",
     picked: (n: number, total: number) => `${n} de ${total} marcados`,
@@ -78,7 +84,7 @@ export function ChoiceView({ visual, runId }: { visual: ChoiceVisual; runId: str
   const all = useMemo(() => visual.groups.flatMap(g => g.items), [visual]);
   const [picked, setPicked] = useState(() => new Set(all.filter(i => i.checked).map(i => i.id)));
   const messages = useStoreSelector(state => state.runs.find(r => r.id === runId)?.messages);
-  const applied = useMemo(() => (messages ? appliedFrom(messages, visual.plan) : null), [messages, visual.plan]);
+  const applied = useMemo(() => (messages ? appliedFrom(messages, visual) : null), [messages, visual]);
   const ready = useStoreSelector(state => {
     const run = state.runs.find(r => r.id === runId);
     return Boolean(run && canChoose(run));
@@ -102,7 +108,17 @@ export function ChoiceView({ visual, runId }: { visual: ChoiceVisual; runId: str
   const later = on.filter(i => i.script);
   const laterGb = sum(later);
   const listed = sum(all);
-  const cta = !on.length ? s.pickSomething : tiles && marked >= 0.01 ? s.free(size(marked)) : s.apply(on.length);
+  // A Lixeira não libera o disco até ser esvaziada: o botão não promete espaço.
+  const recycle = visual.mcpId === "file-scout";
+  const cta = !on.length
+    ? s.pickSomething
+    : recycle
+      ? marked >= 0.01
+        ? s.recycle(size(marked))
+        : s.recycleCount(on.length)
+      : tiles && marked >= 0.01
+        ? s.free(size(marked))
+        : s.apply(on.length);
   const script = done ? String(applied!.result.script ?? "") : "";
   const adminInScript = on.some(i => i.admin);
 

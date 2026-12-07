@@ -59,7 +59,7 @@ export const part: Pick<CatalogText, "collections"> & { actions: Record<string, 
         "The AI measures Downloads, Documents, Pictures, Videos, Music and the Desktop and shows the biggest files and old installers (files you downloaded to install a program and don't need anymore). You choose what to remove, and everything goes to the Recycle Bin, where you can restore it. Works without installing anything. For caches and Windows files, use Safe disk cleanup.",
       steps: [
         "Use files_scan to measure the personal folders and find the biggest files and old installers in Downloads, with the path of each one.",
-        "Show what takes up the most space, with size and date, and say what looks safe to remove and why.",
+        "The files show up in a block where I check what goes to the Recycle Bin. Say in one sentence which folder weighs the most and what looks safe to remove, without listing the files.",
         "Only use files_to_recycle_bin on the files I choose, using the paths exactly as files_scan showed them. Nothing is deleted for good: it goes to the Recycle Bin.",
       ],
       can: ["See the size and date of the files in your folders", "Move the files you choose to the Recycle Bin"],

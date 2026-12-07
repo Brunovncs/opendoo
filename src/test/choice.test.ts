@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mcpToolOf, mcpTrace } from "@/agent/agentRunner";
 import { appliedFrom } from "@/agent/choice";
 import { agenticdiskVisuals } from "@/agent/visuals/fromAgenticdisk";
+import { mcpVisuals } from "@/agent/visuals/fromTools";
 import type { ChoiceVisual } from "@/data/types";
 import type { RunMessage } from "@/state/types";
 
@@ -84,7 +85,46 @@ describe("bloco de escolha do plano", () => {
   });
 });
 
-const step = (name: string, args: unknown, result: unknown): RunMessage => ({ id: name, kind: "step", label: name, status: "done", tool: { name, args, result, source: "mcp", mcpId: "agenticdisk" } });
+const step = (name: string, args: unknown, result: unknown, mcpId = "agenticdisk"): RunMessage => ({ id: name, kind: "step", label: name, status: "done", tool: { name, args, result, source: "mcp", mcpId } });
+const plan = (id: string): ChoiceVisual => ({ type: "choice", mcpId: "agenticdisk", plan: id, goal: "space", layout: "tiles", groups: [] });
+
+// O formato do files_scan (src-tauri/src/tools.rs), com caminhos inventados.
+const scan = {
+  pastas: [{ pasta: "Downloads", caminho: "~\\Downloads", tamanho_gb: 12.4, arquivos: 300, so_na_nuvem_gb: 0, contagem_parcial: false }],
+  maiores_arquivos: [
+    { arquivo: "~\\Videos\\viagem.mp4", tamanho_gb: 3.2, dias_sem_mudar: 400 },
+    { arquivo: "~\\Downloads\\jogo-setup.exe", tamanho_gb: 1.1, dias_sem_mudar: 200 },
+  ],
+  instaladores_antigos_em_downloads: {
+    quantidade: 2,
+    tamanho_gb: 1.3,
+    arquivos: [
+      { caminho: "~\\Downloads\\jogo-setup.exe", tamanho_mb: 1126.4, modificado: "2026-05-01" },
+      { caminho: "~\\Downloads\\fotos.zip", tamanho_mb: 204.8, modificado: "2026-01-10" },
+    ],
+  },
+};
+const fileChoiceOf = () => mcpVisuals("file-scout", "files_scan", scan).find((v): v is ChoiceVisual => v.type === "choice")!;
+
+describe("bloco de arquivos do files_scan", () => {
+  it("instaladores e maiores arquivos viram blocos; só exe e msi vêm marcados", () => {
+    const choice = fileChoiceOf();
+    expect(choice).toMatchObject({ mcpId: "file-scout", layout: "tiles" });
+    const [installers, big] = choice.groups;
+    expect(installers.items.map(i => [i.label, i.checked])).toEqual([["jogo-setup.exe", true], ["fotos.zip", false]]);
+    // O instalador que também é um dos maiores arquivos aparece uma vez só.
+    expect(big.items.map(i => i.id)).toEqual(["~\\Videos\\viagem.mp4"]);
+    expect(big).toMatchObject({ personal: true, items: [{ checked: false }] });
+  });
+
+  it("fecha com o que o files_to_recycle_bin moveu, e o resultado vira veredito", () => {
+    const moved = { movidos: ["~\\Downloads\\jogo-setup.exe"], quantidade_movida: 1, liberado_mb: 1126.4, falhas: [] };
+    const messages = [step("files_to_recycle_bin", { arquivos: ["~\\Downloads\\jogo-setup.exe"] }, moved, "file-scout")];
+    expect(appliedFrom(messages, fileChoiceOf())?.ids).toEqual(["~\\Downloads\\jogo-setup.exe"]);
+    expect(appliedFrom([], fileChoiceOf())).toBeNull();
+    expect(mcpVisuals("file-scout", "files_to_recycle_bin", moved)).toMatchObject([{ type: "verdict", tone: "success" }]);
+  });
+});
 
 describe("appliedFrom", () => {
   it("acha os ids aplicados pela prévia do mesmo token", () => {
@@ -92,12 +132,12 @@ describe("appliedFrom", () => {
       step("pc_preview", { plan: "space-acda74fe", actions: ["a5", "a7"] }, { plan: "space-acda74fe", token: "t1" }),
       step("pc_apply", { token: "t1" }, { plan: "space-acda74fe", status: "applied", freed: "2.4G" }),
     ];
-    expect(appliedFrom(messages, "space-acda74fe")?.ids).toEqual(["a5", "a7"]);
-    expect(appliedFrom(messages, "outro-plano")).toBeNull();
+    expect(appliedFrom(messages, plan("space-acda74fe"))?.ids).toEqual(["a5", "a7"]);
+    expect(appliedFrom(messages, plan("outro-plano"))).toBeNull();
   });
 
   it("uma prévia sem aplicação não fecha o bloco", () => {
-    expect(appliedFrom([step("pc_preview", { plan: "p", actions: ["a1"] }, { plan: "p", token: "t" })], "p")).toBeNull();
+    expect(appliedFrom([step("pc_preview", { plan: "p", actions: ["a1"] }, { plan: "p", token: "t" })], plan("p"))).toBeNull();
   });
 });
 

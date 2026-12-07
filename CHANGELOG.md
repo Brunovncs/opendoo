@@ -1,5 +1,9 @@
 # Changelog
 
+## Não lançado
+
+- "Liberar espaço nas minhas pastas" também virou blocos: os instaladores antigos de Downloads e os seus maiores arquivos aparecem do tamanho que ocupam, e um botão manda para a Lixeira o que você marcou. Só os instaladores (.exe e .msi) vêm marcados.
+
 ## 0.5.4
 
 - Quando você pede para liberar espaço, o OpenDoo mostra blocos do tamanho de cada coisa que pode sair: o que é seguro já vem marcado, o que custa baixar de novo fica para você escolher, e seus arquivos nunca vêm marcados. Um botão libera o que você marcou, sem precisar escrever nada.

@@ -985,7 +985,7 @@ export const actions: Action[] = [
     mcps: ["file-scout"],
     steps: [
       "Use files_scan para medir as pastas pessoais e achar os maiores arquivos e os instaladores antigos em Downloads, com o caminho de cada um.",
-      "Mostre o que mais ocupa espaço, com tamanho e data, e diga o que parece seguro tirar e por quê.",
+      "Os arquivos aparecem num bloco para eu marcar o que vai para a Lixeira. Diga em uma frase qual pasta mais pesa e o que parece seguro tirar, sem listar os arquivos.",
       "Só use files_to_recycle_bin com os arquivos que eu escolher, usando os caminhos exatamente como files_scan mostrou. Nada é apagado de vez: vai para a Lixeira.",
     ],
     can: ["Ver o tamanho e a data dos arquivos das suas pastas", "Mover para a Lixeira os arquivos que você escolher"],

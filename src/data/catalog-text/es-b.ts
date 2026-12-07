@@ -59,7 +59,7 @@ export const part: Pick<CatalogText, "collections"> & { actions: Record<string, 
         "La IA mide Descargas, Documentos, Imágenes, Videos, Música y el Escritorio y te muestra los archivos más grandes y los instaladores viejos (los archivos que descargaste para instalar un programa y ya no necesitas). Tú eliges qué quitar, y todo va a la Papelera de reciclaje, de donde se puede restaurar. Funciona sin instalar nada. Para cachés y archivos de Windows, usa la Limpieza segura del disco.",
       steps: [
         "Usa files_scan para medir las carpetas personales y encontrar los archivos más grandes y los instaladores viejos en Descargas, con la ruta de cada uno.",
-        "Muestra lo que más espacio ocupa, con tamaño y fecha, y di qué parece seguro quitar y por qué.",
+        "Los archivos aparecen en un bloque donde marco qué va a la Papelera. Di en una frase qué carpeta pesa más y qué parece seguro quitar, sin enumerar los archivos.",
         "Solo usa files_to_recycle_bin con los archivos que yo elija, usando las rutas exactamente como las mostró files_scan. Nada se borra para siempre: va a la Papelera de reciclaje.",
       ],
       can: ["Ver el tamaño y la fecha de los archivos de tus carpetas", "Mover a la Papelera de reciclaje los archivos que elijas"],
