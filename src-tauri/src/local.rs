@@ -1,7 +1,4 @@
-//! Cliente da IA local (LM Studio e Ollama).
-//!
-//! Quem fala com o runtime é o Rust, não o webview: não há problema de CORS e o webview não consegue usar
-//! estes comandos para chamar endereços fora deste computador (só loopback é aceito).
+//! Só o Rust fala com o runtime: o webview não usa estes comandos para sair do loopback.
 
 use std::time::{Duration, Instant};
 
@@ -40,7 +37,7 @@ impl Runtime {
     }
 }
 
-/// Reduz o endereço digitado a `esquema://host:porta`, recusando qualquer host que não seja este computador.
+/// Recusa qualquer host que não seja este computador.
 pub fn loopback_root(base: &str) -> Result<String, String> {
     let url = url::Url::parse(base.trim())
         .map_err(|_| tr!(format!("Invalid address: {base}"), format!("Endereço inválido: {base}"), format!("Dirección no válida: {base}")))?;
@@ -87,7 +84,6 @@ fn unreachable(runtime: Runtime, root: &str, err: &reqwest::Error) -> String {
     }
 }
 
-/// Como `unreachable`, com a causa: o runtime fechado ou sem rede é `network`; o prazo, `timeout`.
 fn unreachable_failure(runtime: Runtime, root: &str, err: &reqwest::Error) -> Failure {
     let cause = if err.is_timeout() {
         FailCause::Timeout
@@ -114,8 +110,6 @@ async fn read_failure(resp: reqwest::Response) -> Failure {
     Failure::new(format!("{} ({status})", detail.trim()), cause).reference(format!("http/{status}"))
 }
 
-/// A causa de um erro do LM Studio ou do Ollama, pelo código HTTP (quando houver) e pelo texto, que eles mandam em
-/// inglês.
 pub fn local_cause(status: Option<u16>, text: &str) -> FailCause {
     let low = text.to_ascii_lowercase();
     let context = ["context length", "context_length", "context window", "n_ctx", "too many tokens", "exceeds the context", "maximum context"];
@@ -134,15 +128,12 @@ pub fn local_cause(status: Option<u16>, text: &str) -> FailCause {
     }
 }
 
-// ---------- Modelos ----------
-
 #[derive(Debug, Serialize, Default, Clone)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct LocalModel {
     pub id: String,
     pub name: String,
-    /// `llm`, `embedding` ou outro tipo informado pelo runtime.
     pub kind: String,
     pub publisher: Option<String>,
     pub arch: Option<String>,
@@ -166,7 +157,6 @@ pub struct Probe {
     pub models: Vec<LocalModel>,
 }
 
-/// O texto do campo `key`, se for texto.
 pub(crate) fn s(v: &Value, key: &str) -> Option<String> {
     v.get(key).and_then(Value::as_str).map(str::to_owned)
 }
@@ -238,7 +228,6 @@ async fn probe_ollama(ai: &LocalAi, root: &str) -> Result<Vec<LocalModel>, Strin
     let running = running.get("models").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
     let models = tags.get("models").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
 
-    // Os detalhes de cada modelo, alguns pedidos de cada vez (um por modelo, em sequência, demorava com muitos).
     let pending: Vec<_> = models.iter().map(|m| ollama_show(ai, root, m)).collect();
     let shows: Vec<Value> = futures_util::stream::iter(pending).buffered(4).collect().await;
 
@@ -274,7 +263,6 @@ async fn probe_ollama(ai: &LocalAi, root: &str) -> Result<Vec<LocalModel>, Strin
     Ok(out)
 }
 
-/// `/api/show` de um modelo do `/api/tags`. `Null` se não deu para perguntar.
 async fn ollama_show(ai: &LocalAi, root: &str, model: &Value) -> Value {
     let Some(id) = model.get("name").and_then(Value::as_str) else { return Value::Null };
     match ai.http.post(format!("{root}/api/show")).json(&json!({ "model": id })).timeout(Duration::from_secs(5)).send().await {
@@ -395,8 +383,6 @@ pub async fn local_download_status(ai: State<'_, LocalAi>, base_url: String, job
     resp.json().await.map_err(|e| e.to_string())
 }
 
-// ---------- Chat com streaming ----------
-
 #[derive(Debug, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -421,7 +407,6 @@ pub struct ChatRequest {
     pub tool_choice: Option<ToolChoice>,
 }
 
-/// Se o modelo pode, deve ou não pode chamar ferramentas. `none` obriga a responder em texto.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
@@ -435,24 +420,10 @@ pub enum ToolChoice {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ChatEvent {
-    Reasoning {
-        text: String,
-    },
-    Content {
-        text: String,
-    },
-    Tool {
-        index: usize,
-        name: String,
-    },
-    /// O provedor recusou por um motivo passageiro antes de começar a responder: nova tentativa (`attempt` de `max`)
-    /// daqui a `wait_s` segundos.
-    Retrying {
-        attempt: u32,
-        max: u32,
-        cause: FailCause,
-        wait_s: u64,
-    },
+    Reasoning { text: String },
+    Content { text: String },
+    Tool { index: usize, name: String },
+    Retrying { attempt: u32, max: u32, cause: FailCause, wait_s: u64 },
 }
 
 #[derive(Debug, Serialize, Default, Clone, PartialEq)]
@@ -462,8 +433,7 @@ pub struct ToolCall {
     pub id: String,
     pub name: String,
     pub arguments: String,
-    /// `extra_content` da chamada, como veio. O Gemini 3 põe ali a assinatura do raciocínio e recusa a volta
-    /// seguinte se a mensagem do assistente não a devolver.
+    /// O Gemini 3 põe aqui a assinatura do raciocínio e recusa a volta seguinte sem ela.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub extra_content: Option<Value>,
@@ -480,27 +450,21 @@ pub struct ChatOutcome {
     pub prompt_tokens: Option<u64>,
     pub completion_tokens: Option<u64>,
     pub reasoning_tokens: Option<u64>,
-    /// Tempo até o primeiro token, em milissegundos.
     pub ttft_ms: Option<u64>,
     pub elapsed_ms: u64,
     pub cancelled: bool,
-    /// Custo do pedido em dólares, quando o provedor informa (o OpenRouter manda em `usage.cost`).
     pub cost_usd: Option<f64>,
-    /// A resposta não chegou inteira: cortada no limite de tokens (`cutOff`), barrada pela moderação (`moderation`)
-    /// ou com a conexão fechada no meio (`interrupted`).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub cause: Option<FailCause>,
 }
 
-/// Separa as linhas `data:` de um fluxo SSE que chega em pedaços arbitrários.
 #[derive(Default)]
 pub struct SseParser {
     buf: Vec<u8>,
 }
 
 impl SseParser {
-    /// Lê as linhas completas direto do buffer e descarta de uma vez o que já foi lido, sem copiar cada linha.
     pub fn push(&mut self, chunk: &[u8]) -> Vec<String> {
         self.buf.extend_from_slice(chunk);
         let mut out = vec![];
@@ -520,14 +484,11 @@ impl SseParser {
     }
 }
 
-/// Chamadas de ferramenta numa resposta, no máximo. As além disso são ignoradas.
 const MAX_TOOL_CALLS: usize = 128;
 
-/// Acumula os pedaços de uma resposta em streaming no formato da API compatível com OpenAI.
 #[derive(Default)]
 pub struct Accumulator {
     pub out: ChatOutcome,
-    /// Veio o `[DONE]` do fim do fluxo.
     pub done: bool,
     pending_reasoning: String,
     pending_content: String,
@@ -535,7 +496,6 @@ pub struct Accumulator {
 }
 
 impl Accumulator {
-    /// Processa um `data:`. Devolve `Ok(true)` quando o fluxo terminou.
     pub fn feed(&mut self, payload: &str, events: &mut Vec<ChatEvent>) -> Result<bool, String> {
         if payload == "[DONE]" {
             self.done = true;
@@ -575,15 +535,12 @@ impl Accumulator {
                 let id = call.get("id").and_then(Value::as_str).filter(|id| !id.is_empty());
                 let index = match (call.get("index").and_then(Value::as_u64), id) {
                     (Some(i), _) => i as usize,
-                    // Sem `index` (o Gemini já mandou assim), cada chamada nova chega com o seu id num pedaço próprio:
-                    // pela posição, todas cairiam na primeira.
+                    // Sem `index` (o Gemini manda assim), cada chamada nova vem com o seu id: pela posição, cairiam na primeira.
                     (None, Some(id)) => self.out.tool_calls.iter().position(|c| c.id == id).unwrap_or(self.out.tool_calls.len().max(pos)),
-                    // A continuação dos argumentos, sem id nem `index`, é da última chamada aberta.
                     (None, None) if calls.len() == 1 => self.out.tool_calls.len().saturating_sub(1),
                     (None, None) => pos,
                 };
-                // O índice vem do servidor: um `index` de 1e12 faria o app reservar memória até cair. Nenhum modelo pede
-                // tantas ferramentas de uma vez, nem pula muito à frente das que já abriu.
+                // O índice vem do servidor: um `index` de 1e12 faria o app reservar memória até cair.
                 if index >= MAX_TOOL_CALLS || index > self.out.tool_calls.len() + calls.len() {
                     continue;
                 }
@@ -628,8 +585,7 @@ impl Accumulator {
         }
     }
 
-    /// Por que a resposta não chegou inteira. Runtimes locais antigos não mandam `finish_reason`: sem ele, só conta
-    /// como interrompida se também faltou o `[DONE]`.
+    /// Runtimes antigos não mandam `finish_reason`: sem ele, só conta como interrompida sem o `[DONE]`.
     pub fn end_cause(&self) -> Option<FailCause> {
         match self.out.finish_reason.as_deref() {
             Some("length") => Some(FailCause::CutOff),
@@ -680,19 +636,15 @@ fn chat_body(req: &ChatRequest, with_reasoning_flag: bool) -> Value {
     body
 }
 
-/// Um pedido de chat tem duas fases, cada uma com a sua função: abrir a conexão (`open_stream`) e transmitir a
-/// resposta (`pump`). As duas podem ser cortadas pelo cancelamento da execução; o que não é erro nem cancelamento
-/// termina em `StreamEnd::Finished`.
 #[derive(Debug, PartialEq, Eq)]
 enum StreamEnd {
     Finished,
     Cancelled,
 }
 
-/// Abre a conexão com o modelo. `None` quer dizer que a execução foi cancelada antes de a resposta começar.
 async fn open_stream(ai: &LocalAi, request: &ChatRequest, root: &str, cancel: &CancelToken) -> Result<Option<reqwest::Response>, Failure> {
     let url = format!("{root}/v1/chat/completions");
-    // Primeiro com o campo que desliga o raciocínio; se o runtime recusar o campo (400), de novo sem ele.
+    // Primeiro com o campo que desliga o raciocínio; se o runtime recusar (400), de novo sem ele.
     for with_flag in [true, false] {
         let send = ai.http.post(&url).json(&chat_body(request, with_flag)).send();
         let resp = tokio::select! {
@@ -710,8 +662,6 @@ async fn open_stream(ai: &LocalAi, request: &ChatRequest, root: &str, cancel: &C
     Err(tr!("The model refused the request.", "O modelo recusou o pedido.", "El modelo rechazó la solicitud.").into())
 }
 
-/// Lê a resposta até o fim, mandando os pedaços para a tela no máximo a cada 60 ms. Devolve como terminou e o tempo
-/// até o primeiro token.
 async fn pump(
     resp: reqwest::Response,
     cancel: &CancelToken,
@@ -793,8 +743,6 @@ pub async fn local_chat(ai: State<'_, LocalAi>, chats: State<'_, Chats>, request
     Ok(result?)
 }
 
-/// O resto de um chat (IA local ou na nuvem) depois de aberta a conexão: a resposta inteira e os tempos. `None`: a
-/// execução foi cancelada antes de a resposta começar.
 pub(crate) async fn stream_outcome(
     resp: Option<reqwest::Response>,
     cancel: &CancelToken,
@@ -868,7 +816,6 @@ mod tests {
         assert!(matches!(&ev[0], ChatEvent::Tool { name, .. } if name == "disk_usage"));
     }
 
-    /// Um `index` absurdo vindo do servidor é ignorado, sem reservar memória para ele.
     #[test]
     fn huge_tool_call_index_is_ignored() {
         let mut acc = Accumulator::default();

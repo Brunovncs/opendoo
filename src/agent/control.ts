@@ -31,12 +31,7 @@ const t = texts({
   },
 });
 
-/**
- * O que os motores ao vivo (o modelo em modelRunner.ts, o agente instalado em agentRunner.ts e o bloco de escolha em
- * choice.ts) dividem: o controle de cada loop, os pedidos à pessoa e o jeito de gravar e encerrar a execução.
- */
-
-/** O que a caixa de pedido devolve. A senha em si nunca chega aqui: só a contagem da conferência. */
+/** A senha em si nunca chega aqui: só a contagem da conferência. */
 export interface InputAnswer {
   shown: string;
   outcome?: { tone: Tone; text: string };
@@ -44,19 +39,13 @@ export interface InputAnswer {
   error?: string;
 }
 
-/** A promessa que o loop espera enquanto a pessoa responde. É o lado do runner de `Run.wait`, que fica no store. */
 type Wait = { kind: "approval"; resolve: (approved: boolean) => void } | { kind: "input"; resolve: (answer: InputAnswer | null) => void };
 
-/**
- * Cada vez que o loop começa (ou recomeça numa mensagem de acompanhamento) ganha um controle novo, que só tem dois
- * estados: vivo ou abortado, sem volta. Começar de novo aborta o anterior, então um loop cancelado nunca "volta à
- * vida" quando a pessoa manda outra mensagem. O controle fica no mapa até o seu loop terminar de desmontar.
- */
+/** Começar de novo aborta o anterior: um loop cancelado nunca volta à vida. */
 export interface Control {
   runId: string;
   aborted: boolean;
   wait: Wait | null;
-  /** O que a pessoa escreveu no lugar de responder um cartão, até o loop usar (`takeTyped`). */
   typed: string | null;
 }
 
@@ -70,7 +59,6 @@ function begin(runId: string): Control {
   return control;
 }
 
-/** Uma espera aberta termina como "não": a confirmação não foi dada, o pedido não foi preenchido. */
 function abort(control: Control) {
   control.aborted = true;
   const wait = control.wait;
@@ -81,15 +69,10 @@ function abort(control: Control) {
 
 export const alive = (control: Control) => !control.aborted;
 
-/** O loop ainda é o dono da execução (não foi substituído por outro). */
 const owns = (control: Control) => controls.get(control.runId) === control;
 
 export const runOf = (id: string) => store().get().runs.find(r => r.id === id);
 
-/**
- * O store manda: quando a execução deixa de estar ativa por qualquer caminho (cancelada, histórico limpo,
- * app recomeçado do zero), o loop dela é abortado na mesma hora e o pedido em andamento é cortado.
- */
 onStoreChange(state => {
   for (const control of controls.values()) {
     if (control.aborted) continue;
@@ -101,9 +84,6 @@ onStoreChange(state => {
   }
 });
 
-// ---------- Gravar e encerrar ----------
-
-/** As estatísticas do loop, somadas às de antes numa mensagem de acompanhamento. `snapshot` inclui o tempo até agora. */
 export function trackStats(previous: RunStats | undefined, model: string): { stats: RunStats; snapshot: () => RunStats } {
   const stats: RunStats = previous
     ? { ...previous }
@@ -113,13 +93,12 @@ export function trackStats(previous: RunStats | undefined, model: string): { sta
   return { stats, snapshot: () => ({ ...stats, elapsedMs: before + Math.round(performance.now() - started) }) };
 }
 
-/** O que uma volta do modelo ou do agente informou, somado às estatísticas da execução. */
 export interface TurnUsage {
   ms: number;
   promptTokens?: number | null;
   completionTokens?: number | null;
   reasoningTokens?: number | null;
-  /** Tempo gerando tokens, sem o processamento do prompt. Sem ele, não entra na conta. */
+  /** Tempo gerando tokens, sem o processamento do prompt. */
   generationMs?: number;
   firstTokenMs?: number | null;
   costUsd?: number | null;
@@ -138,12 +117,6 @@ export function addTurnStats(stats: RunStats, turn: TurnUsage) {
 
 export type LoopEnd = "finish" | "fail";
 
-/**
- * O esqueleto de todo loop: um controle novo, o corpo, um erro inesperado virando mensagem na conversa e o evento
- * final. `settle` grava o que o loop guarda, com ou sem erro, antes de encerrar. `onError`: o evento quando o corpo
- * falha (o bloco de escolha encerra como "finish", porque a falha já está no passo dela). `quiet`: um erro que já
- * apareceu na conversa e não vira outra mensagem.
- */
 export async function runLoop(
   runId: string,
   failTitle: string,
@@ -162,17 +135,12 @@ export async function runLoop(
   end(control, event);
 }
 
-/** Onde a execução roda, para a ação certa depois de um erro. */
 function fixTarget(run: Run | undefined): FixTarget {
   if (run?.engine === "local") return { engine: "local" };
   if (run?.engine === "cloud") return { engine: "cloud", provider: run.provider };
   return { engine: "agent" };
 }
 
-/**
- * Um erro como mensagem da conversa: o texto para leigo, a causa e a referência que o Rust mandou (vão para os
- * detalhes técnicos) e a ação que resolve. `cause` vale quando a causa veio fora do erro (no resultado de um agente).
- */
 export function errorEntry(runId: string, title: string, error: unknown, cause: FailCause | null = null): RunMessage {
   const failure = failureOf(error);
   const kind = (cause ?? failure.cause)?.kind ?? (isContextError(error) ? "contextTooLong" : undefined);
@@ -188,15 +156,11 @@ export function errorEntry(runId: string, title: string, error: unknown, cause: 
   };
 }
 
-/** Um loop substituído por outro não grava mais nada; um cancelado ainda grava até onde chegou. */
+/** Um loop substituído não grava mais; um cancelado ainda grava até onde chegou. */
 export function save(control: Control, patch: RunPatch) {
   if (owns(control)) store().dispatch({ type: "runPatch", runId: control.runId, patch });
 }
 
-/**
- * O loop terminou: solta o controle e aplica o evento final. Abortado no meio, quem abortou já decidiu o estado. O que
- * a pessoa escreveu no lugar de um cartão e o loop não usou segue como a próxima mensagem (commands.ts envia a fila).
- */
 function end(control: Control, event: "finish" | "fail") {
   if (owns(control)) controls.delete(control.runId);
   const typed = takeTyped(control);
@@ -204,14 +168,9 @@ function end(control: Control, event: "finish" | "fail") {
   if (alive(control)) store().dispatch({ type: "runEvent", runId: control.runId, event });
 }
 
-// ---------- Mensagens ----------
-
 export const append = (runId: string, message: RunMessage) => store().dispatch({ type: "runAppend", runId, message });
 export const update = (runId: string, messageId: string, event: MessageEvent) => store().dispatch({ type: "runMessage", runId, messageId, event });
 
-// ---------- Pedidos à pessoa ----------
-
-/** Tira a espera aberta do loop, se for do tipo respondido. Sem loop nenhum, a execução ficou órfã e é encerrada. */
 function takeWait<K extends Wait["kind"]>(runId: string, kind: K): Extract<Wait, { kind: K }> | null {
   const control = controls.get(runId);
   if (!control) {
@@ -224,10 +183,6 @@ function takeWait<K extends Wait["kind"]>(runId: string, kind: K): Extract<Wait,
   return wait as Extract<Wait, { kind: K }>;
 }
 
-/**
- * A resposta a um cartão. `remember` guarda a liberação na execução (as mensagens seguintes herdam), mas só a que o
- * próprio cartão ofereceu: "all" se ele tinha "Permitir tudo", "same" com a chave dos pedidos iguais dele.
- */
 export function answerApproval(runId: string, approved: boolean, remember?: "all" | "same") {
   const pending = pendingApproval(runId);
   const wait = takeWait(runId, "approval");
@@ -245,11 +200,7 @@ function pendingApproval(runId: string): ApprovalMessage | undefined {
   return run.messages.find((m): m is ApprovalMessage => m.kind === "approval" && m.id === id);
 }
 
-/**
- * A pessoa escreveu na caixa da conversa enquanto um cartão esperava. O cartão fica como não permitido (texto nunca
- * vale como sim: decisão 12 e SECURITY.md) e a mensagem aparece na conversa. O loop recebe o texto com `takeTyped`;
- * se não usar, ele segue como a próxima mensagem quando a resposta terminar. Devolve se havia um cartão para isso.
- */
+/** O cartão fica como não permitido: texto nunca vale como sim (decisão 12, SECURITY.md). */
 export function answerWithText(runId: string, text: string): boolean {
   const control = controls.get(runId);
   if (!control || control.wait?.kind !== "approval") return false;
@@ -261,7 +212,6 @@ ${text}` : text;
   return true;
 }
 
-/** O texto que a pessoa escreveu no lugar do cartão, já como frase para a IA. Some depois de lido. */
 export function takeTyped(control: Control): string | null {
   const text = control.typed;
   control.typed = null;
@@ -270,7 +220,6 @@ export function takeTyped(control: Control): string | null {
 
 export const trust = (runId: string, added: RunTrust) => store().dispatch({ type: "trustRun", runId, trust: added });
 
-/** O que a pessoa já liberou nesta conversa. */
 export const trustOf = (runId: string): RunTrust => runOf(runId)?.trust ?? {};
 
 export function answerInput(runId: string, answer: InputAnswer | null) {
@@ -288,10 +237,6 @@ export interface ApprovalExtra {
   tech?: string;
 }
 
-/**
- * Abre um cartão de confirmação. Passa sem cartão só o que a pessoa já liberou para pedidos como este: "Permitir
- * tudo" vale para os cartões que ofereciam a opção, e os pedidos iguais, só para a mesma chave.
- */
 export function askApproval(control: Control, title: string, detail: string, extra: ApprovalExtra = {}): Promise<boolean> {
   if (!alive(control)) return Promise.resolve(false);
   const trusted = trustOf(control.runId);
@@ -310,10 +255,6 @@ export function askInput(control: Control, field: InputField): Promise<InputAnsw
   });
 }
 
-/**
- * Um MCP da comunidade não foi revisado pelo OpenDoo: antes de rodá-lo, a mesma pergunta nos dois motores. Uma
- * pergunta só para todos: cada um diz para que serve, e o comando de instalação fica nos detalhes técnicos.
- */
 export function askCommunityConsent(control: Control, unknown: Mcp[]): Promise<boolean> {
   return askApproval(control, t().communityTitle(unknown.map(m => m.name)), "", {
     items: unknown.map(mcp => ({ label: mcp.name, meta: firstSentence(mcp.description) })),
@@ -321,10 +262,8 @@ export function askCommunityConsent(control: Control, unknown: Mcp[]): Promise<b
   });
 }
 
-/** Maior texto da caixa de pedido que entra no prompt. */
 const MAX_INPUT_TEXT = 4_000;
 
-/** Pede um texto (um link, uma mensagem suspeita). Sem resposta, avisa na conversa e devolve `null`: a ação para ali. */
 export async function askText(control: Control, field: InputField): Promise<string | null> {
   const answer = await askInput(control, field);
   if (!alive(control)) return null;

@@ -149,11 +149,6 @@ const t = texts({
 const DRAG_TYPE = "application/x-opendoo-action";
 const dragged = (event: DragEvent) => event.dataTransfer.getData(DRAG_TYPE);
 
-/**
- * Minhas ações como um teclado: a primeira fileira é o acesso rápido, na ordem do início, e as outras são as
- * categorias. Clicar escolhe a tecla e o painel ao lado mostra o que dá para fazer com ela; arrastar para a primeira
- * fileira, ou para fora dela, põe e tira do acesso rápido. O painel também move a tecla, para quem não arrasta.
- */
 export function Library() {
   const installedById = useStoreSelector(s => s.installed);
   const favoriteIds = useStoreSelector(s => s.favorites);
@@ -168,7 +163,6 @@ export function Library() {
   const s = t();
 
   const installedActions = useMemo(() => actions.filter(a => installedById[a.id]), [installedById]);
-  // Desligada some do início, então também não entra na fileira do acesso rápido (mas continua favorita).
   const quick = favoriteIds.map(id => actionById.get(id)).filter((a): a is Action => Boolean(a && installedById[a.id]?.enabled));
   const inQuick = new Set(quick.map(a => a.id));
 

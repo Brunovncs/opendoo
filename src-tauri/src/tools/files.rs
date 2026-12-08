@@ -1,5 +1,3 @@
-//! Arquivos: achar cópias repetidas, mandar para a Lixeira e copiar para outro lugar (OneDrive, HD externo).
-
 use std::{
     collections::{HashMap, HashSet},
     io::{Read, Write},
@@ -18,10 +16,9 @@ use super::{
 
 const DUPLICATES_BUDGET: Duration = Duration::from_secs(60);
 const SHOWN_GROUPS: usize = 40;
-/// Teto de uma cópia: abaixo dos 5 minutos que o OpenDoo espera por uma ferramenta, para a resposta chegar.
+/// Abaixo dos 5 minutos que o OpenDoo espera por uma ferramenta.
 const COPY_BUDGET: Duration = Duration::from_secs(240);
 
-/// O SHA-256 do arquivo. `None` se o prazo acabar no meio (um vídeo de vários GB pode levar mais que o prazo inteiro).
 fn sha256(path: &Path, deadline: Instant) -> Option<[u8; 32]> {
     let mut reader = std::fs::File::open(path).ok()?;
     let mut hasher = Sha256::new();
@@ -39,8 +36,7 @@ fn sha256(path: &Path, deadline: Instant) -> Option<[u8; 32]> {
     Some(hasher.finalize().into())
 }
 
-/// Uma impressão digital barata: 64 KB do começo, do meio e do fim. Arquivos grandes do mesmo tamanho (vídeos,
-/// checkpoints) costumam ter o mesmo cabeçalho; o meio e o fim os separam sem ler gigabytes.
+/// 64 KB do começo, do meio e do fim: arquivos grandes costumam ter o mesmo cabeçalho.
 fn fingerprint(path: &Path) -> Option<[u8; 32]> {
     use std::io::{Seek, SeekFrom};
     let mut file = std::fs::File::open(path).ok()?;
@@ -55,11 +51,8 @@ fn fingerprint(path: &Path) -> Option<[u8; 32]> {
     Some(hasher.finalize().into())
 }
 
-/// Arquivos com o mesmo SHA-256.
 type SameHash = ([u8; 32], Vec<PathBuf>);
 
-/// Separa arquivos do mesmo tamanho pelo conteúdo: primeiro pela impressão digital (barato), depois pelo arquivo
-/// inteiro. Devolve só os grupos com duas ou mais cópias, e `false` se o prazo acabou no meio.
 fn same_content(paths: &[PathBuf], deadline: Instant) -> (Vec<SameHash>, bool) {
     let mut by_head: HashMap<[u8; 32], Vec<PathBuf>> = HashMap::new();
     for p in paths {
@@ -85,9 +78,7 @@ fn same_content(paths: &[PathBuf], deadline: Instant) -> (Vec<SameHash>, bool) {
     (groups, true)
 }
 
-/// Pastas que programas geram e regeneram (dependências, compilação, caches): cópias lá dentro são normais e
-/// apagá-las não é decisão da pessoa. Inclui as ocultas, as marcadas com CACHEDIR.TAG (o `target` do Rust, por
-/// exemplo) e os ambientes do Python (com `pyvenv.cfg`).
+/// Cópias lá dentro são normais, e apagá-las não é decisão da pessoa.
 fn is_generated(dir: &Path) -> bool {
     let name = dir.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
     name.starts_with('.')
@@ -131,15 +122,12 @@ pub fn duplicates(args: &Value) -> Result<Value, String> {
         .into());
     }
 
-    // Pastas que se sobrepõem (Documentos dentro do OneDrive, por exemplo) não contam o mesmo arquivo duas vezes.
     let mut seen = HashSet::new();
     let mut by_size: HashMap<u64, Vec<PathBuf>> = HashMap::new();
-    // Arquivos que estão só na nuvem não são abertos (abrir baixaria o arquivo inteiro): entram só pelo nome e
-    // tamanho, junto com os do computador que tenham o mesmo nome e tamanho.
+    // Só na nuvem não é aberto (baixaria o arquivo inteiro): entra pelo nome e tamanho.
     let mut by_name: HashMap<(u64, String), Vec<(PathBuf, bool)>> = HashMap::new();
     let mut files = 0u64;
     let mut cloud_files = 0u64;
-    // Listar fica com no máximo metade do prazo, para sobrar tempo de comparar o que foi achado.
     let end = walk_tree(&roots, Some(started + DUPLICATES_BUDGET / 2), |e| {
         if e.meta.is_dir() {
             return !is_generated(&e.path);
@@ -163,7 +151,6 @@ pub fn duplicates(args: &Value) -> Result<Value, String> {
 
     let listed = complete;
     let listing_secs = started.elapsed().as_secs();
-    // Dos maiores para os menores: se o prazo acabar, o que sobra é o que menos ocupa.
     let mut sizes: Vec<(u64, Vec<PathBuf>)> = by_size.into_iter().filter(|(_, g)| g.len() > 1).collect();
     sizes.sort_by_key(|(size, _)| std::cmp::Reverse(*size));
     let mut groups = vec![];
@@ -181,18 +168,23 @@ pub fn duplicates(args: &Value) -> Result<Value, String> {
     groups.sort_by_key(|(size, _, g)| std::cmp::Reverse(size * (g.len() as u64 - 1)));
 
     let wasted: u64 = groups.iter().map(|(size, _, g)| size * (g.len() as u64 - 1)).sum();
+    let inconclusive = !complete && groups.is_empty();
+    let passing = [known(Folder::Downloads), known(Folder::Desktop)];
     let shown: Vec<Value> = groups
         .iter()
         .take(SHOWN_GROUPS)
         .map(|(size, hash, paths)| {
-            // O mais antigo primeiro: costuma ser o original, e as cópias vêm depois.
-            let mut paths: Vec<(Option<SystemTime>, &PathBuf)> = paths.iter().map(|p| (std::fs::metadata(p).and_then(|m| m.modified()).ok(), p)).collect();
-            paths.sort();
+            let mut dated: Vec<(Option<SystemTime>, &PathBuf)> = paths.iter().map(|p| (std::fs::metadata(p).and_then(|m| m.modified()).ok(), p)).collect();
+            dated.sort();
+            let paths: Vec<&PathBuf> = dated.into_iter().map(|(_, p)| p).collect();
+            let keep = keeper(&paths, &passing);
             json!({
                 "tamanho_mb": mb(*size),
                 "copias": paths.len(),
                 "desperdicio_mb": mb(size * (paths.len() as u64 - 1)),
-                "arquivos": paths.iter().map(|(_, p)| tidy(p)).collect::<Vec<_>>(),
+                "arquivos": paths.iter().map(|p| tidy(p)).collect::<Vec<_>>(),
+                "manter": tidy(paths[keep]),
+                "sobras": paths.iter().enumerate().filter(|(i, _)| *i != keep).map(|(_, p)| tidy(p)).collect::<Vec<_>>(),
                 "sha256": hash.iter().take(8).map(|b| format!("{b:02x}")).collect::<String>(),
             })
         })
@@ -228,29 +220,42 @@ pub fn duplicates(args: &Value) -> Result<Value, String> {
         ),
         "listagem_completa": listed,
         "segundos_listando": listing_secs,
-        "grupos_de_copias": groups.len(),
-        "espaco_desperdicado_mb": mb(wasted),
+        "grupos_de_copias": if inconclusive { Value::Null } else { json!(groups.len()) },
+        "espaco_desperdicado_mb": if inconclusive { Value::Null } else { json!(mb(wasted)) },
         "grupos": shown,
         "grupos_mostrados": shown.len(),
         "parcial": !complete,
         "segundos": started.elapsed().as_secs(),
-        "observacao": if complete {
-            tr!(
-                "Identical copies, checked byte by byte (SHA-256). Read-only: nothing was deleted.",
-                "Cópias idênticas, conferidas byte a byte (SHA-256). Somente leitura: nada foi apagado.",
-                "Copias idénticas, comprobadas byte a byte (SHA-256). Solo lectura: no se borró nada."
-            )
-        } else {
-            tr!(
-                "The check went past 60 seconds and stopped partway: the groups shown are real, but there may be more copies. Read-only: nothing was deleted.",
-                "A análise passou de 60 segundos e parou no meio: os grupos mostrados são reais, mas pode haver mais cópias. Somente leitura: nada foi apagado.",
-                "El análisis superó los 60 segundos y se detuvo a medias: los grupos mostrados son reales, pero puede haber más copias. Solo lectura: no se borró nada."
-            )
-        },
+        "observacao": duplicates_note(complete, inconclusive),
     }))
 }
 
-/// Uma chamada ao `SHFileOperationW` para todos os caminhos: o código que ela devolve e se algo foi cancelado.
+fn duplicates_note(complete: bool, inconclusive: bool) -> &'static str {
+    if complete {
+        tr!(
+            "Identical copies, checked byte by byte (SHA-256). Read-only: nothing was deleted.",
+            "Cópias idênticas, conferidas byte a byte (SHA-256). Somente leitura: nada foi apagado.",
+            "Copias idénticas, comprobadas byte a byte (SHA-256). Solo lectura: no se borró nada."
+        )
+    } else if inconclusive {
+        tr!(
+            "The check went past 60 seconds and stopped before comparing everything. No copy turned up in what was compared, but that does not mean there are none: say so, and offer to check one folder at a time (pastas). Read-only: nothing was deleted.",
+            "A análise passou de 60 segundos e parou antes de comparar tudo. Nenhuma cópia apareceu no que foi comparado, mas isso não quer dizer que não haja: diga isso e ofereça analisar uma pasta por vez (pastas). Somente leitura: nada foi apagado.",
+            "El análisis superó los 60 segundos y se detuvo antes de comparar todo. No apareció ninguna copia en lo comparado, pero eso no quiere decir que no las haya: dilo y ofrece analizar una carpeta a la vez (pastas). Solo lectura: no se borró nada."
+        )
+    } else {
+        tr!(
+            "The check went past 60 seconds and stopped partway: the groups shown are real, but there may be more copies. Read-only: nothing was deleted.",
+            "A análise passou de 60 segundos e parou no meio: os grupos mostrados são reais, mas pode haver mais cópias. Somente leitura: nada foi apagado.",
+            "El análisis superó los 60 segundos y se detuvo a medias: los grupos mostrados son reales, pero puede haber más copias. Solo lectura: no se borró nada."
+        )
+    }
+}
+
+fn keeper(paths: &[&PathBuf], passing: &[PathBuf]) -> usize {
+    paths.iter().position(|p| !passing.iter().any(|dir| is_within(p, dir))).unwrap_or(0)
+}
+
 #[cfg(windows)]
 fn shell_delete(paths: &[&Path]) -> (i32, bool) {
     use std::os::windows::ffi::OsStrExt;
@@ -267,17 +272,14 @@ fn shell_delete(paths: &[&Path]) -> (i32, bool) {
         from.push(0);
     }
     from.push(0);
-    // FOF_WANTNUKEWARNING: se o arquivo não couber na Lixeira, o Windows pergunta antes de apagar de vez, em vez de
-    // apagar calado (o que FOF_NOCONFIRMATION faria).
+    // FOF_WANTNUKEWARNING: se não couber na Lixeira, o Windows pergunta antes de apagar de vez.
     let flags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING;
     let mut op = SHFILEOPSTRUCTW { wFunc: FO_DELETE, pFrom: PCWSTR(from.as_ptr()), fFlags: flags.0 as u16, ..Default::default() };
     let code = unsafe { SHFileOperationW(&mut op) };
     (code, op.fAnyOperationsAborted.as_bool())
 }
 
-/// Manda todos de uma vez e confere um por um o que saiu do lugar. Se o Windows recusou o lote, o que ficou tenta
-/// de novo sozinho, para cada falha ter o próprio motivo. Um cancelamento (o arquivo não cabia na Lixeira e a
-/// pessoa não deixou apagar de vez) não tenta de novo: perguntaria outra vez.
+/// Um cancelamento (a pessoa não deixou apagar de vez) não tenta de novo: perguntaria outra vez.
 #[cfg(windows)]
 fn recycle_all(paths: &[&Path]) -> Vec<Result<(), String>> {
     if paths.is_empty() {
@@ -341,7 +343,6 @@ fn recycle_all(paths: &[&Path]) -> Vec<Result<(), String>> {
     paths.iter().map(|path| recycle(path)).collect()
 }
 
-/// Tamanho e se está só na nuvem, lidos antes de o arquivo sair do lugar.
 fn measure(path: &Path) -> (u64, bool) {
     let meta = std::fs::symlink_metadata(path).ok();
     let only_cloud = meta.as_ref().is_some_and(is_cloud_only);
@@ -351,7 +352,6 @@ fn measure(path: &Path) -> (u64, bool) {
 enum Recycling {
     Ready(PathBuf, u64, bool),
     Refused(String),
-    /// O mesmo arquivo de novo na lista: vai sozinho depois do lote, como ia antes.
     Repeated,
 }
 
@@ -377,7 +377,6 @@ pub fn to_recycle_bin(args: &Value) -> Result<Value, String> {
     let mut cloud = vec![];
     let mut failed = vec![];
     let mut bytes = 0u64;
-    // Confere todos antes: só os aprovados vão para a Lixeira, numa chamada só.
     let mut seen = HashSet::new();
     let items: Vec<Recycling> = files
         .iter()
@@ -458,7 +457,6 @@ impl CopyStats {
     }
 }
 
-/// Os nomes alternativos na pasta de destino: "relatorio (2).pdf", "relatorio (3).pdf"...
 fn other_names(target: &Path) -> impl Iterator<Item = PathBuf> + '_ {
     let stem = target.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let ext = target.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
@@ -470,8 +468,6 @@ pub(super) fn free_name(target: &Path) -> Option<PathBuf> {
     other_names(target).find(|p| std::fs::symlink_metadata(p).is_err())
 }
 
-/// Onde um arquivo vai no destino sem sobrescrever nada. `None`: ele já está lá, no nome dele ou num "(2)" de uma
-/// cópia anterior, e não precisa ir de novo.
 fn place_file(meta: &std::fs::Metadata, target: PathBuf) -> Option<PathBuf> {
     let taken = |p: &Path| std::fs::symlink_metadata(p).ok();
     let Some(existing) = taken(&target) else { return Some(target) };
@@ -488,8 +484,7 @@ fn place_file(meta: &std::fs::Metadata, target: PathBuf) -> Option<PathBuf> {
     None
 }
 
-/// Mesmo tamanho e mesma data de modificação: é o mesmo arquivo, copiado antes. Dois segundos de folga porque
-/// pen drives e HDs externos em FAT/exFAT guardam a hora de 2 em 2 segundos.
+/// Dois segundos de folga: FAT/exFAT guardam a hora de 2 em 2 segundos.
 fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
     let close = match (a.modified(), b.modified()) {
         (Ok(x), Ok(y)) => x.duration_since(y).or_else(|_| y.duration_since(x)).is_ok_and(|d| d <= Duration::from_secs(2)),
@@ -498,8 +493,7 @@ fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
     a.len() == b.len() && close
 }
 
-/// A pasta do destino onde vai o conteúdo de `src`, criada se preciso. Uma pasta com o mesmo nome recebe o
-/// conteúdo; um arquivo (ou um link) com esse nome faz a pasta ganhar outro nome, para nunca gravar através dele.
+/// Um arquivo ou link com esse nome faz a pasta ganhar outro nome, para nunca gravar através dele.
 fn make_dir(src: &Path, target: PathBuf, stats: &mut CopyStats) -> Option<PathBuf> {
     let mut target = target;
     if std::fs::symlink_metadata(&target).is_ok_and(|m| !m.is_dir()) {
@@ -535,9 +529,7 @@ enum CopyError {
     Io(String),
 }
 
-/// Copia em pedaços, conferindo o prazo entre eles, e com `create_new`: se algo aparecer no destino no meio do
-/// caminho, a cópia falha em vez de sobrescrever. A data de modificação vai junto, para a próxima cópia reconhecer
-/// o arquivo como já copiado e pular. Nunca deixa meio arquivo para trás (prazo, disco cheio, pen drive removido).
+/// Com `create_new`, nunca sobrescreve; e nunca deixa meio arquivo para trás.
 fn copy_bytes(src: &Path, meta: &std::fs::Metadata, target: &Path, deadline: Instant) -> Result<u64, CopyError> {
     let io = |e: std::io::Error| CopyError::Io(e.to_string());
     let mut from = std::fs::File::open(src).map_err(io)?;
@@ -593,9 +585,6 @@ fn copy_file(src: &Path, meta: &std::fs::Metadata, dest_dir: &Path, stats: &mut 
     }
 }
 
-/// Copia um arquivo, ou uma pasta com tudo dentro, para `dest_dir`. Dentro da pasta valem as mesmas travas da
-/// origem: links não são seguidos e AppData, pastas ocultas, `.ssh` e afins ficam de fora (com `~` como origem, a
-/// cópia passaria por todas elas).
 fn copy_into(src: &Path, dest_dir: &Path, stats: &mut CopyStats, deadline: Instant) {
     let Ok(meta) = std::fs::symlink_metadata(src) else { return stats.fail(src, tr!("not found", "não achei", "no lo encontré")) };
     if is_link(&meta) {
@@ -633,14 +622,12 @@ fn copy_into(src: &Path, dest_dir: &Path, stats: &mut CopyStats, deadline: Insta
     stats.timed_out |= end.partial;
 }
 
-/// A pasta Inicializar do Windows (deste usuário ou de todos): o que é posto lá abre sozinho a cada vez que o
-/// computador liga. As pastas físicas têm o nome em inglês mesmo no Windows em português.
+/// As pastas físicas têm o nome em inglês mesmo no Windows em português.
 pub(super) fn is_startup(dest: &Path) -> bool {
     let lower = format!("{}\\", dest.to_string_lossy().replace('/', "\\").to_lowercase());
     lower.contains(r"\start menu\programs\startup\")
 }
 
-/// Itens (arquivos ou pastas) por chamada do files_copy; o esquema diz o mesmo (`maxItems`).
 pub const MAX_COPY: usize = 500;
 
 pub fn copy(args: &Value) -> Result<Value, String> {
@@ -673,7 +660,6 @@ pub fn copy(args: &Value) -> Result<Value, String> {
     Ok(copy_paths(&sources_ok, &dest, stats))
 }
 
-/// A cópia em si, depois de conferidos origem e destino.
 fn copy_paths(sources: &[PathBuf], dest: &Path, stats: CopyStats) -> Value {
     copy_paths_until(sources, dest, stats, Instant::now() + COPY_BUDGET)
 }
@@ -787,7 +773,6 @@ mod tests {
         assert_eq!(std::fs::read(dest.join("nota.txt")).unwrap(), b"antiga!");
         assert_eq!(std::fs::read(dest.join("nota (2).txt")).unwrap(), b"nova");
         assert_eq!(std::fs::read(dest.join("fotos").join("a.jpg")).unwrap(), b"aaa");
-        // De novo: tudo já está lá, igual.
         let again = copy_paths(&sources, &dest, CopyStats::default());
         assert_eq!(again["arquivos_copiados"], 0, "{again}");
         assert_eq!(again["ja_existiam_iguais"], 2, "{again}");
@@ -804,7 +789,6 @@ mod tests {
         let out = copy_paths(std::slice::from_ref(&dir), &dir.join("dentro"), CopyStats::default());
         assert_eq!(out["falhas"].as_array().unwrap().len(), 1, "{out}");
         assert_eq!(out["arquivos_copiados"], 0, "{out}");
-        // O temp fica em AppData: como destino, é recusado antes de copiar qualquer coisa.
         let home = canonical(&home()).unwrap();
         if is_within(&canonical(&dir).unwrap(), &home) {
             let refused = copy(&json!({ "arquivos": [dir.join("dentro")], "destino": dir.clone() })).unwrap_err();
@@ -847,7 +831,6 @@ mod tests {
         assert_eq!(out["itens_privados_pulados"], 2, "{out}");
         assert!(dest.join("casa").join("Documentos").join("a.txt").is_file());
         assert!(!dest.join("casa").join(".ssh").exists() && !dest.join("casa").join("AppData").exists());
-        // A data vai junto: a próxima cópia reconhece o arquivo e pula.
         let again = copy_paths(std::slice::from_ref(&src), &dest, CopyStats::default());
         assert_eq!(again["ja_existiam_iguais"], 1, "{again}");
         let _ = std::fs::remove_dir_all(dir);
@@ -872,7 +855,6 @@ mod tests {
         assert!(home_file(r"C:\Windows\win.ini", &home).is_err());
         assert!(home_file("~", &home).is_err());
         assert!(home_file("~/AppData/Local/naoexiste.txt", &home).is_err());
-        // O temp fica em AppData: mesmo um arquivo de verdade lá é recusado.
         let temp = std::env::temp_dir().join(format!("opendoo-recycle-{}.txt", std::process::id()));
         std::fs::write(&temp, b"x").unwrap();
         if is_within(&canonical(&temp).unwrap(), &home) {
@@ -881,8 +863,17 @@ mod tests {
         let _ = std::fs::remove_file(temp);
     }
 
-    /// Manda dois arquivos de teste para a Lixeira de verdade numa chamada só:
-    /// `cargo test --lib recycles_in_one_call -- --ignored`.
+    #[test]
+    fn keeps_the_oldest_copy_outside_passing_folders() {
+        let passing = [PathBuf::from(r"C:\Users\ana\Downloads"), PathBuf::from(r"C:\Users\ana\Desktop")];
+        let (download, desktop, photos) =
+            (PathBuf::from(r"C:\Users\ana\Downloads\a.jpg"), PathBuf::from(r"C:\Users\ana\Desktop\a.jpg"), PathBuf::from(r"C:\Users\ana\Pictures\a.jpg"));
+        assert_eq!(keeper(&[&download, &desktop, &photos], &passing), 2);
+        assert_eq!(keeper(&[&photos, &download], &passing), 0);
+        assert_eq!(keeper(&[&desktop, &download], &passing), 0);
+    }
+
+    /// Lixeira de verdade: `cargo test --lib recycles_in_one_call -- --ignored`.
     #[test]
     #[cfg(windows)]
     #[ignore]

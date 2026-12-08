@@ -1,9 +1,6 @@
 import * as bridge from "./bridge";
 
-/**
- * O que o loop do modelo (modelRunner.ts) e as sessões de MCP (mcps.ts) usam do Rust. Por padrão é o próprio
- * bridge; os testes trocam por um modelo roteirizado (src/test/scriptedModel.ts) sem mexer nos módulos.
- */
+/** Os testes trocam por um modelo roteirizado (src/test/scriptedModel.ts). */
 export interface ModelPort {
   chat: typeof bridge.chat;
   cloudChat: typeof bridge.cloudChat;
@@ -32,7 +29,6 @@ let current: ModelPort = bridgePort;
 
 export const port = (): ModelPort => current;
 
-/** Troca partes do port (o resto continua o bridge). Devolve como desfazer. */
 export function setPort(parts: Partial<ModelPort>): () => void {
   const previous = current;
   current = { ...bridgePort, ...parts };

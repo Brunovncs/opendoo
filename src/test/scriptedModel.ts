@@ -2,33 +2,24 @@ import type { ChatEvent, ChatOutcome, CloudChatRequest, McpCallResult, McpSpec, 
 import type { FailCause, RetryingEvent } from "@/agent/failure";
 import type { ModelPort } from "@/agent/port";
 
-/** Uma volta do modelo roteirizado: o que ele transmite e o que devolve no fim. */
 export interface Turn {
   content?: string;
   calls?: { name: string; args?: Record<string, unknown> }[];
-  /** A causa que o Rust põe no resultado (resposta cortada, filtro, conexão que caiu). */
   cause?: FailCause;
-  /** Eventos antes do texto (por exemplo, o Rust tentando de novo). */
   events?: (ChatEvent | RetryingEvent)[];
   costUsd?: number;
   promptTokens?: number;
-  /** Roda durante a volta, antes de ela terminar (cancelar a conversa, mudar o estado). */
   during?: () => void;
   cancelled?: boolean;
 }
 
 export interface Script {
   port: Partial<ModelPort>;
-  /** Os pedidos que o loop mandou ao modelo, em ordem. */
   requests: CloudChatRequest[];
-  /** As chamadas de ferramenta que chegaram aos MCPs. */
   calls: { id: string; name: string; args: Record<string, unknown> }[];
 }
 
-/**
- * Um modelo de mentira que responde as voltas na ordem dada, e MCPs que anunciam `tools` e respondem com `result`.
- * Entra no lugar do Rust pelo `setPort` (src/agent/port.ts), sem `vi.mock`.
- */
+/** Entra no lugar do Rust pelo `setPort` (src/agent/port.ts), sem `vi.mock`. */
 export function scriptedModel(
   turns: Turn[],
   { tools = {}, result = () => ({ content: [{ type: "text", text: "{\"ok\":true}" }] }) }: { tools?: Record<string, McpTool[]>; result?: (name: string, args: Record<string, unknown>) => McpCallResult } = {},

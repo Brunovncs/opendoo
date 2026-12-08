@@ -13,10 +13,6 @@ const t = texts({
   es: { addAndStart: "Agregar y empezar" },
 });
 
-/**
- * Uma ação para começar com um clique (a próxima ação de um bloco, as sugestões no fim da conversa). A que ainda não
- * está nas ações da pessoa é adicionada antes de começar.
- */
 export function StartCard({ actionId, caption }: { actionId: string; caption: string }) {
   const { runAction } = useCommands();
   const isInstalled = useStoreSelector(state => Boolean(state.installed[actionId]));

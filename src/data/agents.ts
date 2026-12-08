@@ -9,53 +9,26 @@ import openaiLogo from "@/assets/agents/openai.svg";
 import opencodeLogo from "@/assets/agents/opencode.svg";
 import { texts } from "@/i18n";
 
-/**
- * Agentes de IA que a pessoa já tem (ou instala) no computador. O OpenDoo roda o programa oficial com o login que a
- * própria pessoa fez nele e entrega a ação inteira; nunca pega o token da assinatura. Ver src-tauri/src/agents/.
- */
+/** Roda o programa oficial com o login da própria pessoa; nunca pega o token da assinatura. */
 export type AgentId = "antigravity" | "claude-code" | "codex" | "copilot" | "opencode" | "cursor";
 
 export interface AgentInfo {
   id: AgentId;
-  /** O nome que a pessoa conhece: a IA da conta dela (ChatGPT, Gemini, Claude), não o programa que roda por trás. */
   name: string;
-  /** O programa oficial que o OpenDoo instala e roda com essa conta. Aparece como "via Codex", sem esconder nada. */
   program: string;
-  /** Quem faz o programa, para a frase "o programa oficial da OpenAI". */
   by: string;
-  /** Qual conta paga o uso. */
   plan: string;
-  /** O logo de quem a pessoa reconhece: a marca da IA quando o OpenDoo tem o arquivo dela, senão o do programa. */
   logo: string;
-  /** O logo do programa, pequeno no canto do logo da marca, quando os dois são diferentes. */
   programLogo?: string;
-  /** Cor da marca, para o brilho do logo. */
   tint: string;
-  /**
-   * O botão de login. `null`: a conta se configura no próprio agente (OpenCode). Os modelos grátis do OpenCode não
-   * servem: valem só nos clientes dele, e apps de terceiros são recusados de propósito (anomalyco/opencode#49144).
-   */
-  signIn: { label: string; /** O login com uma conta da API, cobrada por uso, quando o programa oferece. */ api?: string } | null;
-  /** Um aviso antes do login, quando usar a conta por outro app tem uma dúvida que a pessoa deve saber. */
+  /** `null`: a conta se configura no agente (OpenCode; os modelos grátis dele recusam outros apps). */
+  signIn: { label: string; api?: string } | null;
   notice?: { title: string; text: string };
-  /**
-   * O modelo que o OpenDoo sugere: o primeiro da lista do agente cujo id contém este trecho. Sem ele (ou sem
-   * nenhum que combine), vale o padrão do próprio agente.
-   */
   modelHint?: string;
   install: { page: string; command?: string };
-  /**
-   * De onde o OpenDoo baixa o agente quando a pessoa clica em Instalar (src-tauri/src/agent_install.rs), e se a fonte
-   * publica um hash para conferir o arquivo. A Cursor não publica: aí vale o HTTPS do domínio dela.
-   */
+  /** `checked`: a fonte publica um hash para conferir. A Cursor não publica: vale o HTTPS dela. */
   download: { from: string; checked: boolean };
-  /**
-   * Como o agente pede confirmação e recebe a liberação: `live` pergunta antes de cada comando (ACP);
-   * `allowedTools` é barrado pelo próprio agente e a pessoa libera depois, ferramenta por ferramenta (Claude Code);
-   * `elevate` só lê até a pessoa confirmar as mudanças, e então volta com as ferramentas de escrita (Codex).
-   */
   approvals: "live" | "allowedTools" | "elevate";
-  /** Aparece primeiro, nos cartões grandes. Os outros ficam em "Mais opções". */
   featured?: boolean;
 }
 
@@ -152,7 +125,7 @@ const t = texts({
   },
 });
 
-/** Os textos ficam em getters: os objetos são os mesmos de sempre e cada leitura sai no idioma de agora. */
+/** Textos em getters: cada leitura sai no idioma de agora. */
 export const agents: AgentInfo[] = [
   {
     id: "codex",
@@ -233,7 +206,7 @@ export const agents: AgentInfo[] = [
         return t().claudeApi;
       },
     },
-    // Ver docs/decisions.md: a página legal do Claude Code permite, a do Agent SDK ainda pede aprovação, e a cobrança já mudou em 2026.
+    // Ver docs/decisions.md: o uso da assinatura por outros apps não está confirmado.
     notice: {
       get title() {
         return t().claudeNoticeTitle;
@@ -254,7 +227,7 @@ export const agents: AgentInfo[] = [
     featured: true,
   },
   {
-    // "GitHub Copilot", e não só "Copilot": o Copilot que vem no Windows é outro produto, da Microsoft.
+    // "GitHub Copilot": o Copilot que vem no Windows é outro produto, da Microsoft.
     id: "copilot",
     name: "GitHub Copilot",
     program: "Copilot CLI",
@@ -333,7 +306,6 @@ export const agents: AgentInfo[] = [
 
 export const agentById = new Map(agents.map(a => [a.id, a]));
 
-/** O modelo que o OpenDoo sugere para o agente, dentre os que ele oferece. */
 export function suggestedModel(agent: AgentInfo, models: { id: string }[], agentDefault: string | null): string | null {
   const hint = agent.modelHint;
   const hinted = hint ? models.find(m => m.id.toLowerCase().includes(hint)) : undefined;

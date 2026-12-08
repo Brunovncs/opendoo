@@ -4,11 +4,6 @@ import { friendlyError } from "@/agent/errors";
 
 export type SignInState = { phase: "idle" } | { phase: "waiting"; url?: string } | { phase: "failed"; error: string };
 
-/**
- * Entrar pelo navegador (um agente, o OpenRouter): espera com o endereço para abrir de novo, e cancelar não vira erro.
- * `start` recebe quem avisa o endereço; `onSignedIn` roda quando deu certo, já sem a espera. `resetOnCancel` volta
- * ao começo logo ao cancelar, sem esperar o programa confirmar.
- */
 export function useBrowserSignIn<A extends unknown[], T>({
   start,
   cancel,
@@ -22,7 +17,6 @@ export function useBrowserSignIn<A extends unknown[], T>({
 }) {
   const [state, setState] = useState<SignInState>({ phase: "idle" });
 
-  /** `true` quando o login terminou. */
   const signIn = async (...args: A): Promise<boolean> => {
     setState({ phase: "waiting" });
     try {

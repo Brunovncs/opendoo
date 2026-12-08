@@ -1,10 +1,3 @@
-//! O log local e o relatório de diagnóstico.
-//!
-//! O log fica só neste computador, na pasta de log do app (`%LOCALAPPDATA%\<identificador>\logs`), com teto de tamanho
-//! e rodízio (`MAX_LOG_BYTES` × `KEEP_LOGS`). Cada linha passa por `redact` antes de ser escrita: as chaves que o
-//! OpenDoo leu do cofre (`redact::register_secret`) e o que parece segredo saem ocultos. De cada comando de execução
-//! vão só o nome, a duração e a causa da falha; nunca argumentos, prompts, respostas ou resultados de ferramenta.
-
 use std::{
     path::Path,
     time::{Instant, SystemTime, UNIX_EPOCH},
@@ -14,16 +7,11 @@ use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::{agents::AgentHub, redact::redact, runs::FailCause};
 
-/// O nome do arquivo de log (sem a extensão `.log`).
 pub const LOG_FILE: &str = "opendoo";
-/// O tamanho de cada arquivo antes do rodízio.
 pub const MAX_LOG_BYTES: u128 = 2 * 1024 * 1024;
-/// Quantos arquivos ficam, contando o atual.
 pub const KEEP_LOGS: usize = 3;
-/// Linhas do log que entram no relatório.
 const REPORT_LINES: usize = 200;
 
-/// O plugin de log, também na versão instalada: arquivo com rodízio, nível Info, e cada linha redigida.
 pub fn log_plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
     use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
     let mut targets = vec![Target::new(TargetKind::LogDir { file_name: Some(LOG_FILE.into()) })];
@@ -34,7 +22,6 @@ pub fn log_plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .clear_targets()
         .targets(targets)
         .level(log::LevelFilter::Info)
-        // As bibliotecas de janela e rede falam demais no Info.
         .level_for("tao", log::LevelFilter::Warn)
         .level_for("wry", log::LevelFilter::Warn)
         .level_for("reqwest", log::LevelFilter::Warn)
@@ -45,12 +32,10 @@ pub fn log_plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .build()
 }
 
-/// Uma linha do log, já sem segredos.
 pub fn log_line(at: SystemTime, level: log::Level, target: &str, message: &str) -> String {
     format!("{} {level:<5} {target}: {}", utc_stamp(at), redact(message).replace(['\r', '\n'], " "))
 }
 
-/// Um pânico vai para o log (redigido) antes da mensagem padrão.
 pub fn log_panics() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -59,7 +44,7 @@ pub fn log_panics() {
     }));
 }
 
-/// O fim de um comando de execução: nome, duração e, se falhou, a causa. Nada do que a pessoa pediu ou recebeu.
+/// Só nome, duração e causa: nunca argumentos, prompts, respostas ou resultados (SECURITY.md).
 pub fn command(name: &str, started: Instant, cause: Option<&FailCause>) {
     let ms = started.elapsed().as_millis();
     match cause {
@@ -68,7 +53,6 @@ pub fn command(name: &str, started: Instant, cause: Option<&FailCause>) {
     }
 }
 
-/// `2026-12-07 13:05:09Z`, em UTC.
 pub fn utc_stamp(at: SystemTime) -> String {
     let secs = at.duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     let (days, rest) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
@@ -76,7 +60,7 @@ pub fn utc_stamp(at: SystemTime) -> String {
     format!("{y:04}-{m:02}-{d:02} {:02}:{:02}:{:02}Z", rest / 3600, rest % 3600 / 60, rest % 60)
 }
 
-/// O dia do calendário de um número de dias desde 1970 (algoritmo de Howard Hinnant).
+/// Algoritmo de Howard Hinnant.
 fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -89,7 +73,6 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (yoe + era * 400 + i64::from(m <= 2), m, d)
 }
 
-/// Dias desde 1970 de uma data do calendário.
 fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
@@ -100,7 +83,6 @@ fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// Um instante ISO 8601 em UTC (`2026-12-11T18:08:15Z`, com ou sem fração) em segundos desde 1970.
 pub fn parse_utc(text: &str) -> Option<i64> {
     let text = text.trim().strip_suffix('Z').or_else(|| text.trim().strip_suffix("+00:00"))?;
     let (date, time) = text.split_once('T')?;
@@ -115,7 +97,6 @@ pub fn parse_utc(text: &str) -> Option<i64> {
     Some(days_from_civil(y, m as u32, d as u32) * 86_400 + h * 3600 + min * 60 + s)
 }
 
-/// As últimas `n` linhas de um arquivo de texto (o arquivo inteiro é pequeno: o log roda em 2 MB).
 fn last_lines(path: &Path, n: usize) -> Vec<String> {
     let Ok(bytes) = std::fs::read(path) else { return vec![] };
     let text = String::from_utf8_lossy(&bytes);
@@ -123,8 +104,6 @@ fn last_lines(path: &Path, n: usize) -> Vec<String> {
     lines[lines.len().saturating_sub(n)..].iter().map(|l| (*l).to_owned()).collect()
 }
 
-/// O relatório que a pessoa copia para pedir ajuda: versão do app, do Windows e dos agentes encontrados, e o fim do
-/// log. Tudo passa por `redact`, e nada sai do computador: o texto vai para a área de transferência pela tela.
 #[tauri::command]
 pub async fn diagnostics_report(app: AppHandle, hub: State<'_, AgentHub>) -> Result<String, String> {
     let mut out = vec![
@@ -159,8 +138,6 @@ pub async fn diagnostics_report(app: AppHandle, hub: State<'_, AgentHub>) -> Res
 mod tests {
     use super::*;
 
-    /// SECURITY.md: as chaves nunca vão para o log. Uma chave lida do cofre (registrada) some da linha, mesmo sem o
-    /// formato de chave de algum provedor, e o que parece chave também.
     #[test]
     fn secrets_never_reach_the_log() {
         crate::redact::register_secret("Wq9-plain-provider-value-77");

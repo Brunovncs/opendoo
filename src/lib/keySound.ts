@@ -1,7 +1,6 @@
 let context: AudioContext | null = null;
 
-/** O clique curto de uma tecla mecânica, sintetizado: um estalo de ruído que some em 35 ms, filtrado em torno de 2,6 kHz.
- *  Só toca a partir de um clique da pessoa (o navegador exige um gesto para liberar o áudio). Se o áudio falhar, fica em silêncio. */
+/** Só toca após um clique da pessoa: o navegador exige um gesto para liberar o áudio. */
 export function playKeySound() {
   try {
     context ??= new AudioContext();

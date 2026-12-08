@@ -1,11 +1,5 @@
-// Gera as imagens de marca do OpenDoo em docs/brand: o logotipo (ícone + nome em Geist) para fundo claro e escuro, e a
-// prévia social do GitHub (1280x640), que é enviada à mão em Settings > Social preview do repositório.
-//
+// Gera as imagens de marca em docs/brand (logotipo e prévia social do GitHub, enviada à mão).
 //   node scripts/brand-art.mjs
-//
-// Desenha em HTML e fotografa com um navegador Chromium em modo headless (Brave, Chrome ou Edge, o primeiro que achar).
-// A fonte vem do @fontsource/geist, embutida no HTML, então o resultado não depende das fontes instaladas. As linhas vêm
-// de src/components/brand/lines.ts, importado direto (o Node 22.18+ lê TypeScript sem compilar).
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -36,7 +30,6 @@ const logo = (ink, bg) => `<div style="display:flex;align-items:center;gap:18px;
   <div style="width:72px;height:72px">${icon}</div>
   <span style="font:600 60px/1 Geist;letter-spacing:-.035em;color:${ink}">OpenDoo</span></div>`;
 
-// As linhas da marca: a primeira baunilha, as paralelas grafite, com a mesma geometria do app.
 const LINE_COLORS = [SIGNATURE, "#444444", "#383838"];
 const lineGroup = (points, count, gap) => parallelPaths(points, count, gap).map((d, i) => `<path d="${d}" fill="none" stroke="${LINE_COLORS[i]}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`).join("");
 const socialLines = `<svg viewBox="0 0 600 300" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%">${lineGroup([[240, -30], [330, 60], [440, 96], [560, 104], [660, 100]], 3, 20)}${lineGroup([[-40, 250], [120, 262], [280, 290], [420, 284], [520, 258], [650, 244]], 2, 22)}</svg>`;

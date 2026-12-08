@@ -1,19 +1,13 @@
-//! Esconde chaves e tokens no texto que os CLIs e MCPs imprimem antes de ele chegar à tela. A pessoa pode copiar um erro
-//! para uma issue pública; o que parece segredo sai como `[oculto]`.
-
 use std::sync::Mutex;
 
 fn hidden() -> &'static str {
     tr!("[hidden]", "[oculto]", "[oculto]")
 }
 
-/// Começos de chave dos provedores que o OpenDoo conecta (e dos que um MCP pode receber no ambiente).
 const KEY_PREFIXES: &[&str] = &["sk-", "ghp_", "gho_", "ghu_", "ghs_", "github_pat_", "AIza", "xai-", "glpat-", "hf_", "ya29."];
 
-/// Campos cujo valor é segredo, soltos (`token=xyz`, `token:xyz`) ou numa URL (`?api_key=xyz&...`).
 const SECRET_FIELDS: &[&str] = &["api_key=", "apikey=", "key=", "token=", "access_token=", "refresh_token=", "password=", "secret="];
 
-/// Nomes de campo seguidos de `:` ou `=` e do segredo: `"token": "xyz"` (JSON), `password: xyz`, `Authorization: Bearer xyz`.
 const SECRET_NAMES: &[&str] = &[
     "token",
     "access_token",
@@ -33,25 +27,20 @@ const SECRET_NAMES: &[&str] = &[
     "proxy-authorization",
 ];
 
-/// Esquemas de credencial que vêm antes do segredo num cabeçalho (`Authorization: Bearer xyz`).
 const SCHEMES: &[&str] = &["bearer", "basic", "token"];
 
 #[derive(Clone, Copy, PartialEq)]
 enum State {
     Plain,
-    /// Veio o nome de um campo secreto; falta o `:` ou o `=`.
     Named,
-    /// A próxima palavra é o segredo.
     Hide,
-    /// Veio "Bearer" fora de um cabeçalho: a próxima palavra só sai se parecer um token.
+    /// "Bearer" fora de um cabeçalho: a próxima palavra só sai se parecer um token.
     Scheme,
 }
 
-/// Os segredos que o OpenDoo conhece pelo valor (as chaves lidas do cofre): saem ocultos de qualquer texto, mesmo sem
-/// parecer chave.
 static SECRETS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-/// Passa a esconder `secret` onde ele aparecer. Valores curtos demais ficam de fora: esconderiam palavras comuns.
+/// Valores curtos demais ficam de fora: esconderiam palavras comuns.
 pub fn register_secret(secret: &str) {
     let secret = secret.trim();
     if secret.len() < 8 {
@@ -61,7 +50,6 @@ pub fn register_secret(secret: &str) {
         && !known.iter().any(|k| k == secret)
     {
         known.push(secret.to_owned());
-        // O mais comprido primeiro: um segredo que contém outro sai inteiro.
         known.sort_by_key(|k| std::cmp::Reverse(k.len()));
     }
 }
@@ -87,7 +75,7 @@ pub fn redact(text: &str) -> String {
     for piece in split_keep(text) {
         if piece.chars().all(is_separator) {
             out.push_str(piece);
-            // Entre o nome e o valor só cabem espaços e aspas (`"token": "x"`); outra pontuação desarma.
+            // Entre o nome e o valor só cabem espaços e aspas; outra pontuação desarma.
             if !piece.chars().all(|c| c.is_whitespace() || c == '"' || c == '\'') {
                 state = State::Plain;
             }
@@ -130,7 +118,6 @@ pub fn redact(text: &str) -> String {
     out
 }
 
-/// Um token de verdade: comprido, sem espaço, e com letras e números misturados (não "of", não "token").
 fn looks_like_token(word: &str) -> bool {
     word.len() >= 16
         && word.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~+/=".contains(&b))
@@ -138,14 +125,12 @@ fn looks_like_token(word: &str) -> bool {
         && word.bytes().any(|b| b.is_ascii_alphabetic())
 }
 
-/// Troca o valor de cada campo secreto que começa a palavra ou vem depois de `?` ou `&`, até o próximo `&`.
 fn hide_fields(word: &str) -> String {
     let lower = word.to_ascii_lowercase();
     let mut out = String::with_capacity(word.len());
     let mut at = 0;
     while at < word.len() {
         let field = SECRET_FIELDS.iter().find(|f| lower[at..].starts_with(*f) && (at == 0 || matches!(word.as_bytes()[at - 1], b'?' | b'&')));
-        // `token:xyz` colado, no começo da palavra.
         let colon =
             (at == 0).then(|| SECRET_NAMES.iter().find(|n| lower.len() > n.len() + 1 && lower.starts_with(*n) && lower.as_bytes()[n.len()] == b':')).flatten();
         match (field, colon) {
@@ -181,7 +166,6 @@ fn is_secret_word(word: &str) -> bool {
     KEY_PREFIXES.iter().any(|p| word.starts_with(p)) || is_jwt(word) || word.starts_with("-----BEGIN")
 }
 
-/// Três partes base64url separadas por ponto, a primeira um cabeçalho JSON (`eyJ` = `{"`).
 fn is_jwt(word: &str) -> bool {
     word.starts_with("eyJ")
         && word.split('.').count() == 3
@@ -192,7 +176,6 @@ fn is_separator(c: char) -> bool {
     c.is_whitespace() || matches!(c, '"' | '\'' | ',' | ';' | '(' | ')' | '[' | ']' | '{' | '}' | '<' | '>' | '`')
 }
 
-/// Corta o texto em palavras e separadores, mantendo os dois, para remontar a linha igual.
 fn split_keep(text: &str) -> Vec<&str> {
     let mut pieces = Vec::new();
     let mut start = 0;
@@ -215,7 +198,6 @@ fn split_keep(text: &str) -> Vec<&str> {
 mod tests {
     use super::{redact, register_secret};
 
-    /// Uma chave conhecida pelo valor some mesmo sem o formato de chave de nenhum provedor.
     #[test]
     fn hides_registered_secrets() {
         register_secret("Zq7plainkeyvalue42");
@@ -249,7 +231,6 @@ mod tests {
         assert_eq!(redact(r#"{"access_token":"abc","n":1}"#), r#"{"access_token":"[hidden]","n":1}"#);
         assert_eq!(redact(r#"{ "Authorization" : "Bearer xyz" }"#), r#"{ "Authorization" : "Bearer [hidden]" }"#);
         assert_eq!(redact(r#"{"password": null}"#), r#"{"password": null}"#);
-        // Só o nome, sem `:` depois, não esconde nada.
         assert_eq!(redact("the token expired, sign in again"), "the token expired, sign in again");
         assert_eq!(redact(r#"["token", "abc"]"#), r#"["token", "abc"]"#);
     }

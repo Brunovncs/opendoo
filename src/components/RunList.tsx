@@ -7,7 +7,6 @@ import { ActionIcon } from "./ActionIcon";
 import { RunStatusBadge } from "./RunStatusBadge";
 import type { RunSummary } from "./runSummary";
 
-/** Execuções em linhas que levam à conversa, no histórico. Os recentes da home têm a própria linha do tempo. */
 export function RunList({ runs, now }: { runs: RunSummary[]; now: number }) {
   return (
     <div className={rows.group}>

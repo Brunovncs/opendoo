@@ -97,30 +97,21 @@ const t = texts({
 
 const size = formatGb;
 
-/** O tamanho somado, sem os discos virtuais: deles só se sabe o máximo. */
+/** Sem os discos virtuais: deles só se sabe o máximo. */
 const sum = (items: ChoiceItem[]) => items.filter(i => !i.upTo).reduce((total, i) => total + (i.gb ?? 0), 0);
 
-/**
- * O bloco cresce com o tamanho: no mínimo um terço da linha (o nome de um arquivo cabe sem quebrar no meio), e os
- * grandes chegam a dois terços.
- */
 const tileFlex = (gb = 0) => ({ flexGrow: Math.max(1, Math.round(gb * 10)), flexBasis: `${Math.round(Math.min(360, 152 + gb * 28))}px` });
 
-/** O mesmo aplicado de antes (mesmos itens, mesmo resultado): o bloco não desenha de novo a cada trecho da conversa. */
 const sameApplied = (a: Applied | null, b: Applied | null) =>
   a === b || (a !== null && b !== null && a.result === b.result && a.undone === b.undone && a.ids.length === b.ids.length && a.ids.every((id, i) => id === b.ids[i]));
 
 const itemSize = (item: ChoiceItem) => (item.gb === undefined ? "" : item.upTo ? t().upTo(size(item.gb)) : size(item.gb));
 
-/**
- * Um plano em que marcar é responder e aprovar. Em blocos, cada item tem o tamanho do espaço que ocupa; em lista, uma
- * linha com a explicação. O botão aplica exatamente o que está marcado; depois de aplicado, o bloco fica só de leitura.
- */
 export function ChoiceView({ visual, runId }: { visual: ChoiceVisual; runId: string }) {
   const s = t();
   const all = useMemo(() => visual.groups.flatMap(g => g.items), [visual]);
   const [picked, setPicked] = useState(() => new Set(all.filter(i => i.checked).map(i => i.id)));
-  // O índice de aplicados é um por lista de mensagens (choice.ts): todos os blocos da conversa dividem o mesmo.
+  // Um índice de aplicados por lista de mensagens (choice.ts): os blocos da conversa dividem o mesmo.
   const record = useStoreSelector(state => {
     const messages = state.runs.find(r => r.id === runId)?.messages;
     return messages ? appliedFrom(messages, visual) : null;
@@ -281,6 +272,12 @@ function Group({ group, tiles, chosen, applied, toggle }: { group: ChoiceGroup; 
               <span className={styles.tileName}>
                 <span className={styles.tileLabel}>{item.label}</span>
                 {item.place && <span className={styles.tilePlace}>{item.place}</span>}
+                {item.stays && (
+                  <span className={styles.tileStays}>
+                    <Check size={14} strokeWidth={2} aria-hidden="true" />
+                    {item.stays}
+                  </span>
+                )}
               </span>
               <span className={styles.tileSize}>
                 {chosen.has(item.id) && <Check size={14} strokeWidth={2} aria-hidden="true" />}

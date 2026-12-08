@@ -5,16 +5,27 @@ import { approvalFor } from "@/agent/tools";
 const ask = (kind: "move" | "delete" | "edit" | "execute" | "fetch", title: string, detail: string | null = null) => ({ type: "permission" as const, request: 1, kind, title, detail });
 
 describe("matchesApproved", () => {
-  const approved = ["Mover C:\\Users\\ana\\Downloads\\a.jpg para Imagens"];
+  const approved = ["Mover a foto: `C:\\Users\\ana\\Downloads\\a.jpg` para `C:\\Users\\ana\\Pictures\\Imagens`"];
 
-  it("libera o mesmo tipo de mudança no mesmo arquivo", () => {
+  it("libera o mesmo tipo de mudança nos caminhos escritos entre crases", () => {
     expect(matchesApproved(approved, ask("move", "Move C:\\Users\\ana\\Downloads\\a.jpg to C:\\Users\\ana\\Pictures\\Imagens"))).toBe(true);
+    expect(matchesApproved(approved, ask("move", "Move C:\\Users\\ana\\Downloads\\a.jpg to C:\\Users\\ana\\Pictures\\Imagens\\a.jpg"))).toBe(true);
   });
 
-  it("pergunta para outro arquivo, outro tipo de mudança ou pasta inteira", () => {
-    expect(matchesApproved(approved, ask("move", "Move C:\\Users\\ana\\Downloads\\b.jpg to C:\\Users\\ana\\Imagens"))).toBe(false);
+  it("pergunta para outro arquivo, outro tipo de mudança, pasta inteira ou destino fora do item", () => {
+    expect(matchesApproved(approved, ask("move", "Move C:\\Users\\ana\\Downloads\\b.jpg to C:\\Users\\ana\\Pictures\\Imagens"))).toBe(false);
     expect(matchesApproved(approved, ask("delete", "Delete C:\\Users\\ana\\Downloads\\a.jpg"))).toBe(false);
-    expect(matchesApproved(approved, ask("move", "Move C:\\Users\\ana\\Downloads to C:\\Users\\ana\\Imagens"))).toBe(false);
+    expect(matchesApproved(approved, ask("move", "Move C:\\Users\\ana\\Downloads to C:\\Users\\ana\\Pictures\\Imagens"))).toBe(false);
+    expect(matchesApproved(approved, ask("move", "Move C:\\Users\\ana\\Downloads\\a.jpg to C:\\Users\\ana\\Imagens"))).toBe(false);
+  });
+
+  it("um nome solto ou um caminho fora das crases não libera nada", () => {
+    expect(matchesApproved(["Mover C:\\Users\\ana\\Downloads\\a.jpg para Imagens"], ask("move", "Move C:\\Users\\ana\\Downloads\\a.jpg to C:\\Users\\ana\\Pictures\\Imagens"))).toBe(false);
+    expect(matchesApproved(["Mover `a.jpg` para `Imagens`"], ask("move", "Move C:\\Users\\ana\\Downloads\\a.jpg to C:\\Users\\ana\\Pictures\\Imagens"))).toBe(false);
+  });
+
+  it("o verbo conta só fora das crases", () => {
+    expect(matchesApproved(["Arrumar: `C:\\Users\\ana\\remover\\a.jpg`"], ask("delete", "Delete C:\\Users\\ana\\remover\\a.jpg"))).toBe(false);
   });
 
   it("nunca libera curinga, comando encadeado ou pedido sem caminho", () => {

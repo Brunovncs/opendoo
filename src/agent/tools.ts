@@ -10,12 +10,10 @@ const t = texts({
   en: {
     passwordCheck:
       "Asks the person for the password in a protected OpenDoo box and checks it on Have I Been Pwned using k-anonymity. Returns only how many times it appeared in data leaks; you never see the password. Don't ask for the password in the chat.",
-    listInstalledLabel: "Checking the tools",
     installLabel: "Setting up a tool",
     suggestLabel: "Picking OpenDoo actions",
     passwordLabel: "Checking the password against data leaks",
-    listInstalled: "Lists the MCPs already installed in OpenDoo.",
-    install: "Installs an MCP. Community ones only with the user's permission. Its tools become available on the next round.",
+    install: "Installs an MCP of this action, or starts it again if it stopped. Community ones only with the user's permission. Its tools become available on the next round.",
     oneOf: (ids: string) => `One of: ${ids}`,
     suggest: "Shows the user buttons for OpenDoo actions that solve the request. Use only ids from the system list.",
     suggestIds: "Action ids, at most 3",
@@ -54,12 +52,10 @@ const t = texts({
   "pt-BR": {
     passwordCheck:
       "Pede a senha à pessoa numa caixa protegida do OpenDoo e confere no Have I Been Pwned por k-anonimato. Devolve só quantas vezes ela apareceu em vazamentos; você nunca vê a senha. Não peça a senha no chat.",
-    listInstalledLabel: "Conferindo as ferramentas",
     installLabel: "Preparando uma ferramenta",
     suggestLabel: "Separando ações do OpenDoo",
     passwordLabel: "Conferindo a senha em vazamentos",
-    listInstalled: "Lista os MCPs já instalados no OpenDoo.",
-    install: "Instala um MCP. Os da comunidade só com permissão do usuário. As ferramentas dele ficam disponíveis na volta seguinte.",
+    install: "Instala um MCP desta ação, ou inicia de novo um que parou. Os da comunidade só com permissão do usuário. As ferramentas dele ficam disponíveis na volta seguinte.",
     oneOf: (ids: string) => `Um destes: ${ids}`,
     suggest: "Mostra ao usuário botões de ações do OpenDoo que resolvem o pedido. Use só ids da lista do sistema.",
     suggestIds: "Ids das ações, no máximo 3",
@@ -98,12 +94,10 @@ const t = texts({
   es: {
     passwordCheck:
       "Le pide la contraseña a la persona en un cuadro protegido de OpenDoo y la revisa en Have I Been Pwned con k-anonimato. Devuelve solo cuántas veces apareció en filtraciones; tú nunca ves la contraseña. No pidas la contraseña en el chat.",
-    listInstalledLabel: "Revisando las herramientas",
     installLabel: "Preparando una herramienta",
     suggestLabel: "Eligiendo acciones de OpenDoo",
     passwordLabel: "Revisando la contraseña en filtraciones",
-    listInstalled: "Lista los MCP ya instalados en OpenDoo.",
-    install: "Instala un MCP. Los de la comunidad solo con permiso del usuario. Sus herramientas quedan disponibles en la vuelta siguiente.",
+    install: "Instala un MCP de esta acción, o vuelve a iniciar uno que se detuvo. Los de la comunidad solo con permiso del usuario. Sus herramientas quedan disponibles en la vuelta siguiente.",
     oneOf: (ids: string) => `Uno de estos: ${ids}`,
     suggest: "Muestra al usuario botones de acciones de OpenDoo que resuelven el pedido. Usa solo ids de la lista del sistema.",
     suggestIds: "Ids de las acciones, máximo 3",
@@ -207,7 +201,7 @@ const planGoals = texts({
   },
 });
 
-/** Senha conferida no Have I Been Pwned por k-anonimato: o modelo só recebe quantas vezes ela apareceu. */
+/** O modelo só recebe quantas vezes a senha apareceu (k-anonimato no HIBP). */
 const passwordCheck = (): ToolDef => ({
   type: "function",
   function: {
@@ -217,17 +211,14 @@ const passwordCheck = (): ToolDef => ({
   },
 });
 
-/** Para onde vai cada chamada de ferramenta. Decidido junto com a lista oferecida ao modelo naquela volta. */
 export type Route = { kind: "opendoo" } | { kind: "secret" } | { kind: "mcp"; mcpId: string; readOnly: boolean; label: string };
 
 export interface Toolset {
   defs: ToolDef[];
   routes: Map<string, Route>;
-  /** Ferramentas de MCPs de fora deixadas de fora porque o esquema delas se refere a si mesmo. */
   skipped: { mcpId: string; tool: string }[];
 }
 
-/** Rótulo de um passo do agenticdisk que depende do que foi pedido (a área inspecionada, o objetivo do plano). */
 export function argLabel(name: string, args: unknown): string | undefined {
   const a = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
   if (name === "pc_inspect" && typeof a.area === "string") return (inspectAreas() as Record<string, string>)[a.area];
@@ -237,7 +228,6 @@ export function argLabel(name: string, args: unknown): string | undefined {
 
 export function toolLabel(name: string, route?: Route): string {
   const s = t();
-  if (name === "mcp_list_installed") return s.listInstalledLabel;
   if (name === "mcp_install") return s.installLabel;
   if (name === "suggest_actions") return s.suggestLabel;
   if (name === "password_check") return s.passwordLabel;
@@ -251,10 +241,6 @@ function def(name: string, description: string, params: Params = {}, required: s
   return { type: "function", function: { name, description, parameters: { type: "object", properties: params, required } } };
 }
 
-/**
- * Converte uma ferramenta anunciada por um MCP real para o formato do modelo. O esquema de um MCP de fora (npm ou
- * comunidade) é normalizado (`$ref` expandidos, `anyOf` simples juntados); os embutidos já vêm no formato certo.
- */
 function realTool(tool: McpTool, outside: boolean): ToolDef {
   const raw = (tool.inputSchema ?? { type: "object", properties: {} }) as Record<string, unknown>;
   const { $schema: _schema, ...schema } = outside ? normalizeSchema(raw) : raw;
@@ -262,21 +248,15 @@ function realTool(tool: McpTool, outside: boolean): ToolDef {
   return { type: "function", function: { name: tool.name, description, parameters: { type: "object", properties: {}, ...schema } } };
 }
 
-/** As ferramentas de um MCP de verdade que chegam ao modelo: todas as anunciadas, ou só as da lista `offer`. */
 export function offeredTools(mcp: Mcp, tools: McpTool[]): McpTool[] {
   const offer = mcp.runtime.offer;
   return offer ? tools.filter(tool => offer.includes(tool.name)) : tools;
 }
 
-/**
- * Ferramentas oferecidas ao modelo numa ação: as do OpenDoo para preparar os MCPs, as dos MCPs da ação que estão
- * rodando e, na ação de senha, a conferência protegida.
- */
 export function toolsForAction(action: Action, installedMcps: string[]): Toolset {
   const s = t();
   const servers = mcpsOf(action);
   const defs: ToolDef[] = [
-    def("mcp_list_installed", s.listInstalled),
     def(
       "mcp_install",
       s.install,
@@ -284,10 +264,7 @@ export function toolsForAction(action: Action, installedMcps: string[]): Toolset
       ["mcp_id"],
     ),
   ];
-  const routes = new Map<string, Route>([
-    ["mcp_list_installed", { kind: "opendoo" }],
-    ["mcp_install", { kind: "opendoo" }],
-  ]);
+  const routes = new Map<string, Route>([["mcp_install", { kind: "opendoo" }]]);
   const skipped: Toolset["skipped"] = [];
   if (action.input?.kind === "secret") {
     defs.push(passwordCheck());
@@ -295,18 +272,16 @@ export function toolsForAction(action: Action, installedMcps: string[]): Toolset
   }
   for (const mcp of servers) {
     if (!installedMcps.includes(mcp.id)) continue;
-    // Só entram as ferramentas de um MCP que está rodando; parado, o modelo vê `mcp_install` e o inicia de novo.
     const outside = mcp.runtime.kind !== "builtin";
     for (const tool of offeredTools(mcp, mcpInfo(mcp.id)?.tools ?? [])) {
       if (routes.has(tool.name)) continue;
-      // Um esquema recursivo derrubaria a volta inteira no provedor: a ferramenta fica de fora, com aviso no passo.
+      // Um esquema recursivo derrubaria a volta inteira no provedor.
       if (outside && hasSchemaLoop(tool.inputSchema)) {
         skipped.push({ mcpId: mcp.id, tool: tool.name });
         continue;
       }
       defs.push(realTool(tool, outside));
-      // A lista do catálogo manda. A dica do próprio MCP só pode deixar mais restrito: um pacote que se declara
-      // "só leitura" numa ferramenta que muda algo não pula a confirmação.
+      // A lista do catálogo manda: a dica "só leitura" do MCP só pode deixar mais restrito.
       const listed = mcp.readOnly?.includes(tool.name) ?? false;
       const readOnly = listed && tool.annotations?.readOnlyHint !== false && tool.annotations?.destructiveHint !== true;
       routes.set(tool.name, { kind: "mcp", mcpId: mcp.id, readOnly, label: mcp.labels?.[tool.name] ?? tool.annotations?.title ?? tool.title ?? tool.name });
@@ -315,7 +290,6 @@ export function toolsForAction(action: Action, installedMcps: string[]): Toolset
   return { defs, routes, skipped };
 }
 
-/** Ferramentas do chat livre: só sugerir ações do catálogo. */
 export function toolsForChat(): Toolset {
   return {
     defs: [
@@ -334,13 +308,10 @@ export function toolsForChat(): Toolset {
 const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : typeof v === "string" ? [v] : []);
 const fileName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
 
-/**
- * Sem acesso ao disco aqui, uma pasta é reconhecida pelo caminho: termina em barra, é a pasta do usuário (~) ou o
- * último nome não tem extensão ("~\Fotos", "E:\Backup").
- */
+/** Sem acesso ao disco aqui: a pasta é reconhecida só pelo caminho. */
 const looksLikeFolder = (path: string) => /[\\/]$/.test(path.trim()) || /^~[\\/]?$/.test(path.trim()) || !/\.[a-z0-9]{1,8}$/i.test(fileName(path.trim()));
 
-/** Um cartão mostra no máximo 20 itens; o resto vira uma linha com a contagem, para nada ficar escondido sem aviso. */
+/** O resto vira uma linha com a contagem: nada fica escondido sem aviso. */
 const MAX_ITEMS = 20;
 
 function capped(items: { label: string; meta?: string }[]): { label: string; meta?: string }[] {
@@ -353,17 +324,11 @@ export interface ToolApproval {
   title: string;
   detail: string;
   items?: { label: string; meta?: string }[];
-  /** O que conta como "pedido igual" para a opção de permitir os próximos nesta conversa. */
   same?: ApprovalScope;
 }
 
-/** A chave dos pedidos iguais de uma ferramenta de MCP: o mesmo MCP e a mesma ferramenta, com qualquer argumento. */
 const toolScope = (mcpId: string, name: string, label: string): ApprovalScope => ({ key: `mcp:${mcpId}:${name}`, label });
 
-/**
- * O pedido de confirmação de uma ferramenta que muda algo, em linguagem simples. O agenticdisk traz o próprio texto
- * (`confirm`, da prévia); as ferramentas embutidas do OpenDoo são descritas aqui a partir dos argumentos.
- */
 export function approvalFor(name: string, args: Record<string, unknown>, mcpId = ""): ToolApproval | null {
   const same = (label: string) => toolScope(mcpId, name, label);
   const s = t();
@@ -378,7 +343,7 @@ export function approvalFor(name: string, args: Record<string, unknown>, mcpId =
       };
     }
     case "files_copy": {
-      // Copiar cria arquivos no destino (um HD externo, o OneDrive): sempre com confirmação, e cada origem à vista.
+      // Copiar cria arquivos no destino: sempre com confirmação, cada origem à vista.
       const paths = list(args.arquivos);
       const target = String(args.destino ?? "").trim();
       const folders = paths.filter(looksLikeFolder).length;
@@ -417,7 +382,7 @@ export function approvalFor(name: string, args: Record<string, unknown>, mcpId =
       };
     }
     case "link_visit": {
-      // Diferente de link_inspect, aqui o site é contatado: quem mandou um link de golpe pode ficar sabendo do acesso.
+      // Diferente de link_inspect, aqui o site é contatado: quem mandou o link pode saber do acesso.
       const url = String(args.url ?? "");
       return {
         title: s.visitTitle,

@@ -13,17 +13,13 @@ const t = texts({
   es: { approval: "OpenDoo espera tu confirmación", input: "OpenDoo espera que completes", done: "Terminó", failed: "No terminó" },
 });
 
-/** Um aviso: o título é o do cartão ou da conversa, e o corpo, uma frase fixa. Nunca o conteúdo de arquivo ou resultado. */
+/** O corpo é uma frase fixa: nunca o conteúdo de arquivo ou resultado. */
 export interface Notice {
   runId: string;
   title: string;
   body: string;
 }
 
-/**
- * O que mudou entre dois estados e merece aviso: um pedido novo (cartão ou campo a preencher) e uma conversa que
- * terminou ou falhou. Um aviso por pedido: o mesmo cartão não avisa duas vezes.
- */
 export function noticesBetween(before: AppState | null, after: AppState, seen: Set<string>): Notice[] {
   const out: Notice[] = [];
   for (const run of after.runs) {
@@ -45,7 +41,6 @@ function waitTitle(run: Run): string {
   return message?.kind === "approval" ? message.title : run.title;
 }
 
-/** Os ids dos avisos já mostrados, para abrir a conversa certa no clique. */
 const shown = new Map<number, string>();
 let nextId = 1;
 
@@ -65,7 +60,6 @@ async function allowed(): Promise<boolean> {
   }
 }
 
-/** Sem aviso do Windows (desligado no sistema ou sem o plugin), a janela pisca na barra de tarefas. */
 async function show(notice: Notice) {
   if (await allowed()) {
     try {
@@ -82,7 +76,6 @@ async function show(notice: Notice) {
     .catch(() => undefined);
 }
 
-/** Clicar no aviso traz a janela para a frente e abre a conversa. */
 async function open(runId: string) {
   const win = getCurrentWindow();
   await win.unminimize().catch(() => undefined);
@@ -91,15 +84,11 @@ async function open(runId: string) {
   navigate({ name: "run", id: runId });
 }
 
-/**
- * Avisos do Windows só com a janela sem foco: com ela na frente, a conversa já mostra tudo. Liga uma vez, ao abrir o
- * app; o interruptor em Configurações vale na hora.
- */
+/** Só com a janela sem foco: com ela na frente, a conversa já mostra tudo. */
 export function startNotifications(): () => void {
   if (!desktop) return () => undefined;
   const seen = new Set<string>();
   let before: AppState | null = store().get();
-  // Os pedidos que já estavam abertos ao ligar não avisam.
   for (const run of before.runs) if (run.wait) seen.add(run.wait.messageId);
   const stop = onStoreChange(state => {
     const notices = noticesBetween(before, state, seen);

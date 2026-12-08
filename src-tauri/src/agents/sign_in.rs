@@ -1,8 +1,4 @@
-//! O login: o estado da conta e os modelos que ela oferece, e entrar pelo próprio CLI ou pelo `authenticate` do ACP.
-
 use super::*;
-
-// ---------- Login ----------
 
 #[derive(Serialize, Default)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -12,17 +8,12 @@ pub struct Status {
     path: Option<String>,
     version: Option<String>,
     managed: bool,
-    /// `None` quando não deu para saber (o programa não respondeu).
     signed_in: Option<bool>,
-    /// O e-mail da conta, quando o próprio CLI informa.
     account: Option<String>,
     plan: Option<String>,
     detail: Option<String>,
-    /// Os modelos que o agente oferece para esta conta, na ordem dele. Vazio quando não deu para perguntar.
     models: Vec<ModelOption>,
-    /// O modelo que o próprio agente usa quando ninguém escolhe.
     default_model: Option<String>,
-    /// Por que esta versão está no `agent-blocklist.json` (defeito conhecido). `None`: não está.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     blocked: Option<String>,
@@ -38,7 +29,6 @@ pub struct ModelOption {
 }
 
 impl ModelOption {
-    /// Um modelo de uma lista do agente: o id e o nome em `id_key` e `name_key` (sem nome, vale o id).
     fn from_keys(m: &Value, id_key: &str, name_key: &str) -> Option<Self> {
         let id = m[id_key].as_str()?;
         Some(Self { id: id.into(), name: m[name_key].as_str().unwrap_or(id).into(), description: m["description"].as_str().map(Into::into) })
@@ -74,7 +64,6 @@ pub async fn agent_status(app: AppHandle, hub: State<'_, AgentHub>, id: AgentId)
     Ok(status)
 }
 
-/// `claude auth status --json` e, ao mesmo tempo, os modelos da conta.
 async fn claude_status(agent: &Located, workspace: &Path, status: &mut Status) {
     let mut cmd = agent.command();
     cmd.args(["auth", "status", "--json"]);
@@ -88,7 +77,7 @@ async fn claude_status(agent: &Located, workspace: &Path, status: &mut Status) {
         Ok(v) => {
             status.signed_in = Some(v["loggedIn"].as_bool().unwrap_or(false));
             status.account = v["email"].as_str().map(str::to_owned);
-            // Fora do login claude.ai (conta da API, chave no ambiente), o uso é cobrado por uso, não pela assinatura.
+            // Fora do login claude.ai (conta da API), o uso é cobrado por uso, não pela assinatura.
             status.plan =
                 if v["authMethod"].as_str().is_some_and(|m| m != "claude.ai") { Some("api".into()) } else { v["subscriptionType"].as_str().map(str::to_owned) };
         }
@@ -96,7 +85,6 @@ async fn claude_status(agent: &Located, workspace: &Path, status: &mut Status) {
     }
 }
 
-/// `codex login status` e, ao mesmo tempo, os modelos da conta.
 async fn codex_status(agent: &Located, workspace: &Path, status: &mut Status) {
     let mut cmd = agent.command();
     cmd.args(["login", "status"]);
@@ -114,8 +102,7 @@ async fn codex_status(agent: &Located, workspace: &Path, status: &mut Status) {
     }
 }
 
-/// Abrir uma sessão é o teste de login do ACP: sem login, `session/new` responde "authentication required"
-/// (-32000). Nunca chama `authenticate` aqui, que abriria o navegador.
+/// Sem login, `session/new` responde -32000. Nunca chama `authenticate`, que abriria o navegador.
 async fn acp_probe(agent: &Located, workspace: &Path) -> Result<(bool, Vec<ModelOption>, Option<String>), String> {
     let (rpc, mut incoming, _tree) = Acp::spawn(agent, workspace)?;
     tokio::spawn(async move { while incoming.recv().await.is_some() {} });
@@ -132,8 +119,6 @@ async fn acp_probe(agent: &Located, workspace: &Path) -> Result<(bool, Vec<Model
     }
 }
 
-/// Os modelos que uma sessão ACP oferece: `models.availableModels` (o padrão do ACP) ou, se faltar, a opção de
-/// configuração da categoria `model`.
 pub(super) fn acp_models(session: &Value) -> (Vec<ModelOption>, Option<String>) {
     if let Some(list) = session.pointer("/models/availableModels").and_then(Value::as_array).filter(|l| !l.is_empty()) {
         let models = list.iter().filter_map(|m| ModelOption::from_keys(m, "modelId", "name")).collect();
@@ -148,7 +133,6 @@ pub(super) fn model_config_option(session: &Value) -> Option<&Value> {
     session["configOptions"].as_array()?.iter().find(|o| o["category"] == "model" && o["type"] == "select")
 }
 
-/// Um processo que conversa por linhas JSON (stdin/stdout), para as perguntas rápidas ao Claude Code e ao Codex.
 pub(super) struct LineChild {
     stdin: ChildStdin,
     stdout: BufReader<tokio::process::ChildStdout>,
@@ -181,7 +165,6 @@ impl LineChild {
         None
     }
 
-    /// O Claude Code no modo stream-json (o mesmo que a SDK usa), com o `initialize` já respondido. A resposta vem junto.
     pub(super) async fn open_claude(agent: &Located, workspace: &Path, request_id: &str) -> Option<(Self, Value)> {
         let mut cmd = agent.command();
         cmd.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]).current_dir(workspace);
@@ -191,7 +174,7 @@ impl LineChild {
         Some((child, response))
     }
 
-    /// O `codex app-server`, com o `initialize` e o `initialized` já trocados. Os pedidos seguintes começam no id 2.
+    /// Os pedidos seguintes começam no id 2.
     pub(super) async fn open_codex(agent: &Located, workspace: &Path) -> Option<Self> {
         let mut cmd = agent.command();
         cmd.arg("app-server").current_dir(workspace);
@@ -205,7 +188,6 @@ impl LineChild {
     }
 }
 
-/// O Claude Code lista os modelos da conta na resposta ao `initialize` do modo stream-json (o mesmo que a SDK usa).
 async fn claude_models(agent: &Located, workspace: &Path) -> (Vec<ModelOption>, Option<String>) {
     let ask = async {
         let (_child, response) = LineChild::open_claude(agent, workspace, "opendoo-models").await?;
@@ -217,7 +199,6 @@ async fn claude_models(agent: &Located, workspace: &Path) -> (Vec<ModelOption>, 
     (models, default)
 }
 
-/// O Codex lista os modelos da conta pelo `model/list` do `codex app-server`.
 async fn codex_models(agent: &Located, workspace: &Path) -> (Vec<ModelOption>, Option<String>) {
     let ask = async {
         let mut child = LineChild::open_codex(agent, workspace).await?;
@@ -254,7 +235,6 @@ async fn codex_models(agent: &Located, workspace: &Path) -> (Vec<ModelOption>, O
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "type")]
 pub enum SignInEvent {
-    /// O endereço de login que o CLI mostrou, para o caso de o navegador não abrir sozinho.
     Url { url: String },
 }
 
@@ -265,7 +245,6 @@ pub async fn agent_sign_in(app: AppHandle, hub: State<'_, AgentHub>, id: AgentId
         "O programa não está instalado neste computador.",
         "El programa no está instalado en esta computadora."
     ))?;
-    // Um login por agente: começar outro cancela o anterior.
     let (_running, cancel) = hub.sign_ins.start_alone(id);
     let spec = spec(id);
     let result = match spec.sign_in {
@@ -328,7 +307,6 @@ async fn sign_in_command(agent: &Located, args: &[&str], on_event: &Channel<Sign
     }
 }
 
-/// Junta a saída do login e manda para a tela o primeiro endereço que aparecer.
 fn watch_sign_in(pipe: impl AsyncRead + Unpin + Send + 'static, output: Arc<Mutex<String>>, on_event: Channel<SignInEvent>) {
     tokio::spawn(async move {
         let mut reader = BufReader::new(pipe);
@@ -392,7 +370,7 @@ mod tests {
         assert_eq!(first_url("nothing here"), None);
     }
 
-    /// Os modelos que cada agente instalado oferece. `cargo test --lib agents::tests::real_models -- --ignored --nocapture`
+    /// Agentes reais: `cargo test --lib agents::tests::real_models -- --ignored --nocapture`
     #[tokio::test]
     #[ignore]
     async fn real_models() {

@@ -154,7 +154,6 @@ const accents = (): { value: SettingsType["accent"]; label: string }[] => [
   { value: "coral", label: t().coral },
 ];
 
-/** Todas as chaves que o OpenDoo pode ter guardado no Gerenciador de Credenciais do Windows. */
 const cloudProviders: CloudProvider[] = ["openrouter", ...byokProviders.map(p => p.value)];
 
 export function Settings() {
@@ -208,7 +207,6 @@ export function Settings() {
                       doneLabel={s.removed}
                       onConfirm={() => {
                         dispatch({ type: "removeMcp", id });
-                        // Um MCP de verdade também para de rodar; o pacote fica no cache do OpenDoo para reinstalar rápido.
                         void stopMcp(id);
                       }}
                     />
@@ -333,8 +331,7 @@ export function Settings() {
             doneLabel={s.done}
             onConfirm={() => {
               dispatch({ type: "reset" });
-              // As ferramentas saem da lista de instaladas, então também param de rodar. As chaves ficam no cofre do
-              // Windows, fora do estado: sem apagar lá, "do zero" deixaria a chave da pessoa guardada.
+              // As chaves ficam no cofre do Windows, fora do estado: sem apagar lá, "do zero" deixaria a chave.
               if (desktop) {
                 void stopAllMcps();
                 for (const provider of cloudProviders) void cloudKeyDelete(provider).catch(() => undefined);

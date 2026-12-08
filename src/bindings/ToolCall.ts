@@ -3,7 +3,6 @@ import type { JsonValue } from "./serde_json/JsonValue";
 
 export type ToolCall = { id: string, name: string, arguments: string, 
 /**
- * `extra_content` da chamada, como veio. O Gemini 3 põe ali a assinatura do raciocínio e recusa a volta
- * seguinte se a mensagem do assistente não a devolver.
+ * O Gemini 3 põe aqui a assinatura do raciocínio e recusa a volta seguinte sem ela.
  */
 extraContent?: JsonValue, };

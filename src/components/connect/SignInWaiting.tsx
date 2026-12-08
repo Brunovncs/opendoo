@@ -11,10 +11,6 @@ const t = texts({
   es: { openAgain: "Abrir de nuevo", cancel: "Cancelar" },
 });
 
-/**
- * Esperando a pessoa entrar no navegador: o aviso, "Abrir de novo" (quando já se sabe o endereço) e "Cancelar".
- * `size="sm"` é o dos passos do agente; `className` e `textClassName` vêm de quem usa.
- */
 export function SignInWaiting({ text, url, onCancel, size, className, textClassName }: { text: string; url?: string; onCancel: () => void; size?: "sm"; className?: string; textClassName?: string }) {
   const s = t();
   return (

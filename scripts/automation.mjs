@@ -1,21 +1,7 @@
-// Automação do app de verdade (perfil de dev) pelo protocolo de depuração do WebView2 (CDP), com o playwright-core.
-// Para quem testa à mão e para agentes de código: ver a árvore acessível, tirar print, navegar, rodar o axe.
-//
-//   npm run app:automation -- launch                 sobe "npm run tauri:dev" com a porta de depuração e espera o CDP
-//   npm run app:automation -- snapshot               árvore acessível (YAML) da janela
-//   npm run app:automation -- screenshot [arquivo]   print em .automation/ (padrão screenshot.png)
-//   npm run app:automation -- goto <rota>            troca de tela: configuracoes, marketplace/mcps, acao/<id>...
-//   npm run app:automation -- axe                    relatório de acessibilidade (axe-core); sai com 1 se houver violações
-//   npm run app:automation -- click --role=button --name="Configurações" --allow-mutations
-//   npm run app:automation -- type --role=textbox --name="Mensagem" --text="oi" --allow-mutations
-//   npm run app:automation -- stop                   fecha o app que o launch abriu
-//
-// Opções: --port=<porta> (padrão 9333, ou OPENDOO_CDP_PORT). Saídas em .automation/ (fora do git).
-//
-// No OpenDoo toda ação é real: um clique pode mandar arquivo para a Lixeira ou gastar a cota de uma IA. Por isso
-// click e type só rodam com --allow-mutations. A porta de depuração só existe no processo que o launch abre (variável
-// de ambiente), nunca no config do Tauri, e qualquer programa do computador consegue usá-la enquanto o app estiver
-// aberto: feche com "stop" ao terminar.
+// Automação do app de dev pelo CDP do WebView2 (playwright-core). Saídas em .automation/.
+//   npm run app:automation -- launch | snapshot | screenshot [arquivo] | goto <rota> | axe | stop
+//   npm run app:automation -- click|type --role=... --name=... [--text=...] --allow-mutations
+// A porta CDP fica aberta a qualquer programa enquanto o app roda: feche com "stop" ao terminar.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
@@ -29,12 +15,10 @@ const PID_FILE = join(OUT_DIR, "app.pid");
 const APP_ORIGINS = ["http://127.0.0.1:1420", "http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"];
 
 export const COMMANDS = ["launch", "stop", "snapshot", "screenshot", "goto", "click", "type", "axe"];
-/** Comandos que agem na tela como a pessoa: só com --allow-mutations. */
 export const MUTATIONS = new Set(["click", "type"]);
 
 export class UsageError extends Error {}
 
-/** Lê a linha de comando. Lança UsageError com o que falta; não toca em nada. */
 export function parseCommand(argv, env = {}) {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -64,19 +48,16 @@ export function parseCommand(argv, env = {}) {
   return parsed;
 }
 
-/** A trava: clique e digitação são ações reais no OpenDoo. */
 export function assertAllowed({ command, allowMutations }) {
   if (MUTATIONS.has(command) && !allowMutations) {
     throw new UsageError(`"${command}" age no app como a pessoa (pode mudar arquivos ou gastar cota de IA). Repita com --allow-mutations se é isso mesmo.`);
   }
 }
 
-/** "configuracoes", "/configuracoes" e "#/configuracoes" viram "#/configuracoes" (rotas de src/lib/router.ts). */
 export function routeHash(route) {
   return `#/${String(route).replace(/^#?\/?/, "")}`;
 }
 
-/** Caminho de saída: relativo vai para .automation/; nada fora do repositório. */
 export function outputPath(file, fallback) {
   const path = isAbsolute(file ?? "") ? file : join(OUT_DIR, file ?? fallback);
   const full = resolve(path);
@@ -134,7 +115,6 @@ function stop() {
     return;
   }
   const pid = readFileSync(PID_FILE, "utf8").trim();
-  // A árvore inteira: npm → tauri dev → vite + OpenDoo.exe.
   spawnSync("taskkill", ["/PID", pid, "/T", "/F"], { stdio: "inherit" });
   rmSync(PID_FILE, { force: true });
 }

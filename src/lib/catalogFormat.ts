@@ -12,7 +12,6 @@ const folderName = (arg: string): string | undefined => {
   return ({ "{downloads}": s.downloads, "{documents}": s.documents, "{desktop}": s.desktop, "{home}": s.home } as Record<string, string>)[arg];
 };
 
-/** Como o MCP roda, para mostrar na tela: o comando do npx, ou "embutido" para as ferramentas do próprio OpenDoo. */
 export function installLine(mcp: Mcp): string {
   const r = mcp.runtime;
   if (r.kind === "builtin") return t().builtin;
@@ -20,7 +19,6 @@ export function installLine(mcp: Mcp): string {
   return ["npx -y", r.package, ...args].join(" ");
 }
 
-/** A primeira frase de uma descrição do catálogo, para uma linha curta num cartão. */
 export function firstSentence(text: string): string {
   const match = /^(.+?[.!?])(?:\s|$)/.exec(text.trim());
   return (match?.[1] ?? text).trim();

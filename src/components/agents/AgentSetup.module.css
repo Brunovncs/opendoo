@@ -21,7 +21,6 @@
   gap: var(--space-3);
 }
 
-/* "Não tenho nenhuma" e "Mais opções", logo abaixo dos cartões. */
 .alt {
   display: flex;
   flex-wrap: wrap;
@@ -48,7 +47,6 @@
   }
 }
 
-/* O ícone de um jeito de rodar que não é uma IA de conta (IA local, OpenRouter, chave de API), no tamanho de um logo. */
 .otherIcon {
   display: inline-grid;
   flex: none;
@@ -155,8 +153,6 @@
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--tint) 25%, transparent);
 }
 
-/* ---------- Painel do agente escolhido ---------- */
-
 .panel {
   display: grid;
   gap: var(--space-5);
@@ -223,7 +219,6 @@
   padding-bottom: 0;
 }
 
-/* A linha que liga os passos. */
 .step:not(:last-child)::before {
   position: absolute;
   top: 30px;
@@ -357,8 +352,6 @@
   max-width: 360px;
 }
 
-/* No celular, um cartão por linha deixava a lista comprida: as IAs viram uma grade de duas colunas, todas no formato
-   dos cartões grandes. */
 @media (max-width: 560px) {
   .featured,
   .more {

@@ -1,6 +1,3 @@
-//! Lembretes: um arquivo .ics (o formato que todo app de calendário importa) salvo em Documentos\OpenDoo\Lembretes
-//! e aberto no app de calendário padrão, onde a pessoa confirma.
-
 use std::{
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
@@ -40,7 +37,6 @@ pub fn parse_time(text: &str) -> Option<(u32, u32)> {
     (h < 24 && m < 60).then_some((h, m))
 }
 
-/// Texto de propriedade do iCalendar (RFC 5545 §3.3.11): barra, ponto e vírgula, vírgula e quebras de linha escapados.
 pub fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -57,7 +53,7 @@ pub fn escape(text: &str) -> String {
     out
 }
 
-/// Linhas de no máximo 75 bytes; a continuação começa com um espaço (RFC 5545 §3.1). Corta só entre caracteres.
+/// No máximo 75 bytes por linha, continuação com espaço (RFC 5545 §3.1); corta entre caracteres.
 pub fn fold(line: &str) -> String {
     let mut out = String::new();
     let mut width = 0;
@@ -80,8 +76,7 @@ fn utc_stamp(now: SystemTime) -> String {
     format!("{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z", rest / 3600, rest % 3600 / 60, rest % 60)
 }
 
-/// O .ics inteiro, com CRLF. Horário "flutuante" (sem fuso): vale a hora local de quem abrir, que é o que se quer
-/// para "pagar o boleto às 9h".
+/// Horário "flutuante" (sem fuso): vale a hora local de quem abrir.
 pub fn ics(r: &Reminder, uid: &str, now: SystemTime) -> String {
     let (y, m, d) = r.date;
     let mut lines = vec![
@@ -120,7 +115,6 @@ pub fn ics(r: &Reminder, uid: &str, now: SystemTime) -> String {
     let alarm = |trigger: String| {
         ["BEGIN:VALARM".to_owned(), "ACTION:DISPLAY".into(), format!("DESCRIPTION:{}", escape(r.title)), format!("TRIGGER:{trigger}"), "END:VALARM".into()]
     };
-    // Sem hora, o começo de um dia inteiro é meia-noite: os avisos vão para as 9h (do dia, e dos dias antes).
     lines.extend(alarm(if r.time.is_some() { "PT0M".into() } else { "PT9H".into() }));
     if let Some(days) = r.notice_days.filter(|d| *d > 0) {
         lines.extend(alarm(if r.time.is_some() { format!("-P{days}D") } else { format!("-PT{}H", days * 24 - 9) }));
@@ -129,7 +123,6 @@ pub fn ics(r: &Reminder, uid: &str, now: SystemTime) -> String {
     lines.iter().map(|l| fold(l)).collect::<Vec<_>>().join("\r\n") + "\r\n"
 }
 
-/// Um nome de arquivo legível: "2026-12-10-pagar-o-boleto".
 pub fn slug(date: (i64, u32, u32), title: &str) -> String {
     let plain: String = title
         .to_lowercase()
@@ -154,8 +147,7 @@ pub fn slug(date: (i64, u32, u32), title: &str) -> String {
     if name.is_empty() { format!("{y:04}-{m:02}-{d:02}-lembrete") } else { format!("{y:04}-{m:02}-{d:02}-{name}") }
 }
 
-/// O app que abre arquivos .ics, pelo nome que o Windows mostra (Outlook, Calendário...), ou `None` se nenhum está
-/// associado: aí o Windows só perguntaria "Como você deseja abrir este arquivo?".
+/// `None` se nenhum app está associado: aí o Windows só perguntaria como abrir.
 #[cfg(windows)]
 fn ics_app() -> Option<String> {
     use windows::{
@@ -173,7 +165,6 @@ fn ics_app() -> Option<String> {
     Some(String::from_utf16_lossy(&buf[..end]).trim().to_owned()).filter(|s| !s.is_empty())
 }
 
-/// Pede ao Windows para abrir o lembrete no app de calendário. Devolve o nome do app, ou por que não abriu.
 fn open(path: &std::path::Path) -> Result<String, String> {
     #[cfg(windows)]
     {

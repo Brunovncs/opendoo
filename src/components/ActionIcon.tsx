@@ -102,7 +102,6 @@ const icons: Record<string, ComponentType<IconProps>> = {
   "cloud-lightning": CloudLightning,
 };
 
-/** `keycap` desenha o ícone numa mini-tecla, a forma do ícone do app; aí `className` vai para a tecla. */
 export function ActionIcon({ name, size = 20, className, keycap = false }: { name: string; size?: number; className?: string; keycap?: boolean }) {
   const Icon = icons[name] ?? Sparkles;
   if (!keycap) return <Icon size={size} strokeWidth={1.75} aria-hidden="true" className={className} />;

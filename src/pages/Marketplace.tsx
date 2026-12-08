@@ -128,10 +128,6 @@ const t = texts({
 
 type Words = { en: string; "pt-BR": string; es: string };
 
-/**
- * A loja começa pelo problema, não pela categoria: quem abre chega com algo dando errado. Cada problema
- * junta as ações que resolvem; as que não existirem no catálogo somem sozinhas.
- */
 const problems: { id: string; icon: string; title: Words; actionIds: string[] }[] = [
   {
     id: "lento",
@@ -171,7 +167,6 @@ const problems: { id: string; icon: string; title: Words; actionIds: string[] }[
   },
 ];
 
-/** Os kits em destaque: a contagem vem da coleção, e o texto diz para que ela serve. */
 const kits: { id: string; purpose: Words }[] = [
   {
     id: "seguranca-familia",
@@ -207,7 +202,6 @@ export function Marketplace({ tab }: { tab: Tab }) {
   const searched = useMemo(() => rankedActions.filter(a => matchesQuery(q, a.name, a.summary, a.description, ...a.tags)), [q]);
   const byCategory = category[0] ? rankedActions.filter(a => a.category === category[0]) : rankedActions;
   const filteredCollections = collections.filter(c => matchesQuery(q, c.name, c.description));
-  // As ferramentas embutidas no OpenDoo primeiro; as baixadas do npm depois.
   const filteredMcps = mcps.filter(m => matchesQuery(q, m.name, m.description, m.publisher, ...m.tools));
 
   const switcher = <SegmentedControl label={s.view} options={tabs} value={tab} onValueChange={value => navigate({ name: "marketplace", tab: value as Tab })} />;

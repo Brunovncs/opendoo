@@ -1,16 +1,5 @@
-//! Instalar um agente pelo próprio OpenDoo, para quem nunca abriu um terminal.
-//!
-//! Baixa o programa oficial, na versão mais nova, direto da fonte do fabricante, e confere o arquivo antes de usar:
-//! - npm (Claude Code, Codex, Copilot, OpenCode): o pacote da plataforma, com o sha512 que o registro publica;
-//! - GitHub (Antigravity): o arquivo da release, com o sha256 que o GitHub publica;
-//! - Cursor: o endereço do registro ACP, só em `downloads.cursor.com` e por HTTPS. A Cursor não publica um hash (nem o
-//!   registro ACP, que só traz `archive`, `cmd` e `args`), então o que confere o arquivo é o HTTPS do domínio dela, com
-//!   redirecionamentos só para os domínios esperados (`ALLOWED_HOSTS`).
-//!
-//! Todo download tem teto de tamanho (`MAX_DOWNLOAD`) e o pacote aberto também (`MAX_UNPACKED`).
-//!
-//! Fica numa pasta do OpenDoo (`<dados do app>/agents/<id>/<versão>`), sem mexer no PATH nem numa instalação que a pessoa
-//! já tenha: quando existe uma, o OpenDoo usa ela. O login continua sendo do próprio programa, como sempre.
+//! Confere o download: sha512 do npm, sha256 do GitHub; a Cursor não publica hash, então vale o HTTPS.
+//! Nunca mexe no PATH nem numa instalação que a pessoa já tenha.
 
 use std::{
     fs::File,
@@ -40,20 +29,15 @@ const STAGING_PREFIX: &str = ".download-";
 const NPM: &str = "https://registry.npmjs.org";
 const CURSOR_REGISTRY: &str = "https://raw.githubusercontent.com/agentclientprotocol/registry/main/cursor/agent.json";
 const METADATA_TIMEOUT: Duration = Duration::from_secs(30);
-/// Folga além do tamanho do download e do programa aberto.
 const SPACE_MARGIN: u64 = 300 * 1024 * 1024;
-/// O maior download aceito. Os agentes de hoje vêm com 50 a 250 MB; muito além disso é erro do servidor ou ataque.
 const MAX_DOWNLOAD: u64 = 800 * 1024 * 1024;
-/// O maior pacote aberto aceito: um arquivo pequeno que abre em gigabytes (zip bomb) para no meio.
 const MAX_UNPACKED: u64 = 3 * 1024 * 1024 * 1024;
-/// Os únicos domínios de onde o OpenDoo baixa, inclusive depois de um redirecionamento (o GitHub manda os arquivos das
-/// releases para `*.githubusercontent.com`).
+/// Vale também depois de um redirecionamento (o GitHub manda para `*.githubusercontent.com`).
 const ALLOWED_HOSTS: &[&str] = &["registry.npmjs.org", "api.github.com", "github.com", "downloads.cursor.com"];
 const ALLOWED_HOST_SUFFIXES: &[&str] = &[".githubusercontent.com"];
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
 
-/// A pasta dos agentes instalados pelo OpenDoo. Chamado uma vez, ao abrir o app.
 pub fn init(app: &AppHandle) {
     if let Ok(dir) = app.path().app_local_data_dir() {
         let _ = ROOT.set(dir.join("agents"));
@@ -66,21 +50,15 @@ fn root() -> Result<&'static PathBuf, String> {
     })
 }
 
-// ---------- A cópia instalada ----------
-
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Manifest {
     version: String,
-    /// A pasta da versão, dentro de `agents/<id>`.
     dir: String,
-    /// O executável, relativo a `dir`, com `/`.
     executable: String,
-    /// Pastas que o programa espera no PATH (o Codex procura o `rg.exe` dele assim).
     #[serde(default)]
     path_dirs: Vec<String>,
     source: String,
-    /// `sha512-…` (npm) ou `sha256:…` do arquivo baixado.
     digest: String,
 }
 
@@ -90,7 +68,6 @@ pub struct Managed {
     pub version: String,
 }
 
-/// A cópia do agente que o OpenDoo instalou, se houver e ainda estiver inteira.
 pub fn managed(id: AgentId) -> Option<Managed> {
     let base = ROOT.get()?.join(id.slug());
     let manifest: Manifest = serde_json::from_slice(&std::fs::read(base.join(MANIFEST)).ok()?).ok()?;
@@ -102,12 +79,9 @@ pub fn managed(id: AgentId) -> Option<Managed> {
     exe.is_file().then(|| Managed { exe, path_dirs: manifest.path_dirs.iter().map(|d| dir.join(d)).collect(), version: manifest.version })
 }
 
-/// Um caminho relativo que não sai da pasta (sem `..`, sem raiz, sem unidade).
 fn is_relative_inside(path: &str) -> bool {
     !path.is_empty() && Path::new(path).components().all(|c| matches!(c, Component::Normal(_)))
 }
-
-// ---------- De onde baixar ----------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Arch {
@@ -159,7 +133,6 @@ enum Expected {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Archive {
-    /// Pacote do npm: um .tgz com tudo dentro de `package/`.
     NpmTgz,
     Zip,
 }
@@ -170,14 +143,10 @@ struct Artifact {
     url: String,
     /// `None` só para quem não publica hash (Cursor): aí vale o HTTPS do domínio oficial.
     expected: Option<Expected>,
-    /// Tamanho do download, quando a fonte informa.
     size: Option<u64>,
-    /// Tamanho depois de aberto, quando a fonte informa.
     unpacked: Option<u64>,
     archive: Archive,
-    /// Nomes do executável, em ordem de preferência.
     exe_names: &'static [&'static str],
-    /// Pastas que vão no PATH do programa, procuradas pelo nome.
     path_dirs: &'static [&'static str],
     source: String,
 }
@@ -185,8 +154,7 @@ struct Artifact {
 fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(concat!("OpenDoo/", env!("CARGO_PKG_VERSION")))
-        // Vale também para os redirecionamentos (o GitHub manda para outro domínio). O Cursor não publica hash, então
-        // o HTTPS é tudo o que confere o arquivo dele.
+        // Vale nos redirecionamentos; no Cursor, sem hash, o HTTPS é tudo o que confere o arquivo.
         .https_only(true)
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 10 {
@@ -217,7 +185,6 @@ async fn get_json(client: &reqwest::Client, url: &str, accept: Option<&str>) -> 
     get_json_status(client, url, accept).await.map_err(|(_, message)| message)
 }
 
-/// Como `get_json`, mas com o status HTTP do erro (0 quando nem houve resposta), para quem tem outro caminho.
 async fn get_json_status(client: &reqwest::Client, url: &str, accept: Option<&str>) -> Result<Value, (u16, String)> {
     let mut request = client.get(url).timeout(METADATA_TIMEOUT);
     if let Some(accept) = accept {
@@ -286,7 +253,6 @@ fn network_error(e: reqwest::Error) -> String {
     }
 }
 
-/// A versão a instalar: a mais nova, ou, se ela está no `agent-blocklist.json`, a anterior que não está.
 async fn resolve(client: &reqwest::Client, id: AgentId, arch: Arch) -> Result<Artifact, String> {
     let latest = resolve_latest(client, id, arch).await?;
     let blocklist = agents::blocklist::current().await;
@@ -301,16 +267,13 @@ async fn resolve(client: &reqwest::Client, id: AgentId, arch: Arch) -> Result<Ar
     })
 }
 
-/// O formato curto da lista de versões do npm (sem os `package.json` inteiros).
 const NPM_ABBREVIATED: &str = "application/vnd.npm.install-v1+json";
 
-/// As versões publicadas de um pacote do npm.
 async fn npm_versions(client: &reqwest::Client, package: &str) -> Result<Vec<String>, String> {
     let doc = get_json(client, &format!("{NPM}/{}", package.replace('/', "%2f")), Some(NPM_ABBREVIATED)).await?;
     Ok(doc["versions"].as_object().map(|v| v.keys().cloned().collect()).unwrap_or_default())
 }
 
-/// A versão mais nova que não está bloqueada. Erro quando não há (ou a fonte não lista versões anteriores, como o Cursor).
 async fn resolve_allowed(client: &reqwest::Client, id: AgentId, arch: Arch, blocklist: &Blocklist) -> Result<Artifact, String> {
     let a = arch.npm();
     let none = || String::from("sem versão permitida");
@@ -406,9 +369,7 @@ async fn npm(
     })
 }
 
-/// A última versão de um release do GitHub. A API anônima aceita 60 consultas por hora por IP, e muita gente divide o
-/// IP com outras pessoas (operadoras de celular, empresas): recusada a API, valem as páginas públicas do release, que
-/// mostram o mesmo sha256 de cada arquivo.
+/// A API anônima aceita 60 consultas/h por IP (muitos dividem um IP): recusada, valem as páginas públicas.
 async fn github(client: &reqwest::Client, repo: &str, asset: &str, exe_names: &'static [&'static str]) -> Result<Artifact, String> {
     match get_json_status(client, &format!("https://api.github.com/repos/{repo}/releases/latest"), Some("application/vnd.github+json")).await {
         Ok(release) => github_from_api(&release, repo, asset, exe_names),
@@ -493,7 +454,6 @@ async fn cursor(client: &reqwest::Client, arch: Arch) -> Result<Artifact, String
     })
 }
 
-/// Só `https`, e só no domínio do fabricante.
 fn require_host(url: &str, hosts: &[&str]) -> Result<(), String> {
     let parsed =
         url::Url::parse(url).map_err(|_| tr!("Invalid download address.", "Endereço de download inválido.", "Dirección de descarga no válida.").to_owned())?;
@@ -508,7 +468,7 @@ fn require_host(url: &str, hosts: &[&str]) -> Result<(), String> {
     }
 }
 
-/// Uma versão vira nome de pasta: só letras, números, `.`, `-` e `+`.
+/// Vira nome de pasta.
 fn valid_version(v: &str) -> bool {
     !v.is_empty() && v.len() <= 64 && v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+')) && !v.starts_with('.')
 }
@@ -572,8 +532,7 @@ async fn github_from_pages(client: &reqwest::Client, repo: &str, asset: &str, ex
     })
 }
 
-/// O sha256 de um arquivo na página de assets do release: o botão de copiar o digest daquele arquivo
-/// (`aria-label="... digest for <arquivo>" ... value="sha256:<hex>"`). Só vale se estiver na mesma tag do botão.
+/// Só vale se o `value="sha256:…"` estiver no próprio botão `aria-label="... digest for <arquivo>"`.
 fn page_digest(html: &str, asset: &str) -> Option<String> {
     let anchor = format!("digest for {asset}\"");
     let start = html.find(&anchor)? + anchor.len();
@@ -614,23 +573,14 @@ fn encode_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-// ---------- Instalar ----------
-
 #[derive(Serialize, Clone)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "phase")]
 pub enum InstallEvent {
-    /// Procurando a versão mais nova.
     Resolving,
-    Downloading {
-        version: String,
-        received: u64,
-        total: Option<u64>,
-    },
-    /// Conferindo o arquivo com o hash do fabricante.
+    Downloading { version: String, received: u64, total: Option<u64> },
     Verifying,
     Extracting,
-    /// Abrindo o programa uma vez, para ver se funciona.
     Checking,
 }
 
@@ -640,13 +590,11 @@ pub enum InstallEvent {
 pub struct InstallOutcome {
     version: String,
     path: String,
-    /// `false`: já estava na versão mais nova.
     updated: bool,
 }
 
 type InstallCtl = CancelToken;
 
-/// O erro interno de uma instalação cancelada; para fora sai `CmdError::Cancelled`.
 const CANCELLED: &str = "cancelado";
 
 fn check(ctl: &InstallCtl) -> Result<(), String> {
@@ -685,7 +633,7 @@ pub async fn agent_install_cancel(installs: State<'_, Installs>, id: AgentId) ->
     Ok(())
 }
 
-/// Remove só a cópia que o OpenDoo instalou. Uma instalação feita pela pessoa nunca é tocada.
+/// Só a cópia do OpenDoo; uma instalação feita pela pessoa nunca é tocada.
 #[tauri::command]
 pub async fn agent_uninstall(installs: State<'_, Installs>, id: AgentId) -> Result<(), String> {
     if installs.running.contains(&id) {
@@ -771,7 +719,6 @@ async fn install(id: AgentId, ctl: &InstallCtl, emit: &impl Fn(InstallEvent)) ->
     Ok(InstallOutcome { version: artifact.version, path: exe.display().to_string(), updated: true })
 }
 
-/// Roda o trabalho de disco numa thread própria, fora das threads do Tokio.
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
     tokio::task::spawn_blocking(work).await.map_err(|e| e.to_string())
 }
@@ -785,7 +732,6 @@ fn too_big() -> String {
     )
 }
 
-/// A pasta do agente sem restos de instalações interrompidas, o espaço conferido e a pasta do download criada.
 async fn prepare(base: &Path, staging: &Path, artifact: &Artifact) -> Result<(), String> {
     let (base, staging) = (base.to_owned(), staging.to_owned());
     let (size, unpacked) = (artifact.size, artifact.unpacked);
@@ -810,7 +756,6 @@ async fn prepare(base: &Path, staging: &Path, artifact: &Artifact) -> Result<(),
     .await?
 }
 
-/// Abre o pacote numa thread própria; o cancelamento interrompe no próximo arquivo.
 async fn unpack(archive: Archive, package: &Path, files: &Path, ctl: &InstallCtl) -> Result<(), String> {
     let flag = Arc::new(AtomicBool::new(false));
     let extracting = {
@@ -826,16 +771,13 @@ async fn unpack(archive: Archive, package: &Path, files: &Path, ctl: &InstallCtl
     }
 }
 
-/// O programa já na pasta definitiva da versão.
 struct Placed {
     dir_name: String,
     target: PathBuf,
-    /// O executável, relativo a `target`.
     exe_rel: PathBuf,
     path_dirs: Vec<PathBuf>,
 }
 
-/// Acha o executável no pacote aberto e move tudo para `agents/<id>/<versão>`.
 async fn place(base: &Path, files: &Path, artifact: &Artifact) -> Result<Placed, String> {
     let (base, files, version) = (base.to_owned(), files.to_owned(), artifact.version.clone());
     let (exe_names, path_names) = (artifact.exe_names, artifact.path_dirs);
@@ -856,7 +798,6 @@ async fn place(base: &Path, files: &Path, artifact: &Artifact) -> Result<Placed,
     .await?
 }
 
-/// Grava o manifesto de uma vez (arquivo temporário e troca): a partir daqui o OpenDoo usa a versão nova.
 async fn commit(base: &Path, manifest: &Manifest) -> Result<(), String> {
     let fail = |e: std::io::Error| {
         tr!(format!("Couldn't save the program: {e}"), format!("Não consegui guardar o programa: {e}"), format!("No pude guardar el programa: {e}"))
@@ -866,7 +807,7 @@ async fn commit(base: &Path, manifest: &Manifest) -> Result<(), String> {
     tokio::fs::rename(&tmp, base.join(MANIFEST)).await.map_err(fail)
 }
 
-/// Versões antigas: melhor esforço, uma delas pode estar rodando.
+/// Melhor esforço: uma delas pode estar rodando.
 async fn remove_old_versions(base: PathBuf, keep: String) {
     let _ = blocking(move || {
         if let Ok(entries) = std::fs::read_dir(&base) {
@@ -880,7 +821,6 @@ async fn remove_old_versions(base: PathBuf, keep: String) {
     .await;
 }
 
-/// Restos de uma instalação interrompida (app fechado no meio).
 fn remove_leftovers(base: &Path) {
     if let Ok(entries) = std::fs::read_dir(base) {
         for entry in entries.flatten() {
@@ -911,7 +851,6 @@ fn check_space(base: &Path, size: Option<u64>, unpacked: Option<u64>) -> Result<
     }
 }
 
-/// Baixa, calculando o hash pelo caminho, e confere com o publicado. Devolve o hash, para o registro.
 async fn download(client: &reqwest::Client, artifact: &Artifact, file: &Path, ctl: &InstallCtl, emit: &impl Fn(InstallEvent)) -> Result<String, String> {
     let resp = tokio::select! {
         r = client.get(&artifact.url).send() => r.map_err(network_error)?,
@@ -998,7 +937,6 @@ enum Hasher {
 }
 
 impl Hasher {
-    /// Sem hash publicado, calcula o sha256 mesmo assim, para o registro.
     fn new(expected: Option<&Expected>) -> Self {
         match expected {
             Some(Expected::Sha512(_)) => Self::Sha512(Sha512::new()),
@@ -1032,12 +970,11 @@ impl Hasher {
     }
 }
 
-/// Abre o pacote em `dest`. Só cria arquivos e pastas comuns, sempre dentro de `dest`.
+/// Só cria arquivos e pastas comuns, sempre dentro de `dest`.
 fn extract(archive: Archive, file: &Path, dest: &Path, cancelled: &AtomicBool) -> Result<(), String> {
     extract_up_to(archive, file, dest, cancelled, MAX_UNPACKED)
 }
 
-/// Grava um arquivo do pacote, somando ao total aberto; passou de `limit`, para.
 fn write_limited(reader: impl std::io::Read, target: &Path, written: &mut u64, limit: u64) -> Result<(), String> {
     let mut out = File::create(target).map_err(|e| {
         tr!(
@@ -1086,7 +1023,6 @@ fn extract_up_to(archive: Archive, file: &Path, dest: &Path, cancelled: &AtomicB
                 }
                 let mut entry = entry.map_err(|e| fail(&e))?;
                 let path = entry.path().map_err(|e| fail(&e))?.into_owned();
-                // Tudo vem dentro de `package/`.
                 let Some(rel) = inside(&path, 1) else { continue };
                 let target = dest.join(rel);
                 match entry.header().entry_type() {
@@ -1124,7 +1060,6 @@ fn extract_up_to(archive: Archive, file: &Path, dest: &Path, cancelled: &AtomicB
     Ok(())
 }
 
-/// O caminho sem os `skip` primeiros componentes, se só tiver componentes comuns (nada de `..`, raiz ou unidade).
 fn inside(path: &Path, skip: usize) -> Option<PathBuf> {
     let mut parts = Vec::new();
     for (i, component) in path.components().enumerate() {
@@ -1137,7 +1072,6 @@ fn inside(path: &Path, skip: usize) -> Option<PathBuf> {
     (!parts.is_empty()).then(|| parts.iter().collect())
 }
 
-/// O primeiro arquivo com um dos nomes, na ordem dos nomes; relativo a `dir`.
 fn find_file(dir: &Path, names: &[&str]) -> Option<PathBuf> {
     let all = walk(dir);
     names.iter().find_map(|name| all.iter().find(|(p, is_dir)| !is_dir && p.file_name().is_some_and(|f| f.eq_ignore_ascii_case(name))).map(|(p, _)| p.clone()))
@@ -1147,7 +1081,6 @@ fn find_dir(dir: &Path, name: &str) -> Option<PathBuf> {
     walk(dir).into_iter().find(|(p, is_dir)| *is_dir && p.file_name().is_some_and(|f| f.eq_ignore_ascii_case(name))).map(|(p, _)| p)
 }
 
-/// Tudo dentro de `dir`, relativo a ele, mais raso primeiro.
 fn walk(dir: &Path) -> Vec<(PathBuf, bool)> {
     let mut out = Vec::new();
     let mut queue = std::collections::VecDeque::from([(PathBuf::new(), 0usize)]);
@@ -1178,7 +1111,6 @@ fn millis() -> u128 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or_default()
 }
 
-/// Apaga a pasta se a instalação não chegar ao fim.
 struct RemoveOnDrop(PathBuf);
 
 impl RemoveOnDrop {
@@ -1188,9 +1120,7 @@ impl RemoveOnDrop {
 }
 
 impl Drop for RemoveOnDrop {
-    /// Apagar centenas de arquivos leva tempo: dentro do Tokio vai para uma thread própria, sem esperar. Antes, a pasta
-    /// troca de nome (rápido), para uma instalação logo em seguida não reaproveitar o nome dela enquanto ainda some; se
-    /// o app fechar no meio, `remove_leftovers` termina o serviço.
+    /// Renomeia antes (rápido) e apaga numa thread; se o app fechar no meio, `remove_leftovers` termina.
     fn drop(&mut self) {
         let dir = std::mem::take(&mut self.0);
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
@@ -1231,7 +1161,6 @@ mod tests {
         assert_eq!(page_digest(&html, "agy_cli_windows_x64.zip"), Some(format!("sha256:{hex}")));
         assert_eq!(page_digest(&html, "agy_cli_windows_arm64.zip"), Some(format!("sha256:{other}")));
         assert_eq!(page_digest(&html, "agy_cli_mac_x64.tar.gz"), None);
-        // O valor precisa estar no próprio botão, não num elemento depois dele.
         assert_eq!(page_digest(r#"<b aria-label="digest for a.zip">x</b><i value="sha256:00">"#, "a.zip"), None);
     }
 
@@ -1313,7 +1242,6 @@ mod tests {
         assert_eq!(find_file(&out, &["cursor-agent.cmd"]), Some(PathBuf::from("dist-package").join("cursor-agent.cmd")));
         assert!(!dir.join("escape.txt").exists());
         assert!(extract(Archive::Zip, &zip_path, &dir.join("c"), &AtomicBool::new(true)).is_err());
-        // Um pacote que abre em mais que o teto para no meio.
         let err = extract_up_to(Archive::NpmTgz, &tgz, &dir.join("grande"), &AtomicBool::new(false), 4).unwrap_err();
         assert!(err.contains("more than"), "{err}");
     }
@@ -1328,8 +1256,7 @@ mod tests {
         }
     }
 
-    /// O caminho sem a API do GitHub dá a mesma versão, o mesmo hash e o mesmo endereço que a API.
-    /// `cargo test --lib agent_install::tests::github_pages_match_api -- --ignored`
+    /// Rede real: `cargo test --lib agent_install::tests::github_pages_match_api -- --ignored`
     #[tokio::test]
     #[ignore]
     async fn github_pages_match_api() {
@@ -1342,8 +1269,7 @@ mod tests {
         assert_eq!((pages.version, pages.url, pages.expected), (api.version, api.url, api.expected));
     }
 
-    /// Instala de verdade numa pasta temporária, baixando do fabricante. `OPENDOO_INSTALL=claude-code,codex`
-    /// escolhe quais (padrão: opencode). `cargo test --lib agent_install::tests::real_install -- --ignored --nocapture`
+    /// Baixa de verdade; `OPENDOO_INSTALL=claude-code,codex` escolhe quais (padrão: opencode).
     #[tokio::test]
     #[ignore]
     async fn real_install() {

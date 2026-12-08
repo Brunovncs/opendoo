@@ -4,14 +4,7 @@ import { toolsForAction } from "@/agent/tools";
 import { actions } from "@/data/catalog";
 import baseline from "./context-budget.json";
 
-/**
- * Catraca do tamanho do contexto: o que o modelo recebe na primeira volta de cada ação (instruções, pedido e as
- * definições das ferramentas, com nenhum MCP rodando ainda), em caracteres, em pt-BR. As ferramentas dos MCPs
- * embutidos vêm do Rust quando eles sobem e ficam fora desta conta.
- *
- * Subiu: o teste falha (diminua, ou suba o número de propósito no JSON). Desceu: também falha, para gravar o ganho e
- * ele não se perder. A mensagem traz o JSON novo inteiro, para colar em src/test/context-budget.json.
- */
+/** Catraca: subir ou descer falha; a mensagem traz o JSON novo para colar em context-budget.json. */
 function measure(): Record<string, number> {
   const sizes: Record<string, number> = {};
   for (const action of actions) {

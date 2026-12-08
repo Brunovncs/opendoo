@@ -18,11 +18,7 @@ const t = texts({
   },
 });
 
-/**
- * Quantas vezes uma senha aparece em vazamentos conhecidos, pelo Have I Been Pwned (Pwned Passwords).
- * A senha não sai do computador: calcula o SHA-1 aqui, manda só os 5 primeiros caracteres e procura o resto
- * na lista que volta (k-anonimato). O serviço nunca sabe qual senha foi conferida.
- */
+/** k-anonimato: só os 5 primeiros caracteres do SHA-1 saem do computador. */
 export async function pwnedCount(password: string, signal?: AbortSignal): Promise<number> {
   const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(password));
   const hex = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0"))
@@ -39,7 +35,6 @@ export async function pwnedCount(password: string, signal?: AbortSignal): Promis
   return 0;
 }
 
-/** O resultado em palavras, com o tom do bloco. */
 export function pwnedOutcome(count: number): { tone: "success" | "danger"; text: string } {
   if (count === 0) return { tone: "success", text: t().clean };
   return { tone: "danger", text: t().found(count.toLocaleString(locale()), count) };

@@ -4,12 +4,6 @@ import { formatGb } from "@/lib/format";
 import { str } from "@/lib/json";
 import { appName, folderName, programName } from "../names";
 
-/**
- * O que as famílias de blocos do agenticdisk dividem: tamanhos, nomes amigáveis, o selo de segurança e o nome de cada
- * ação de plano. Os textos do agenticdisk vêm em inglês: os nomes conhecidos ganham uma versão no idioma do app.
- */
-
-/** Textos usados por mais de uma família (visão geral, plano, disco). */
 export const commonText = texts({
   en: {
     safe: "Safe",
@@ -52,7 +46,6 @@ export const commonText = texts({
   },
 });
 
-/** Nomes amigáveis para o que o agenticdisk encontra com mais frequência. */
 const nameText = texts({
   en: {
     docker: "Docker data",
@@ -176,7 +169,6 @@ const nameText = texts({
   },
 });
 
-/** Ajustes do Windows que os planos de privacidade, programas e segurança oferecem. */
 export const settingText = texts({
   en: {
     promotedApps: "Windows installs promoted apps on its own (Candy Crush, TikTok)",
@@ -323,7 +315,6 @@ export const safety = (key: string): { badge: string; tone: Tone } | undefined =
 
 export const baseName = (path: string) => folderName(path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? path);
 
-/** Ajustes do Windows que os planos de privacidade, programas e segurança oferecem. */
 export const settingNames: [RegExp, keyof ReturnType<typeof settingText>][] = [
   [/silently installs promoted|promoted apps/i, "promotedApps"],
   [/promotional recommendations/i, "promotionalRecommendations"],
@@ -352,7 +343,6 @@ export const settingNames: [RegExp, keyof ReturnType<typeof settingText>][] = [
 
 export type Group = "settings" | "apps" | "optionalApps" | "startup" | "devices" | "drivers" | "other";
 
-/** Nome amigável de uma ação de plano, e o grupo em que ela entra. */
 export function describe(title: string): { label: string; group: Group } {
   const x = commonText();
   const startup = /^Launches at sign-in:\s*(.+)$/i.exec(title);

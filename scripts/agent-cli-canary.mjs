@@ -1,14 +1,7 @@
-// Canário dos agentes que o OpenDoo instala (src-tauri/src/agent_install.rs): baixa a versão mais nova de cada um pelo
-// mesmo caminho do app (npm com sha512, release do GitHub com sha256, registro ACP da Cursor), roda "--version" e, no
-// Claude Code, uma conversa de verdade em stream-json contra um servidor de modelo falso local (ANTHROPIC_BASE_URL).
-// Nenhuma conta, nenhuma chave real, nenhuma cota. Roda no Windows (canary.yml, a cada 6 h).
-//
+// Canário dos agentes que o OpenDoo instala (agent_install.rs), sem conta, chave nem cota.
 //   node scripts/agent-cli-canary.mjs                         todos
 //   node scripts/agent-cli-canary.mjs --only=codex,opencode   só esses
 //   node scripts/agent-cli-canary.mjs --resolve-only          só descobre versão e endereço, sem baixar
-//
-// Relatório em .automation/canary/report.json. Sai com 1 se algum falhar. Uma versão quebrada vai para
-// agent-blocklist.json na main, e o app deixa de oferecê-la.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
@@ -38,7 +31,6 @@ async function npmArtifact(pkg, version, exe) {
   return { version: meta.version, url: meta.dist.tarball, hash: { algorithm: "sha512", base64: integrity.slice(7) }, exe };
 }
 
-/** Como o resolve() de agent_install.rs: o que o app baixaria agora num Windows x64. */
 const AGENTS = {
   "claude-code": () => npmArtifact("@anthropic-ai/claude-code-win32-x64", "latest", ["claude.exe"]),
   codex: async () => {
@@ -87,7 +79,6 @@ function find(dir, names) {
   return null;
 }
 
-/** Roda um programa com tempo-limite; devolve código, saída e erro. Nunca lança. */
 function run(cmd, args, { env, cwd, timeoutMs = 120_000, input } = {}) {
   return new Promise(done => {
     const child = spawn(cmd, args, { env, cwd, shell: cmd.endsWith(".cmd"), windowsHide: true });
@@ -105,7 +96,6 @@ function run(cmd, args, { env, cwd, timeoutMs = 120_000, input } = {}) {
   });
 }
 
-/** Ambiente sem as contas e chaves de quem roda: perfil, AppData e configs dos agentes numa pasta vazia. */
 function hermeticEnv(home, extra = {}) {
   const env = {};
   for (const [k, v] of Object.entries(process.env)) {
@@ -134,7 +124,6 @@ function sse(res, events) {
 
 const message = model => ({ id: "msg_canary", type: "message", role: "assistant", model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } });
 
-/** Um servidor da API de mensagens da Anthropic que responde "ok" em streaming, só em 127.0.0.1. */
 function fakeAnthropic() {
   const server = createServer((req, res) => {
     let body = "";
@@ -171,7 +160,6 @@ function fakeAnthropic() {
   return new Promise(ready => server.listen(0, "127.0.0.1", () => ready(server)));
 }
 
-/** O formato que agents/claude.rs lê: linhas JSON com o init do sistema, a mensagem do assistente e o resultado. */
 async function claudeSmoke(exe, home) {
   const server = await fakeAnthropic();
   try {

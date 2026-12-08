@@ -22,8 +22,6 @@ mod tools;
 
 use tauri::{AppHandle, Manager, Runtime, webview::PageLoadEvent};
 
-/// O que a linha de comando pede antes de qualquer janela: um MCP embutido ou o `npx` dos agentes. Esses modos saem
-/// antes do `run`, então nunca passam pela trava de instância única.
 #[derive(Debug, PartialEq)]
 pub enum CliMode<'a> {
     Npx(&'a [String]),
@@ -43,7 +41,6 @@ pub fn cli_mode(args: &[String]) -> Option<CliMode<'_>> {
     })
 }
 
-/// `opendoo --mcp <grupo> [--read-only]`: o OpenDoo vira um servidor MCP por stdio, sem abrir janela (opendoo_mcp.rs).
 pub fn serve_mcp(group: &str, read_only: bool, lang: Option<&str>) -> i32 {
     if let Some(lang) = lang {
         i18n::set(lang);
@@ -51,13 +48,10 @@ pub fn serve_mcp(group: &str, read_only: bool, lang: Option<&str>) -> i32 {
     opendoo_mcp::serve(group, read_only)
 }
 
-/// `opendoo --npx -y <pacote> [args]`: como os agentes rodam um MCP de pacote no Windows, sem passar pelo `cmd /c`
-/// (mcp.rs).
 pub fn run_npx(args: &[String]) -> i32 {
     mcp::run_npx(args)
 }
 
-/// Abrir o OpenDoo de novo traz a janela que já está aberta para a frente.
 #[cfg(desktop)]
 fn focus_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -67,8 +61,7 @@ fn focus_main(app: &AppHandle) {
     }
 }
 
-/// A página recarregou (F5, um erro que recarrega): quem ouvia as execuções, os logins e as instalações sumiu, então
-/// elas param. Os MCPs ficam: a tela nova os encontra pelo `mcp_running`.
+/// Página recarregada: as execuções param; os MCPs ficam, e a tela nova os acha pelo `mcp_running`.
 fn stop_everything(app: &AppHandle) {
     app.state::<agents::AgentHub>().stop_all();
     app.state::<runs::Chats>().0.cancel_all();
@@ -76,7 +69,6 @@ fn stop_everything(app: &AppHandle) {
     app.state::<cloud::CloudAi>().cancel_sign_in();
 }
 
-/// Só a própria interface abre na janela; um link de fora vai para o navegador pelo `open_link`.
 fn is_app_url(url: &url::Url) -> bool {
     match (url.scheme(), url.host_str(), url.port_or_known_default()) {
         ("http" | "https", Some("tauri.localhost"), _) | ("tauri", Some("localhost"), _) => true,
@@ -90,8 +82,7 @@ fn navigation_guard<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("navigation-guard").on_navigation(|_, url| is_app_url(url)).build()
 }
 
-/// Na versão instalada, os atalhos de navegador do WebView2 (F5, Ctrl+R, Ctrl+F, Ctrl+P, F12, zoom) ficam desligados:
-/// recarregar no meio de uma tarefa perderia a conversa. Copiar, colar, desfazer e selecionar continuam.
+/// Na versão instalada, sem os atalhos do WebView2 (F5, Ctrl+R...): recarregar perderia a conversa.
 #[cfg(all(windows, not(debug_assertions)))]
 fn disable_browser_keys(window: &tauri::WebviewWindow) {
     let _ = window.with_webview(|webview| unsafe {
@@ -107,15 +98,13 @@ fn disable_browser_keys(window: &tauri::WebviewWindow) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // O updater traz o reqwest com rustls sem provedor de criptografia; sem isto, criar qualquer cliente HTTP quebra.
+    // O reqwest do updater vem com rustls sem provedor: sem isto, qualquer cliente HTTP quebra.
     let _ = rustls::crypto::ring::default_provider().install_default();
     let context = tauri::generate_context!();
-    // O perfil de desenvolvimento (tauri.dev.conf.json) tem outro identificador e não mexe nos dados do Doable.
     if context.config().identifier == legacy::IDENTIFIER {
         legacy::move_data_dirs();
     }
     let builder = tauri::Builder::default();
-    // A instância única vem antes de tudo: a segunda cópia só acorda a primeira e sai.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| focus_main(app)));
     builder
@@ -191,8 +180,7 @@ pub fn run() {
         .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
-            // Os MCPs rodam como processos filhos: fecha todos junto com o app. Os dos agentes ficam com a execução
-            // que os abriu, e o job de cada um (process.rs) os encerra quando o OpenDoo acaba.
+            // Fecha os MCPs com o app; os dos agentes, o job de cada execução encerra (process.rs).
             if let tauri::RunEvent::Exit = event {
                 app.state::<mcp::McpHub>().stop_all_blocking();
             }
@@ -203,9 +191,7 @@ pub fn run() {
 mod tests {
     use std::collections::BTreeSet;
 
-    /// Um comando registrado no `generate_handler!` mas fora do `COMMANDS` do build.rs ou sem `allow-` em
-    /// capabilities/default.json compila, mas o app o recusa ("not allowed by ACL"): foi o que aconteceu com o
-    /// `file_show`, e com o `set_language` e o `installer_language`, que o front engolia em silêncio.
+    /// Sem `COMMANDS` no build.rs ou `allow-` nas capabilities, o app recusa ("not allowed by ACL").
     #[test]
     fn every_command_is_allowed() {
         let lib = include_str!("lib.rs");
@@ -233,7 +219,6 @@ mod tests {
             assert!(missing.is_empty() && extra.is_empty(), "{name}: faltam {missing:?}, sobram {extra:?}");
         }
 
-        // E todo `invoke("x")` do front chama um comando registrado: um nome errado só falharia na hora, em silêncio.
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src");
         let mut invoked = BTreeSet::new();
         for file in ts_files(&src) {
@@ -258,7 +243,6 @@ mod tests {
         out
     }
 
-    /// Os nomes em `invoke("x"` e `invoke<Tipo<Outro>>("x"`.
     fn invoked_commands(text: &str) -> Vec<String> {
         let mut names = Vec::new();
         for (at, _) in text.match_indices("invoke") {
@@ -296,8 +280,6 @@ mod tests {
         assert_eq!(invoked_commands(text), ["a", "b", "c"]);
     }
 
-    /// Os modos de linha de comando saem antes do `run`: um agente que abre `OpenDoo.exe --mcp` não esbarra na
-    /// instância única nem abre janela.
     #[test]
     fn command_line_modes_skip_the_window() {
         let args = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();

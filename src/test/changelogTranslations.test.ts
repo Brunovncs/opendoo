@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { setLang } from "@/i18n";
 import { changelogs, releasesBetween } from "@/update/changelog";
 
-/** Título e número de itens de cada seção "## ", na ordem. A seção sem versão ("Não lançado") vira "unreleased". */
 function shape(text: string) {
   return text
     .replace(/\r/g, "")

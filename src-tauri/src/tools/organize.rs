@@ -1,6 +1,3 @@
-//! Achar um arquivo perdido, arrumar a pasta Downloads por tipo (com desfazer), planejar o backup antes de formatar e
-//! mostrar passos para a pessoa marcar.
-
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -18,10 +15,8 @@ use super::{
 
 const FIND_BUDGET: Duration = Duration::from_secs(20);
 const SHOWN_FOUND: usize = 25;
-/// Pastas de programa e de código: ninguém perde uma planilha dentro delas, e elas têm milhares de arquivos.
 const SKIP_DIRS: [&str; 8] = ["node_modules", "site-packages", "dist-packages", "__pycache__", "venv", "target", "bower_components", "vendor"];
 
-/// Minúsculas e sem acento, para "Orçamento" achar "orcamento".
 fn fold(text: &str) -> String {
     text.to_lowercase()
         .chars()
@@ -38,7 +33,6 @@ fn fold(text: &str) -> String {
         .collect()
 }
 
-/// "2026-12-02" no começo do dia (UTC).
 fn parse_ymd(text: &str) -> Option<SystemTime> {
     let mut parts = text.trim().get(..10)?.split('-');
     let (y, m, d) = (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
@@ -49,7 +43,6 @@ fn parse_ymd(text: &str) -> Option<SystemTime> {
     Some(UNIX_EPOCH + Duration::from_secs(u64::try_from(days).ok()? * 86_400))
 }
 
-/// A hora em ISO 8601 (UTC). A tela mostra no fuso da pessoa.
 fn iso(time: SystemTime) -> String {
     let secs = time.duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     let (y, m, d) = civil_from_days(secs.div_euclid(86_400));
@@ -67,7 +60,6 @@ struct Found {
     size: u64,
     modified: Option<SystemTime>,
     hits: usize,
-    /// Na Lixeira: o caminho de antes e quando foi apagado.
     recycled: Option<(PathBuf, Option<SystemTime>)>,
 }
 
@@ -79,7 +71,6 @@ struct Criteria {
 }
 
 impl Criteria {
-    /// Quantas palavras do nome o arquivo tem, ou `None` se ele não serve.
     fn hits(&self, name: &str, modified: Option<SystemTime>) -> Option<usize> {
         let lower = fold(name);
         if !self.exts.is_empty() {
@@ -99,7 +90,7 @@ impl Criteria {
     }
 }
 
-/// Um `$I` da Lixeira: versão, tamanho, hora em que foi apagado (FILETIME) e o caminho original em UTF-16.
+/// `$I` da Lixeira: versão, tamanho, hora apagada (FILETIME) e caminho original em UTF-16.
 pub fn parse_recycle_info(bytes: &[u8]) -> Option<(PathBuf, u64, Option<SystemTime>)> {
     let u64_at = |at: usize| bytes.get(at..at + 8).map(|b| u64::from_le_bytes(b.try_into().unwrap()));
     let version = u64_at(0)?;
@@ -123,7 +114,6 @@ pub fn parse_recycle_info(bytes: &[u8]) -> Option<(PathBuf, u64, Option<SystemTi
     Some((PathBuf::from(path), size, deleted))
 }
 
-/// O que está na Lixeira deste usuário (as pastas dos outros usuários não abrem sem administrador).
 fn recycle_bin(criteria: &Criteria, out: &mut Vec<Found>) {
     let Ok(disks) = Disks::new_with_refreshed_list() else { return };
     for disk in disks.iter() {
@@ -168,7 +158,6 @@ pub fn find(args: &Value) -> Result<Value, String> {
         .into());
     }
 
-    // As pastas de sempre primeiro; depois o resto da pasta do usuário, sem passar de novo por elas.
     let asked = arg_list(args, "pastas");
     let mut roots: Vec<PathBuf> = vec![];
     let mut refused = vec![];
@@ -215,7 +204,6 @@ pub fn find(args: &Value) -> Result<Value, String> {
     recycle_bin(&criteria, &mut found);
 
     let total = found.len();
-    // Mais palavras do nome primeiro; empatou, o mais recente.
     found.sort_by(|a, b| b.hits.cmp(&a.hits).then(b.modified.cmp(&a.modified)));
     let shown: Vec<Value> = found
         .iter()
@@ -260,10 +248,8 @@ pub fn find(args: &Value) -> Result<Value, String> {
     }))
 }
 
-/// Um arquivo solto em Downloads: o caminho, o tamanho e se tem mais de 90 dias.
 type Loose = (PathBuf, u64, bool);
 
-/// Os tipos de arquivo de Downloads e a pasta de cada um, dentro da própria Downloads.
 const KINDS: [(&str, &[&str]); 6] = [
     ("documentos", &["pdf", "doc", "docx", "odt", "rtf", "txt", "md", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp", "epub", "ofx", "xml", "json"]),
     ("imagens", &["jpg", "jpeg", "png", "gif", "webp", "heic", "bmp", "tif", "tiff", "svg", "avif"]),
@@ -284,8 +270,7 @@ fn kind_folder(kind: &str) -> &'static str {
     }
 }
 
-/// Downloads arrumada por tipo: só os arquivos soltos nela, nunca o que já está em subpastas. Downloads em andamento
-/// e arquivos mexidos nos últimos 10 minutos ficam onde estão.
+/// Só os soltos; downloads em andamento e arquivos mexidos nos últimos 10 minutos ficam.
 pub fn organize() -> Value {
     let downloads = known(Folder::Downloads);
     let recent = SystemTime::now() - Duration::from_secs(600);
@@ -354,7 +339,6 @@ pub fn organize() -> Value {
     })
 }
 
-/// Move arquivos da pessoa para outra pasta dela. Nunca sobrescreve: um nome repetido ganha " (2)".
 pub fn move_files(args: &Value) -> Result<Value, String> {
     let list = args["movimentos"].as_array().filter(|l| !l.is_empty()).ok_or_else(|| {
         tr!(
@@ -375,12 +359,10 @@ pub fn move_files(args: &Value) -> Result<Value, String> {
     Ok(move_all(list, paths::real_home()))
 }
 
-/// Os movimentos, com `home` como a pasta do usuário (nos testes, uma pasta temporária).
 fn move_all(list: &[Value], home: &Path) -> Value {
     let mut moved = vec![];
     let mut already = 0u64;
     let mut failed = vec![];
-    // Centenas de arquivos costumam ir para meia dúzia de pastas: cada uma é conferida (e criada) uma vez só.
     let mut targets: HashMap<&str, Result<PathBuf, String>> = HashMap::new();
     for item in list {
         let raw = item["arquivo"].as_str().unwrap_or_default();
@@ -423,7 +405,6 @@ fn move_all(list: &[Value], home: &Path) -> Value {
     })
 }
 
-/// Um item de "o que não está nessas pastas" no backup.
 fn outside_item(id: &str, item: &str, detail: String, found: bool) -> Value {
     json!({ "id": id, "item": item, "detalhe": detail, "encontrado": found })
 }
@@ -432,8 +413,6 @@ fn env_dir(var: &str, rest: &str) -> Option<PathBuf> {
     std::env::var_os(var).map(|v| PathBuf::from(v).join(rest))
 }
 
-/// O que copiar antes de formatar: as pastas pessoais com o tamanho, os discos que podem receber a cópia, o destino
-/// pedido (cabe?) e o que mora fora dessas pastas.
 pub fn backup_plan(args: &Value) -> Result<Value, String> {
     let system = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()).to_uppercase();
     let folders: Vec<Value> = [Folder::Documents, Folder::Pictures, Folder::Videos, Folder::Desktop, Folder::Music, Folder::Downloads]
@@ -598,7 +577,6 @@ pub fn backup_plan(args: &Value) -> Result<Value, String> {
     }))
 }
 
-/// Passos para a pessoa fazer, que a tela mostra como lista para marcar. Só repete o que veio, conferido.
 pub fn show_steps(args: &Value) -> Result<Value, String> {
     let title = arg_str(args, "titulo")?;
     let clip = |s: &str, max: usize| s.trim().chars().take(max).collect::<String>();
@@ -639,8 +617,7 @@ pub fn show_steps(args: &Value) -> Result<Value, String> {
     }))
 }
 
-/// O que o botão "Abrir" do bloco de arquivo encontrado abre com o programa padrão: documentos e mídia. Programas,
-/// scripts e atalhos nunca: abrir um deles é rodar código.
+/// Programas, scripts e atalhos nunca: abrir um deles é rodar código.
 const OPENABLE: [&str; 37] = [
     "pdf", "doc", "docx", "odt", "rtf", "txt", "md", "csv", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "epub", "jpg", "jpeg", "png", "gif", "bmp", "webp",
     "heic", "tif", "tiff", "mp3", "wav", "m4a", "flac", "ogg", "aac", "mp4", "mkv", "avi", "mov", "wmv", "webm", "zip",
@@ -650,8 +627,6 @@ pub fn can_open(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| OPENABLE.contains(&e.to_ascii_lowercase().as_str()))
 }
 
-/// Mostra um arquivo da pessoa no Explorador (selecionado) ou o abre no programa padrão. Só arquivos da pasta do
-/// usuário, fora de AppData e das ocultas; abrir, só documentos e mídia.
 pub fn show_file(raw: &str, open: bool) -> Result<(), String> {
     let real = check(raw, Access::HomeFile)?;
     if open && !can_open(&real) {
@@ -715,7 +690,6 @@ mod tests {
         assert!(parse_recycle_info(&[0; 10]).is_none());
     }
 
-    /// Numa pasta temporária fazendo o papel da pasta do usuário: nada da pessoa é tocado.
     #[test]
     fn moves_without_overwriting_and_moves_back() {
         let home = canonical(&temp_dir("move")).unwrap();

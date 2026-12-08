@@ -1,4 +1,3 @@
-/* A mini-tecla: a mesma forma do ícone do app, em neutro. A sombra sólida embaixo é a altura da tecla. */
 .keycap {
   display: inline-grid;
   flex: none;

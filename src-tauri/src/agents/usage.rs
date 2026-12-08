@@ -1,21 +1,13 @@
-//! O uso do plano, como cada agente informa.
-
 use super::*;
 
-/// Uma janela de cota do plano, como o próprio agente informa.
 #[derive(Serialize, Default, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct UsageWindow {
-    /// Os modelos que dividem esta cota, quando o plano separa (Antigravity; a semana por modelo do Claude).
     group: Option<String>,
-    /// Duração da janela em minutos (300 = 5 horas, 10080 = semana). `None`: o agente não disse.
     minutes: Option<u64>,
-    /// Quanto já foi usado, de 0 a 1.
     used: f64,
-    /// Quando a janela zera, em segundos desde 1970 (Codex, Antigravity).
     resets_at: Option<i64>,
-    /// Quando a janela zera, no texto do agente: ISO no Antigravity, "Dec 5, 12:29am" no fuso do computador no Claude Code.
     resets_text: Option<String>,
 }
 
@@ -23,13 +15,11 @@ pub struct UsageWindow {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Usage {
-    /// `false`: este agente não informa o uso do plano.
     supported: bool,
     windows: Vec<UsageWindow>,
 }
 
-/// O uso do plano, perguntado ao próprio agente sem gastar nada: `/usage` do Claude Code (respondido sem chamar o
-/// modelo), `account/rateLimits/read` do Codex e `agy usage --json` do Antigravity. Os outros não informam.
+/// Pergunta ao próprio agente sem gastar o plano (o `/usage` do Claude Code não chama o modelo).
 #[tauri::command]
 pub async fn agent_usage(app: AppHandle, id: AgentId) -> Result<Usage, String> {
     let agent = Located::find(id).await.ok_or_else(|| not_installed().message)?;
@@ -54,7 +44,7 @@ async fn claude_usage(agent: &Located, workspace: &Path) -> Option<Vec<UsageWind
     Some(claude_usage_lines(&text))
 }
 
-/// "Current session: 5% used · resets Dec 5, 12:29am (America/Sao_Paulo)" vira uma janela; o resto do texto fica de fora.
+/// "Current session: 5% used · resets Dec 5, 12:29am (America/Sao_Paulo)" vira uma janela.
 fn claude_usage_lines(text: &str) -> Vec<UsageWindow> {
     text.lines()
         .filter_map(|line| {
@@ -107,7 +97,7 @@ fn agy_windows(value: &Value) -> Vec<UsageWindow> {
     let mut windows = Vec::new();
     for group in value.pointer("/command/data/groups").and_then(Value::as_array).into_iter().flatten() {
         let buckets = group["buckets"].as_array().map(Vec::as_slice).unwrap_or_default();
-        // Um grupo cheio que nunca zerou (o relógio em 1970) não entra no plano ou nunca foi usado: fica de fora.
+        // Grupo cheio que nunca zerou (relógio em 1970): fora do plano ou nunca usado.
         if buckets.iter().all(|b| never(b) && b["remaining_fraction"].as_f64() == Some(1.0)) {
             continue;
         }
@@ -162,7 +152,7 @@ mod tests {
         assert_eq!(windows[1].resets_at, Some(1_796_443_695));
     }
 
-    /// O uso do plano que cada agente instalado informa. `cargo test --lib agents::tests::real_usage -- --ignored --nocapture`
+    /// Agentes reais: `cargo test --lib agents::tests::real_usage -- --ignored --nocapture`
     #[tokio::test]
     #[ignore]
     async fn real_usage() {

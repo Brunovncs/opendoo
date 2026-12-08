@@ -84,7 +84,6 @@
   color: var(--text-muted);
 }
 
-/* As duas listas lado a lado, como as permissões de um app de celular. */
 .permissions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));

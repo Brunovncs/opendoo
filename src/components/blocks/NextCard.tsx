@@ -62,10 +62,6 @@ const t = texts({
   },
 });
 
-/**
- * A próxima ação de um bloco: diz o que ela acrescenta e começa com um clique. Depois, o mesmo cartão acompanha a
- * conversa que começou (`from` = esta) e, no fim, mostra o veredito dela com o caminho até lá.
- */
 export function NextCard({ actionId, reason, runId }: { actionId: string; reason: string; runId: string }) {
   const { runAction } = useCommands();
   const isInstalled = useStoreSelector(state => Boolean(state.installed[actionId]));

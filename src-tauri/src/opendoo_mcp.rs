@@ -1,11 +1,3 @@
-//! Os MCPs embutidos: `opendoo --mcp <grupo>` vira um servidor MCP por stdio (JSON-RPC 2.0, uma mensagem por linha)
-//! com as ferramentas nativas de tools.rs. Assim os agentes de fora (Claude Code, Codex, Antigravity...) e a IA do
-//! próprio OpenDoo usam as mesmas ferramentas, sem Node.js nem download.
-//!
-//! Cada chamada de ferramenta roda na sua própria thread e responde quando fica pronta (o JSON-RPC casa a resposta
-//! pelo id): uma cópia grande ou um PDF difícil não seguram as outras ferramentas. As demais mensagens são atendidas
-//! na hora, na ordem.
-
 use std::{
     io::{BufRead, Write},
     str::FromStr,
@@ -17,10 +9,8 @@ use serde_json::{Value, json};
 
 use crate::tools;
 
-/// As versões do protocolo que este servidor fala, da mais nova para a mais antiga.
 const PROTOCOLS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 
-/// Um MCP embutido: `opendoo --mcp <grupo>`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
@@ -85,7 +75,7 @@ impl Group {
         }
     }
 
-    /// Grupos estreitos, para ações que prometem não apagar nada: algumas ferramentas de "files", só as que a ação usa.
+    /// Grupos estreitos, para ações que prometem não apagar nada: só as ferramentas que a ação usa.
     fn narrow_tools(self) -> &'static [&'static str] {
         match self {
             Group::Find => &["files_find"],
@@ -107,12 +97,10 @@ impl FromStr for Group {
     }
 }
 
-/// Se a ferramenta é servida pelo grupo: o dela, ou um grupo estreito que a inclui.
 pub fn in_group(t: &Tool, group: Group) -> bool {
     t.group == group || group.narrow_tools().contains(&t.name)
 }
 
-/// O que uma ferramenta faz com os argumentos da chamada.
 type Run = fn(&Value) -> Result<Value, String>;
 
 pub struct Tool {
@@ -121,8 +109,7 @@ pub struct Tool {
     title: &'static str,
     description: &'static str,
     schema: Value,
-    /// Muda algo no computador ou fala com alguém de fora em nome da pessoa (link_visit). Fica de fora com
-    /// `--read-only`.
+    /// Muda algo ou fala com alguém de fora (link_visit): fica de fora com `--read-only`.
     pub write: bool,
     destructive: bool,
     open_world: bool,
@@ -243,12 +230,45 @@ pub fn catalog() -> Vec<Tool> {
                         "The speed the person pays for, in Mbps, if they said it. It comes back in the result to compare on screen.",
                         "A velocidade que a pessoa contratou, em Mbps, se ela disse. Volta no resultado para comparar na tela.",
                         "La velocidad que la persona contrató, en Mbps, si la dijo. Vuelve en el resultado para comparar en pantalla."
+                    ) },
+                    "vezes": { "type": "integer", "minimum": 1, "maximum": 3, "description": tr!(
+                        "How many measurements in a row (1 to 3). Default: 1. With more than one, the result brings each measurement and the average; with contratado_mbps, the % of the contract and the Anatel rule are already calculated.",
+                        "Quantas medições seguidas (1 a 3). Padrão: 1. Com mais de uma, o resultado traz cada medição e a média; com contratado_mbps, o % do contratado e a regra da Anatel já vêm calculados.",
+                        "Cuántas mediciones seguidas (1 a 3). Predeterminado: 1. Con más de una, el resultado trae cada medición y el promedio; con contratado_mbps, el % de lo contratado y la regla de Anatel ya vienen calculados."
                     ) }
                 },
                 "additionalProperties": false
             }),
             true,
             tools::net::speedtest,
+        ),
+        read(
+            "net_checkup",
+            Group::Net,
+            tr!("Full internet check", "Diagnóstico completo da internet", "Diagnóstico completo de internet"),
+            tr!(
+                "Runs the whole internet check in one call: adapters in use, Wi-Fi, the path to the internet (router, internet, site names) and the speed. Each part has the same format as its own tool. Takes about 15 to 40 seconds.",
+                "Faz o diagnóstico inteiro da internet numa chamada só: adaptadores em uso, Wi-Fi, o caminho até a internet (roteador, internet, nome dos sites) e a velocidade. Cada parte tem o mesmo formato da ferramenta própria. Leva uns 15 a 40 segundos.",
+                "Hace el diagnóstico completo de internet en una sola llamada: adaptadores en uso, Wi-Fi, el camino hasta internet (router, internet, nombres de sitios) y la velocidad. Cada parte tiene el mismo formato que su propia herramienta. Tarda unos 15 a 40 segundos."
+            ),
+            json!({
+                "type": "object",
+                "properties": {
+                    "medir_velocidade": { "type": "boolean", "description": tr!(
+                        "Measure the speed too. Default: true.",
+                        "Medir também a velocidade. Padrão: true.",
+                        "Medir también la velocidad. Predeterminado: true."
+                    ) },
+                    "contratado_mbps": { "type": "number", "minimum": 0, "description": tr!(
+                        "The speed the person pays for, in Mbps, if they said it.",
+                        "A velocidade que a pessoa contratou, em Mbps, se ela disse.",
+                        "La velocidad que la persona contrató, en Mbps, si la dijo."
+                    ) }
+                },
+                "additionalProperties": false
+            }),
+            true,
+            tools::net::checkup,
         ),
         read(
             "net_wifi",
@@ -535,6 +555,11 @@ pub fn catalog() -> Vec<Tool> {
                         "Maximum rows per sheet or lines of text. Default for spreadsheets: 200.",
                         "Máximo de linhas por planilha ou do texto. Padrão nas planilhas: 200.",
                         "Máximo de filas por hoja o de líneas del texto. Predeterminado en hojas de cálculo: 200."
+                    ) },
+                    "categorias": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } }, "description": tr!(
+                        "Only for statements and spreadsheets: the categories you chose, each with words that identify it in the description (e.g. {\"Groceries\": [\"carrefour\", \"assai\"], \"Transport\": [\"uber\", \"taxi\"]}). OpenDoo adds up each category over every row, in totais.por_descricao.por_categoria (biggest first), and lists the biggest descriptions left out.",
+                        "Só em extratos e planilhas: as categorias que você escolheu, cada uma com palavras que a reconhecem na descrição (ex.: {\"Mercado\": [\"carrefour\", \"assai\"], \"Transporte\": [\"uber\", \"taxi\"]}). O OpenDoo soma cada categoria sobre todas as linhas, em totais.por_descricao.por_categoria (da maior para a menor), e lista as maiores descrições que ficaram de fora.",
+                        "Solo en estados de cuenta y hojas de cálculo: las categorías que elegiste, cada una con palabras que la reconocen en la descripción (ej.: {\"Supermercado\": [\"carrefour\", \"assai\"], \"Transporte\": [\"uber\", \"taxi\"]}). OpenDoo suma cada categoría sobre todas las filas, en totais.por_descricao.por_categoria (de mayor a menor), y enumera las mayores descripciones que quedaron fuera."
                     ) }
                 },
                 "required": ["arquivo"],
@@ -542,6 +567,40 @@ pub fn catalog() -> Vec<Tool> {
             }),
             false,
             tools::docs::read,
+        ),
+        read(
+            "boleto_check",
+            Group::Docs,
+            tr!("Check a bank slip's numbers", "Conferir os números do boleto", "Comprobar los números del boleto"),
+            tr!(
+                "Checks a Brazilian boleto's typeable line by the Febraban rules: the check digits, the bank, the value and the due date come from the digits. With the value and due date printed on the slip, says whether they match. Doesn't say who receives the money.",
+                "Confere a linha digitável de um boleto pelas regras da Febraban: os dígitos verificadores, o banco, o valor e o vencimento saem dos números. Com o valor e o vencimento impressos no boleto, diz se batem. Não diz quem recebe o dinheiro.",
+                "Comprueba la línea digitable de un boleto brasileño según las reglas de Febraban: los dígitos verificadores, el banco, el valor y el vencimiento salen de los números. Con el valor y el vencimiento impresos en el boleto, dice si coinciden. No dice quién recibe el dinero."
+            ),
+            json!({
+                "type": "object",
+                "properties": {
+                    "linha": { "type": "string", "description": tr!(
+                        "The typeable line, as printed (spaces and dots are fine).",
+                        "A linha digitável, como está impressa (espaços e pontos tanto faz).",
+                        "La línea digitable, tal como está impresa (espacios y puntos dan igual)."
+                    ) },
+                    "valor": { "type": "string", "description": tr!(
+                        "The value printed on the slip, as written (e.g. R$ 1.234,56).",
+                        "O valor impresso no boleto, como está escrito (ex.: R$ 1.234,56).",
+                        "El valor impreso en el boleto, tal como está escrito (ej.: R$ 1.234,56)."
+                    ) },
+                    "vencimento": { "type": "string", "description": tr!(
+                        "The due date printed on the slip (DD/MM/YYYY).",
+                        "O vencimento impresso no boleto (DD/MM/AAAA).",
+                        "El vencimiento impreso en el boleto (DD/MM/AAAA)."
+                    ) }
+                },
+                "required": ["linha"],
+                "additionalProperties": false
+            }),
+            false,
+            tools::boleto::check,
         ),
         read(
             "printer_list",
@@ -702,12 +761,11 @@ pub fn catalog() -> Vec<Tool> {
     ]
 }
 
-/// As ferramentas que o grupo serve. Com `read_only`, nenhuma que mude algo: é a única trava do `--read-only`.
+/// Com `read_only`, nenhuma que mude algo: é a única trava do `--read-only`.
 pub fn served(group: Group, read_only: bool) -> Vec<Tool> {
     catalog().into_iter().filter(|t| in_group(t, group) && !(read_only && t.write)).collect()
 }
 
-/// Os nomes das ferramentas de leitura de um grupo (para listas de liberação dos agentes).
 pub fn read_only_tools(group: Group) -> Vec<&'static str> {
     served(group, true).into_iter().map(|t| t.name).collect()
 }
@@ -729,9 +787,7 @@ fn error(id: &Value, code: i64, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
 }
 
-/// Alguns modelos mandam todo argumento como texto (`"abrir": "false"`, `"aviso_dias": "5"`). Onde o schema da
-/// propriedade não aceita texto, o texto vira o tipo pedido: número, `true`/`false`, ou a lista/objeto em JSON. O que não
-/// converte fica como veio, e a ferramenta recusa com a mensagem dela.
+/// Alguns modelos mandam todo argumento como texto; onde o schema não aceita texto, converte.
 fn coerce_args(schema: &Value, args: &mut Value) {
     let Some(args) = args.as_object_mut() else { return };
     for (key, value) in args.iter_mut() {
@@ -779,7 +835,6 @@ fn call(tools: &[Tool], params: &Value) -> Result<Value, (i64, String)> {
     };
     let mut args = if params["arguments"].is_object() { params["arguments"].clone() } else { json!({}) };
     coerce_args(&tool.schema, &mut args);
-    // Uma ferramenta que cair (um PDF que o leitor não entende, por exemplo) vira erro da ferramenta, não o fim do MCP.
     let outcome = std::panic::catch_unwind(|| tool.call(&args)).unwrap_or_else(|_| {
         Err(tr!("The tool failed unexpectedly.", "A ferramenta falhou de forma inesperada.", "La herramienta falló de forma inesperada.").into())
     });
@@ -793,7 +848,7 @@ fn call(tools: &[Tool], params: &Value) -> Result<Value, (i64, String)> {
             })
         }
         Err(message) => {
-            // Um erro pode trazer o texto de outro programa ou de um site; o que parecer chave ou token sai oculto.
+            // O erro pode trazer texto de outro programa ou site; o que parecer chave sai oculto.
             let message = crate::redact::redact(&message);
             json!({
                 "content": [{ "type": "text", "text": message }],
@@ -804,9 +859,7 @@ fn call(tools: &[Tool], params: &Value) -> Result<Value, (i64, String)> {
     })
 }
 
-/// O resultado em JSON legível, com `totais` primeiro e `texto` por último. Quem chama costuma cortar resultados
-/// grandes no começo (o OpenDoo manda 12 mil caracteres ao modelo), e as somas precisam sobreviver ao corte; o
-/// serde_json deste app ordena as chaves em ordem alfabética, então a ordem é montada aqui.
+/// `totais` primeiro e `texto` por último, para as somas sobreviverem ao corte (serde_json ordena).
 fn ordered_text(value: &Value) -> String {
     const FIRST: &[&str] = &["totais"];
     const LAST: &[&str] = &["texto"];
@@ -824,7 +877,6 @@ fn ordered_text(value: &Value) -> String {
     if fields.is_empty() { "{}".into() } else { format!("{{\n{}\n}}", fields.join(",\n")) }
 }
 
-/// A resposta a uma mensagem, ou `None` para notificações e respostas (este servidor não faz pedidos ao cliente).
 pub fn handle(message: &Value, tools: &[Tool], group: Group) -> Option<Value> {
     let id = message.get("id")?;
     let method = message["method"].as_str()?;
@@ -861,9 +913,7 @@ pub fn handle(message: &Value, tools: &[Tool], group: Group) -> Option<Value> {
     })
 }
 
-/// Roda o servidor até o stdin fechar. Devolve o código de saída do processo.
 pub fn serve(group: &str, read_only: bool) -> i32 {
-    // O mesmo provedor de criptografia do app: sem ele, o reqwest com rustls não abre conexão HTTPS.
     let _ = rustls::crypto::ring::default_provider().install_default();
     let group = match group.parse::<Group>() {
         Ok(group) => group,
@@ -919,17 +969,15 @@ pub fn serve(group: &str, read_only: bool) -> i32 {
             break;
         }
     }
-    // O stdin fechou: as ferramentas que ainda rodam terminam (todas têm prazo), para nenhuma cópia ficar pela metade.
+    // O stdin fechou: as ferramentas em curso terminam, para nenhuma cópia ficar pela metade.
     for call in running {
         let _ = call.join();
     }
     0
 }
 
-/// Ferramentas rodando ao mesmo tempo. Passando disso, a chamada roda na vez, como antes.
 const MAX_PARALLEL_CALLS: usize = 8;
 
-/// Uma mensagem por linha. O cadeado garante que duas respostas prontas ao mesmo tempo não se misturem.
 fn send(out: &Mutex<std::io::Stdout>, answer: &Value) -> bool {
     let text = serde_json::to_string(answer).unwrap_or_default();
     let mut out = out.lock().unwrap_or_else(|e| e.into_inner());
@@ -962,14 +1010,11 @@ mod tests {
             args,
             json!({ "abrir": false, "aviso_dias": 5, "limite": 2.5, "pastas": ["C:/a"], "filtro": { "x": 1 }, "titulo": "123", "talvez": "7", "extra": "true" })
         );
-        // O que não converte fica como veio.
         let mut args = json!({ "abrir": "sim", "aviso_dias": "cinco", "pastas": "C:/a" });
         coerce_args(&schema, &mut args);
         assert_eq!(args, json!({ "abrir": "sim", "aviso_dias": "cinco", "pastas": "C:/a" }));
     }
 
-    /// De ponta a ponta: `aviso_dias: "2"` chega ao lembrete como número e passa da conferência dele. A descrição longa
-    /// demais faz a ferramenta parar antes de criar qualquer arquivo.
     #[test]
     fn coerced_arguments_reach_the_tool() {
         let all = catalog();
@@ -993,6 +1038,7 @@ mod tests {
             "net_ping",
             "net_speedtest",
             "net_wifi",
+            "net_checkup",
             "files_scan",
             "files_duplicates",
             "files_to_recycle_bin",
@@ -1004,6 +1050,7 @@ mod tests {
             "show_steps",
             "doc_list",
             "doc_read",
+            "boleto_check",
             "printer_list",
             "printer_queue",
             "printer_clear_queue",
@@ -1013,17 +1060,14 @@ mod tests {
         ] {
             assert!(names.contains(&expected), "{expected}");
         }
-        assert_eq!(names.len(), 25);
+        assert_eq!(names.len(), 27);
         let writes: Vec<&str> = all.iter().filter(|t| t.write).map(|t| t.name).collect();
         assert_eq!(writes, ["files_to_recycle_bin", "files_copy", "files_move", "printer_clear_queue", "link_visit", "calendar_reminder"]);
         for t in &all {
             assert_eq!(t.schema["type"], "object", "{}", t.name);
-            // Todo campo obrigatório existe nas propriedades.
             for req in t.schema["required"].as_array().into_iter().flatten() {
                 assert!(t.schema["properties"].get(req.as_str().unwrap()).is_some(), "{}: {req}", t.name);
             }
-            // Sem os argumentos obrigatórios a ferramenta recusa na hora, sem fazer nada: dá para conferir que ela
-            // é despachada (e não "desconhecida") sem rodá-la de verdade.
             if t.schema["required"].as_array().is_some_and(|r| !r.is_empty()) {
                 let probe = t.call(&json!({})).unwrap_err();
                 assert!(probe.starts_with("Missing argument"), "{}: {probe}", t.name);
@@ -1031,8 +1075,6 @@ mod tests {
         }
     }
 
-    /// Os argumentos tipados das ferramentas que mudam algo têm exatamente os campos do esquema: um esquema com um
-    /// nome que o código não lê (ou o contrário) quebra aqui, e não na mão da IA.
     #[test]
     fn write_args_match_the_schema() {
         fn sample(schema: &Value) -> Value {
@@ -1062,7 +1104,6 @@ mod tests {
             }
             assert!(!parses(&json!({ "campo_que_nao_existe": 1 })), "{name}");
         }
-        // O limite do esquema é o mesmo que a ferramenta confere.
         let copy = all.iter().find(|t| t.name == "files_copy").unwrap();
         assert_eq!(copy.schema["properties"]["arquivos"]["maxItems"], json!(tools::files::MAX_COPY));
         let many: Vec<String> = (0..=tools::files::MAX_COPY).map(|i| format!("~/{i}.txt")).collect();
@@ -1112,7 +1153,6 @@ mod tests {
         assert_eq!(scan["annotations"]["readOnlyHint"], true);
         assert!(scan["inputSchema"].is_object());
 
-        // Ferramenta de outro grupo: erro de protocolo. Argumento faltando: erro da ferramenta.
         let other = handle(&json!({ "jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": { "name": "pc_overview" } }), &files, Group::Files).unwrap();
         assert_eq!(other["error"]["code"], -32602);
         let missing =
@@ -1140,7 +1180,6 @@ mod tests {
         assert_eq!(names, ["files_scan", "files_duplicates", "files_find", "files_organize", "files_backup_plan"]);
         assert!(tools(Group::Calendar, true).is_empty());
         assert_eq!(read_only_tools(Group::Printers), ["printer_list", "printer_queue"]);
-        // Visitar o link contata o site: não é leitura.
         assert_eq!(read_only_tools(Group::Link), ["link_inspect"]);
         assert!(read_only_tools(Group::Net).contains(&"net_wifi"));
     }

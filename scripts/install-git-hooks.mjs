@@ -1,5 +1,4 @@
-// Liga os hooks versionados em .githooks (git config core.hooksPath .githooks). Roda no "prepare", ou seja, a cada
-// npm install. Fora de um repositório git (pacote baixado) e na CI não faz nada.
+// Liga os hooks de .githooks no npm install; fora de um repositório git e na CI não faz nada.
 import { spawnSync } from "node:child_process";
 
 const git = (...args) => spawnSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });

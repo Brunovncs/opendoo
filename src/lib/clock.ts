@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from "react";
 
-/** Relógio compartilhado que avança a cada 30 s, para tempos relativos e a saudação. */
 let snapshot = { now: Date.now(), hour: new Date().getHours() };
 const listeners = new Set<() => void>();
 let timer: number | undefined;

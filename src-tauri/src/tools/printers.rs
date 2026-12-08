@@ -1,15 +1,10 @@
-//! Impressoras do Windows: quais existem, o que está na fila e limpar uma fila travada. Tudo pelo PowerShell
-//! (`Get-Printer`, `Get-PrintJob`, `Remove-PrintJob`), que é o que o próprio Windows usa.
-
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use super::{PrinterArgs, parse_args, required};
 
-/// Roda um script do PowerShell sem janela e devolve o JSON que ele imprime. O nome da impressora entra por
-/// variável de ambiente (`OPENDOO_PRINTER`), nunca colado no texto do script: um nome com aspas ou `;` não vira
-/// comando.
+/// O nome entra por variável de ambiente, nunca colado no script: aspas ou `;` não viram comando.
 #[cfg(windows)]
 fn powershell(script: &str, printer: Option<&str>) -> Result<Value, String> {
     use base64::Engine;
@@ -22,7 +17,6 @@ fn powershell(script: &str, printer: Option<&str>) -> Result<Value, String> {
         Some(name) => cmd.env("OPENDOO_PRINTER", name),
         None => cmd.env_remove("OPENDOO_PRINTER"),
     };
-    // Uma impressora de rede desligada pode deixar o spooler pensando por muito tempo.
     let out = crate::process::output_blocking(cmd, Duration::from_secs(45))
         .map_err(|e| tr!(format!("Couldn't open PowerShell: {e}"), format!("Não consegui abrir o PowerShell: {e}"), format!("No pude abrir PowerShell: {e}")))?
         .ok_or(tr!(
@@ -64,8 +58,7 @@ $list = @(foreach ($p in Get-Printer -ErrorAction Stop) {
 ConvertTo-Json -InputObject $list -Depth 3 -Compress
 "#;
 
-/// Confere a impressora pedida dentro do mesmo PowerShell que vai usá-la: `$n` fica com o nome exato (como
-/// `-ceq`, sem os curingas do `Get-Printer -Name`) ou o script responde só as que existem e sai.
+/// `$n` fica com o nome exato (como `-ceq`), sem os curingas do `Get-Printer -Name`.
 const ONE_PRINTER: &str = r#"
 $all = @(Get-Printer -ErrorAction Stop | ForEach-Object { $_.Name })
 $n = @($all | Where-Object { $_ -ceq $env:OPENDOO_PRINTER }) | Select-Object -First 1
@@ -89,7 +82,6 @@ $remaining = @(Get-PrintJob -PrinterName $n -ErrorAction SilentlyContinue).Count
 ConvertTo-Json -InputObject ([pscustomobject]@{ resultados = $result; restantes = $remaining }) -Depth 4 -Compress
 "#;
 
-/// O estado da impressora como o Windows chama (`PrinterStatus`), no idioma do app.
 fn printer_status(raw: &str) -> String {
     let words: Vec<&str> = raw
         .split(',')
@@ -151,7 +143,6 @@ fn job_status(raw: &str) -> String {
     if words.is_empty() { tr!("in the queue", "na fila", "en la cola").into() } else { words.join(", ") }
 }
 
-/// Impressoras que só existem no computador (PDF, OneNote, fax): não têm papel nem fila travada de verdade.
 fn is_virtual(p: &Value) -> bool {
     let text = format!("{} {} {}", p["nome"].as_str().unwrap_or(""), p["driver"].as_str().unwrap_or(""), p["porta"].as_str().unwrap_or("")).to_lowercase();
     ["print to pdf", "xps", "onenote", "fax", "portprompt:", "nul:"].iter().any(|k| text.contains(k))
@@ -176,7 +167,6 @@ fn printers() -> Result<Vec<Value>, String> {
         .collect())
 }
 
-/// Roda `script` sobre uma impressora que existe (`$n` no script), ou devolve um erro com as que existem.
 fn on_printer(script: &str, name: &str) -> Result<Value, String> {
     let answer = powershell(&format!("{ONE_PRINTER}{script}"), Some(name))?;
     if answer["impressora_inexistente"] == json!(true) {
@@ -296,8 +286,7 @@ mod tests {
         assert_eq!(no_printer("X", &json!("A")), "There's no printer called \"X\". The ones that exist: A.");
     }
 
-    /// Abre o PowerShell de verdade: um nome com curinga não pega outra impressora.
-    /// `cargo test --lib wildcard_names -- --ignored`.
+    /// PowerShell de verdade: `cargo test --lib wildcard_names -- --ignored`.
     #[test]
     #[cfg(windows)]
     #[ignore]

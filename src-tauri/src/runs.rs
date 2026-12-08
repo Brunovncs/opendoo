@@ -1,5 +1,3 @@
-//! O que está em andamento e pode ser cancelado: o sinal de cancelamento e o registro por chave (execução, agente).
-
 use std::{
     collections::HashMap,
     hash::Hash,
@@ -12,8 +10,7 @@ use std::{
 use serde::Serialize;
 use tokio::sync::watch;
 
-/// Um sinal de cancelamento. Um `watch`, e não um `Notify`: quem começa a esperar depois do cancelamento também vê, e
-/// um cancelamento que chega antes da espera não se perde.
+/// Um `watch`, e não um `Notify`: quem começa a esperar depois do cancelamento também vê.
 #[derive(Clone)]
 pub struct CancelToken(Arc<watch::Sender<bool>>);
 
@@ -32,14 +29,12 @@ impl CancelToken {
         *self.0.borrow()
     }
 
-    /// Termina quando cancelado (na hora, se já foi).
     pub async fn cancelled(&self) {
         let _ = self.0.subscribe().wait_for(|c| *c).await;
     }
 }
 
-/// O que está em andamento, por chave. Uma chave pode ter mais de uma entrada (uma volta antiga do chat terminando
-/// enquanto a nova começa); cada uma tem o seu número, para que o fim de uma não tire da lista outra com a mesma chave.
+/// Cada entrada tem um número: o fim de uma não tira da lista outra com a mesma chave.
 pub struct Registry<K, V = CancelToken> {
     entries: Mutex<HashMap<K, Vec<(u64, V)>>>,
     next: AtomicU64,
@@ -52,12 +47,10 @@ impl<K, V> Default for Registry<K, V> {
 }
 
 impl<K: Eq + Hash + Clone, V: Clone> Registry<K, V> {
-    /// Junta `value` às entradas de `key`. Sai da lista quando a guarda sai de escopo.
     pub fn add(&self, key: K, value: V) -> Registered<'_, K, V> {
         self.insert(key, value, false).0
     }
 
-    /// Como `add`, mas só se a chave não tiver nada em andamento.
     pub fn try_add(&self, key: K, value: V) -> Option<Registered<'_, K, V>> {
         let id = self.next.fetch_add(1, Ordering::SeqCst);
         let mut map = self.entries.lock().ok()?;
@@ -68,7 +61,6 @@ impl<K: Eq + Hash + Clone, V: Clone> Registry<K, V> {
         Some(Registered { registry: self, key, id })
     }
 
-    /// Como `add`, mas tira antes as entradas que a chave já tinha e as devolve, para quem chamou encerrá-las.
     pub fn replace(&self, key: K, value: V) -> (Registered<'_, K, V>, Vec<V>) {
         self.insert(key, value, true)
     }
@@ -86,12 +78,10 @@ impl<K: Eq + Hash + Clone, V: Clone> Registry<K, V> {
         (Registered { registry: self, key, id }, previous)
     }
 
-    /// As entradas vivas de `key`.
     pub fn get(&self, key: &K) -> Vec<V> {
         self.entries.lock().ok().and_then(|m| m.get(key).map(|l| l.iter().map(|(_, v)| v.clone()).collect())).unwrap_or_default()
     }
 
-    /// Todas as entradas vivas, de todas as chaves.
     pub fn all(&self) -> Vec<V> {
         self.entries.lock().map(|m| m.values().flatten().map(|(_, v)| v.clone()).collect()).unwrap_or_default()
     }
@@ -113,7 +103,6 @@ impl<K: Eq + Hash + Clone, V: Clone> Registry<K, V> {
 }
 
 impl<K: Eq + Hash + Clone> Registry<K, CancelToken> {
-    /// Começa algo que só pode haver um por chave (um login): o anterior é cancelado.
     pub fn start_alone(&self, key: K) -> (Registered<'_, K, CancelToken>, CancelToken) {
         let token = CancelToken::default();
         let (entry, previous) = self.replace(key, token.clone());
@@ -121,7 +110,6 @@ impl<K: Eq + Hash + Clone> Registry<K, CancelToken> {
         (entry, token)
     }
 
-    /// Cancela tudo o que `key` tem em andamento. Quem roda tira a entrada da lista quando terminar.
     pub fn cancel(&self, key: &K) {
         self.get(key).iter().for_each(CancelToken::cancel);
     }
@@ -131,7 +119,6 @@ impl<K: Eq + Hash + Clone> Registry<K, CancelToken> {
     }
 }
 
-/// Tira a entrada da lista quando sai de escopo (fim, erro ou cancelamento).
 pub struct Registered<'a, K: Eq + Hash + Clone, V: Clone> {
     registry: &'a Registry<K, V>,
     key: K,
@@ -144,33 +131,26 @@ impl<K: Eq + Hash + Clone, V: Clone> Drop for Registered<'_, K, V> {
     }
 }
 
-/// Por que algo falhou, para a tela escolher a ação certa (entrar de novo, adicionar créditos, tentar de novo, outro
-/// modelo) sem comparar frases traduzidas. A mensagem continua indo junto, já no idioma da pessoa.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum FailCause {
-    /// A chave ou o login foram recusados.
     Auth,
-    /// Sem saldo na conta do provedor.
     Credits,
-    /// Pedidos demais agora. `retry_after_s`: quanto o provedor pediu para esperar.
     RateLimit {
         #[serde(skip_serializing_if = "Option::is_none")]
         #[cfg_attr(test, ts(optional))]
         retry_after_s: Option<u64>,
     },
-    /// O limite do plano (Claude, Codex). `resets_at`: quando volta, em milissegundos desde 1970.
+    /// `resets_at` em milissegundos desde 1970.
     UsageLimit {
         #[serde(skip_serializing_if = "Option::is_none")]
         #[cfg_attr(test, ts(optional))]
         resets_at: Option<i64>,
     },
-    /// O provedor está fora do ar ou sobrecarregado.
     Down,
     Network,
     Timeout,
-    /// O agente ficou sem dar sinal (ou repetindo o mesmo passo que falhava). `step`: o título do último passo.
     Stalled {
         #[serde(skip_serializing_if = "Option::is_none")]
         #[cfg_attr(test, ts(optional))]
@@ -180,9 +160,7 @@ pub enum FailCause {
     NoModel,
     NoTools,
     Moderation,
-    /// A resposta parou no limite de tokens (`finish_reason: length`).
     CutOff,
-    /// A conexão fechou no meio da resposta, sem o fim do fluxo.
     Interrupted,
     EmptyAnswer,
     NotInstalled,
@@ -193,18 +171,16 @@ pub enum FailCause {
 }
 
 impl FailCause {
-    /// Vale tentar de novo sozinho: o mesmo pedido pode dar certo daqui a pouco.
     pub fn transient(&self) -> bool {
         matches!(self, Self::RateLimit { .. } | Self::Down | Self::Network | Self::Timeout)
     }
 
-    /// O nome curto, para o log (`rateLimit`, `auth`…): nunca a mensagem, que pode trazer texto do provedor.
+    /// Para o log: nunca a mensagem, que pode trazer texto do provedor.
     pub fn name(&self) -> String {
         serde_json::to_value(self).ok().and_then(|v| v["kind"].as_str().map(str::to_owned)).unwrap_or_default()
     }
 }
 
-/// Um erro com a causa e uma referência curta e segura (`http/429`, `os/2`, `exit/1`) para os detalhes técnicos.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Failure {
     pub message: String,
@@ -235,19 +211,14 @@ impl From<&str> for Failure {
     }
 }
 
-/// A referência de um erro de E/S: `os/<código>` quando o sistema dá um.
 pub fn io_reference(e: &std::io::Error) -> String {
     e.raw_os_error().map(|c| format!("os/{c}")).unwrap_or_else(|| format!("io/{:?}", e.kind()).to_lowercase())
 }
 
-/// O erro dos comandos que a pessoa acompanha. Chega ao TS como objeto: `{ kind: "cancelled" }` ou
-/// `{ kind: "failed", message, cause, reference? }`. O login vencido de um agente não é erro do comando: vem no
-/// resultado da execução (`RunOutcome::sign_in_again`).
 #[derive(Serialize, Debug, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum CmdError {
-    /// A pessoa cancelou: a tela volta ao começo, sem mensagem de erro.
     Cancelled,
     Failed {
         message: String,
@@ -277,13 +248,11 @@ impl From<Failure> for CmdError {
 }
 
 impl CmdError {
-    /// O erro de algo que tinha `token`: cancelado, se a pessoa cancelou, mesmo que o erro diga outra coisa.
     pub fn or_cancelled(error: impl Into<Failure>, token: &CancelToken) -> Self {
         if token.is_cancelled() { Self::Cancelled } else { error.into().into() }
     }
 }
 
-/// As execuções de chat (IA local e na nuvem) em andamento, por `run_id`: `chat_cancel` para todos os pedidos dela.
 #[derive(Default)]
 pub struct Chats(pub Registry<String>);
 
@@ -296,7 +265,6 @@ pub fn chat_cancel(chats: tauri::State<'_, Chats>, run_id: String) {
 mod tests {
     use super::*;
 
-    /// Quem espera depois do cancelamento também vê; o fim de uma entrada não tira outra da mesma chave.
     #[tokio::test]
     async fn cancel_and_registry() {
         let registry: Registry<&str> = Registry::default();

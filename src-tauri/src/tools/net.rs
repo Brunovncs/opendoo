@@ -1,12 +1,10 @@
-//! Teste de velocidade da internet contra os servidores da Cloudflare (os mesmos de speed.cloudflare.com).
-
 use std::time::{Duration, Instant};
 
 use futures_util::future::join_all;
 use serde_json::{Value, json};
 
 const BASE: &str = "https://speed.cloudflare.com";
-/// Quatro conexões ao mesmo tempo: uma só não enche uma fibra de 500 Mbps, e o resultado sairia baixo.
+/// Uma conexão só não enche uma fibra de 500 Mbps, e o resultado sairia baixo.
 const STREAMS: usize = 4;
 const DOWN_BYTES: usize = 6_000_000;
 const UP_BYTES: usize = 1_250_000;
@@ -15,8 +13,6 @@ fn client() -> Result<reqwest::Client, String> {
     super::http().user_agent(concat!("OpenDoo/", env!("CARGO_PKG_VERSION"))).timeout(Duration::from_secs(45)).build().map_err(|e| e.to_string())
 }
 
-/// O tempo que a Cloudflare levou do lado dela (`server-timing: cfSpeedEdge;dur=3, cfSpeedWorker;dur=31`), somado,
-/// para tirar da latência: o que sobra é o caminho de ida e volta.
 fn server_ms(resp: &reqwest::Response) -> f64 {
     server_timing_total(resp.headers().get_all("server-timing").iter().filter_map(|v| v.to_str().ok()))
 }
@@ -58,11 +54,9 @@ fn mbps(bytes: usize, elapsed: Duration) -> f64 {
 
 async fn measure() -> Result<Value, String> {
     let client = client()?;
-    // A primeira abre a conexão (DNS, TLS) e não conta. As outras reaproveitam a mesma conexão.
     let first = client.get(format!("{BASE}/__down?bytes=0")).send().await.map_err(|e| {
         tr!(format!("Couldn't reach Cloudflare: {e}"), format!("Não consegui falar com a Cloudflare: {e}"), format!("No pude comunicarme con Cloudflare: {e}"))
     })?;
-    // O código do datacenter que respondeu, como "GRU" (São Paulo).
     let place = ["colo", "cf-meta-colo"].iter().find_map(|h| first.headers().get(*h)?.to_str().ok().map(|c| format!("datacenter {c}"))).unwrap_or_default();
     let mut pings = vec![];
     for _ in 0..8 {
@@ -74,7 +68,6 @@ async fn measure() -> Result<Value, String> {
     }
     pings.sort_by(f64::total_cmp);
     let latency = pings.get(pings.len() / 2).copied();
-    // Variação (jitter): a média da diferença entre medidas seguidas.
     let jitter = (pings.len() > 1).then(|| pings.windows(2).map(|w| (w[1] - w[0]).abs()).sum::<f64>() / (pings.len() - 1) as f64);
 
     let t = Instant::now();
@@ -115,17 +108,49 @@ async fn measure() -> Result<Value, String> {
     }))
 }
 
-/// A medida, mais o que a pessoa contratou (se a IA mandou) e a velocidade do link Wi-Fi com o roteador: as três numa
-/// régua só mostram onde a velocidade se perde.
+/// Regra da Anatel para banda larga fixa, em % do contratado: cada medição e a média.
+const ANATEL_EACH_PCT: f64 = 40.0;
+const ANATEL_AVERAGE_PCT: f64 = 80.0;
+
 pub fn speedtest(args: &Value) -> Result<Value, String> {
-    let mut out = tauri::async_runtime::block_on(measure())?;
+    let times = args["vezes"].as_u64().unwrap_or(1).clamp(1, 3) as usize;
+    let mut runs = vec![];
+    let mut failure = None;
+    for _ in 0..times {
+        match tauri::async_runtime::block_on(measure()) {
+            Ok(run) => runs.push(run),
+            Err(e) => failure = Some(e),
+        }
+    }
+    let Some(last) = runs.last() else { return Err(failure.unwrap_or_default()) };
+    let mut out = last.clone();
     let contracted = match &args["contratado_mbps"] {
         Value::Number(n) => n.as_f64(),
         Value::String(s) => s.chars().filter(|c| c.is_ascii_digit() || *c == '.' || *c == ',').collect::<String>().replace(',', ".").parse().ok(),
         _ => None,
-    };
-    if let Some(mbps) = contracted.filter(|v| *v > 0.0) {
+    }
+    .filter(|v| *v > 0.0);
+    if runs.len() > 1 {
+        let average = |key: &str| {
+            let values: Vec<f64> = runs.iter().filter_map(|r| r[key].as_f64()).collect();
+            (!values.is_empty()).then(|| (values.iter().sum::<f64>() / values.len() as f64 * 10.0).round() / 10.0)
+        };
+        for key in ["download_mbps", "upload_mbps", "latencia_ms"] {
+            out[key] = json!(average(key));
+        }
+        out["medicoes"] = json!(
+            runs.iter()
+                .map(|r| json!({ "download_mbps": r["download_mbps"], "upload_mbps": r["upload_mbps"], "latencia_ms": r["latencia_ms"] }))
+                .collect::<Vec<_>>()
+        );
+        if let Some(missing) = failure.filter(|_| runs.len() < times) {
+            out["medicoes_que_falharam"] = json!({ "quantas": times - runs.len(), "erro": missing });
+        }
+    }
+    if let Some(mbps) = contracted {
         out["contratado_mbps"] = json!(mbps);
+        let downloads: Vec<f64> = runs.iter().filter_map(|r| r["download_mbps"].as_f64()).collect();
+        out["comparado_ao_contratado"] = against_contract(&downloads, mbps);
     }
     if let Ok(wifi) = wifi()
         && let Some(link) = wifi["interfaces"].as_array().and_then(|l| l.iter().find(|w| w["conectado"] == json!(true)))
@@ -136,7 +161,39 @@ pub fn speedtest(args: &Value) -> Result<Value, String> {
     Ok(out)
 }
 
-/// Um adaptador Wi-Fi como o `netsh wlan show interfaces` descreve.
+pub fn checkup(args: &Value) -> Result<Value, String> {
+    let failed = |e: String| json!({ "erro": e });
+    let mut out = json!({
+        "adaptadores": super::net_adapters().unwrap_or_else(failed),
+        "wifi": wifi().unwrap_or_else(failed),
+        "caminho": super::net_ping(),
+        "nomes": super::net_dns(),
+    });
+    if args["medir_velocidade"].as_bool() != Some(false) {
+        out["velocidade"] = speedtest(args).unwrap_or_else(failed);
+    }
+    Ok(out)
+}
+
+fn against_contract(downloads: &[f64], contracted: f64) -> Value {
+    let pct = |mbps: f64| (mbps / contracted * 100.0).round();
+    let each: Vec<f64> = downloads.iter().map(|d| pct(*d)).collect();
+    let average = pct(downloads.iter().sum::<f64>() / downloads.len().max(1) as f64);
+    let lowest = each.iter().copied().fold(f64::INFINITY, f64::min);
+    json!({
+        "pct_de_cada_medicao": each,
+        "pct_da_media": average,
+        "regra_anatel": { "minimo_por_medicao_pct": ANATEL_EACH_PCT, "minimo_na_media_pct": ANATEL_AVERAGE_PCT },
+        "todas_acima_do_minimo_por_medicao": lowest >= ANATEL_EACH_PCT,
+        "media_acima_do_minimo": average >= ANATEL_AVERAGE_PCT,
+        "observacao": tr!(
+            "Measurements from right now, not the month's average that the rule refers to.",
+            "Medições de agora, não a média do mês a que a regra se refere.",
+            "Mediciones de ahora, no el promedio del mes al que se refiere la regla."
+        ),
+    })
+}
+
 #[derive(Debug, Default, PartialEq)]
 pub struct Wifi {
     pub adapter: Option<String>,
@@ -172,7 +229,6 @@ fn mbps_value(text: &str) -> Option<f64> {
     text.trim().replace(',', ".").parse::<f64>().ok().filter(|n| n.is_finite())
 }
 
-/// "5 GHz", "2,4 GHz", "2.4GHz" → o texto no idioma do app ("2.4 GHz", "2,4 GHz").
 fn band(text: &str) -> Option<String> {
     let lower = text.trim().to_lowercase();
     let number = lower.strip_suffix("ghz")?.trim().replace(',', ".");
@@ -180,15 +236,12 @@ fn band(text: &str) -> Option<String> {
     (ghz > 0.0).then(|| format!("{} GHz", number.trim_end_matches(".0")).replace('.', tr!(".", ",", ",")))
 }
 
-/// O texto do `netsh wlan show interfaces`. Os rótulos vêm traduzidos ("Signal" ou "Sinal", "Channel" ou "Canal"),
-/// e até o acento pode chegar estragado pela página de código do console; por isso o que dá é reconhecido pelo
-/// formato do valor (porcentagem, "GHz", "802.11"), e o resto por pedaços de rótulo em português e inglês.
+/// Rótulos traduzidos e acentos estragados pela página de código: reconhece pelo formato do valor.
 pub fn parse_wlan(text: &str) -> Vec<Wifi> {
     let mut list: Vec<Wifi> = vec![];
     let mut first_key: Option<String> = None;
     let mut rates = 0;
     for line in text.lines() {
-        // As linhas de dados são recuadas; o cabeçalho ("Há 1 interface no sistema:") não.
         if !line.starts_with([' ', '\t']) {
             continue;
         }
@@ -197,7 +250,6 @@ pub fn parse_wlan(text: &str) -> Vec<Wifi> {
         if key.is_empty() {
             continue;
         }
-        // A primeira chave de cada bloco (Nome/Name) abre um adaptador novo.
         if first_key.is_none() {
             first_key = Some(key.clone());
         }
@@ -221,7 +273,6 @@ pub fn parse_wlan(text: &str) -> Vec<Wifi> {
         } else if value.starts_with("802.11") {
             w.radio = Some(value.to_owned());
         } else if key.contains("mbps") {
-            // Recepção vem antes de transmissão; os rótulos confirmam quando chegam legíveis.
             let receive = key.contains("rece") || key.contains("receive") || (rates == 0 && !key.contains("transm"));
             if receive {
                 w.receive_mbps = mbps_value(value);
@@ -240,7 +291,6 @@ pub fn parse_wlan(text: &str) -> Vec<Wifi> {
     list
 }
 
-/// O nome comercial da geração do Wi-Fi.
 fn generation(radio: &str, band: Option<&str>) -> Option<&'static str> {
     Some(match radio.trim_start_matches("802.11") {
         "be" => "Wi-Fi 7",
@@ -263,7 +313,6 @@ fn signal_words(pct: u32) -> &'static str {
 }
 
 fn wifi_json(w: &Wifi) -> Value {
-    // Sem a linha de faixa (Windows antigo), o canal diz: até 14 é 2,4 GHz. Acima pode ser 5 ou 6 GHz.
     let band = w.band.clone().or_else(|| {
         w.channel
             .map(|c| if c <= 14 { tr!("2.4 GHz", "2,4 GHz", "2,4 GHz").into() } else { tr!("5 GHz (or 6 GHz)", "5 GHz (ou 6 GHz)", "5 GHz (o 6 GHz)").into() })
@@ -362,6 +411,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn compares_with_the_contract() {
+        let r = against_contract(&[90.0, 30.0, 95.0], 100.0);
+        assert_eq!(r["pct_de_cada_medicao"], json!([90.0, 30.0, 95.0]));
+        assert_eq!(r["pct_da_media"], 72.0);
+        assert_eq!(r["todas_acima_do_minimo_por_medicao"], false);
+        assert_eq!(r["media_acima_do_minimo"], false);
+        let r = against_contract(&[85.0], 100.0);
+        assert_eq!(r["todas_acima_do_minimo_por_medicao"], true);
+        assert_eq!(r["media_acima_do_minimo"], true);
+    }
+
+    #[test]
     fn server_time_is_summed() {
         let headers = ["cfSpeedEdge;dur=3, cfSpeedWorker;dur=31", "cfL4;desc=\"?proto=TCP&rtt=20468\""];
         assert_eq!(server_timing_total(headers.into_iter()), 34.0);
@@ -454,7 +515,6 @@ Há 2 interfaces no sistema:
         assert_eq!(wifi_json(w)["sinal"], "weak");
         assert!(!pt[1].connected && pt[1].ssid.is_none());
 
-        // Acentos estragados pela página de código e sem a linha de faixa: o formato dos valores basta.
         let mangled = "    Nome : Wi-Fi\n    SSID : Rede\n    Tipo de r�dio : 802.11ac\n    Canal : 149\n    Taxa de recep��o (Mbps) : 433\n    Taxa de transmiss�o (Mbps) : 390\n    Sinal : 80%\n";
         let w = &parse_wlan(mangled)[0];
         assert_eq!((w.receive_mbps, w.transmit_mbps, w.signal), (Some(433.0), Some(390.0), Some(80)));

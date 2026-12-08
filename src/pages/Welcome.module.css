@@ -22,8 +22,6 @@
   }
 }
 
-/* ---------- Tudo pronto: o primeiro uso ---------- */
-
 .ready {
   display: grid;
   gap: var(--space-6);

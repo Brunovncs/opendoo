@@ -10,19 +10,7 @@ import { useStoreSelector } from "@/state/context";
 import { isActive } from "@/state/runMachine";
 import { storageKeys } from "@/state/storageKeys";
 
-/**
- * Atualização automática como máquina de estados explícita. A tela só lê o estado; quem muda é `send`, que aplica
- * a tabela abaixo. Evento fora da tabela é ignorado (por exemplo, um "verificar" no meio de um download).
- *
- *   idle|upToDate|error --check--> checking --found--> available --download--> downloading --downloaded--> ready
- *   checking --none--> upToDate        ready --install--> installing (o Windows fecha o app e o instalador reabre)
- *   checking|downloading|installing --fail--> error
- *   error (no download ou na instalação) --download--> downloading
- *
- * Todo erro tem saída: verificar de novo vale para qualquer um, e baixar de novo vale para os dois que já têm uma
- * versão. Uma instalação que falha também recomeça pelo download, porque o plugin descarta o pacote baixado ao
- * tentar instalar.
- */
+/** Uma instalação que falha recomeça pelo download: o plugin descarta o pacote ao tentar instalar. */
 export type UpdateState =
   | { status: "idle" }
   | { status: "checking"; manual: boolean }
@@ -43,7 +31,6 @@ type UpdateEvent =
   | { type: "install" }
   | { type: "fail"; message: string };
 
-/** Dá para procurar uma versão agora. Com uma atualização encontrada, baixando ou pronta, a busca não a atropela. */
 export const canCheck = (state: UpdateState) => state.status === "idle" || state.status === "upToDate" || state.status === "error";
 
 function transition(state: UpdateState, event: UpdateEvent): UpdateState {
@@ -99,7 +86,6 @@ const t = texts({
   },
 });
 
-/** O plugin responde em inglês técnico; os erros que a pessoa pode ver ganham uma frase simples no idioma do app. */
 function friendly(error: unknown): string {
   const text = errorText(error);
   if (/valid release JSON|did not respond|404/i.test(text)) return t().noServer;
@@ -127,7 +113,7 @@ export async function checkForUpdate(manual = false) {
   lastCheck = Date.now();
   try {
     const update = await check({ timeout: 20_000 });
-    // A busca anterior pode ter deixado um pacote baixado na memória (erro no download ou na instalação).
+    // A busca anterior pode ter deixado um pacote baixado na memória.
     void pending?.close().catch(() => undefined);
     pending = update;
     if (update) send({ type: "found", version: update.version, notes: update.body ?? undefined });
@@ -156,33 +142,26 @@ export async function downloadUpdate() {
   }
 }
 
-/**
- * Por que reiniciar agora atrapalharia: o instalador fecha o app, e uma conversa trabalhando ou um agente instalando
- * ficariam pela metade. `null`: pode reiniciar.
- */
 export function installBlocker(running: boolean, installingAgent: boolean): string | null {
   if (running) return t().runActive;
   if (installingAgent) return t().agentInstalling;
   return null;
 }
 
-/** O motivo de agora, para a barra (acompanha as conversas e as instalações). */
 export function useInstallBlocker(): string | null {
   const running = useStoreSelector(s => s.runs.some(r => isActive(r.status)));
   return installBlocker(running, useAgentInstalling());
 }
 
-/** A atualização que começou a instalar: se o app abrir de novo na versão de antes, ela não terminou. */
 interface PendingUpdate {
   from: string;
   to: string;
   at: number;
 }
 
-/** Depois de uma semana o registro já não diz nada: a pessoa pode ter voltado de versão de propósito. */
+/** Depois de uma semana a pessoa pode ter voltado de versão de propósito. */
 const PENDING_FOR = 7 * 24 * 60 * 60 * 1000;
 
-/** Lê o registro ao abrir: `to` quando a instalação não terminou (ainda na versão `from`). Fora disso, apaga. */
 export function unfinishedUpdate(version: string, saved: string | null, now = Date.now()): { to: string; keep: boolean } | null {
   if (!saved) return null;
   let record: Partial<PendingUpdate> | null = null;
@@ -206,7 +185,7 @@ function markPending(to: string) {
   }
 }
 
-/** No Windows o instalador fecha o app sozinho e o reabre no fim; nos outros sistemas, reinicia aqui. */
+/** No Windows o instalador fecha e reabre o app; nos outros sistemas, reinicia aqui. */
 export async function installUpdate() {
   if (!pending) return;
   const before = state.get();
@@ -224,7 +203,6 @@ export async function installUpdate() {
 const EVERY = 30 * 60 * 1000;
 const ON_FOCUS_AFTER = 10 * 60 * 1000;
 
-/** Procura atualização ao abrir, a cada 30 minutos e ao voltar para a janela se a última busca tiver mais de 10. */
 export function useAutoUpdate(enabled: boolean) {
   useEffect(() => {
     if (!desktop || !enabled) return;
@@ -246,11 +224,9 @@ const PENDING_KEY = storageKeys.updatePending;
 interface VersionInfo {
   version: string | null;
   updatedFrom: string | null;
-  /** A versão que começou a instalar e não chegou: o app abriu de novo na de antes. */
   unfinished: string | null;
 }
 
-/** Versão em uso, a anterior logo depois de uma atualização (para avisar uma vez) e uma atualização que não terminou. */
 export const useAppVersion = (): VersionInfo => versionInfo.use();
 
 const versionInfo = createSignal<VersionInfo>({ version: null, updatedFrom: null, unfinished: null });
@@ -274,7 +250,6 @@ if (desktop) {
     .catch(() => undefined);
 }
 
-/** A pessoa viu o aviso da atualização que não terminou: some daqui e do armazenamento. */
 export function dismissUnfinished() {
   versionInfo.set({ ...versionInfo.get(), unfinished: null });
   try {
@@ -284,7 +259,6 @@ export function dismissUnfinished() {
   }
 }
 
-/** Onde baixar o instalador à mão, quando a atualização automática não terminou. */
 export const RELEASES_URL = "https://github.com/Brunovncs/opendoo/releases/latest";
 
 export function dismissUpdatedNotice() {

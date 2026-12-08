@@ -5,8 +5,6 @@ import { arr, num, record, str } from "@/lib/json";
 import { capitalize } from "@/lib/text";
 import { baseName, commonText, describe, friendlyName, toGb } from "./common";
 
-/** O agenticdisk olhando o PC: visão geral, quedas e telas azuis, uma área inspecionada, o histórico e um caminho. */
-
 const t = texts({
   en: {
     disk: (mount: string) => `Disk ${mount}`,
@@ -295,7 +293,6 @@ const t = texts({
   },
 });
 
-/** O que os códigos de tela azul mais comuns querem dizer, em uma frase. */
 const stopText = texts({
   en: {
     driverFroze: "a driver froze the processor",
@@ -388,7 +385,6 @@ function stability(s: Record<string, unknown>, r: Record<string, unknown> = {}):
   return [{ type: "verdict", tone: bsod ? "danger" : "warning", title: x.problemsTitle(parts, days), detail: x.notNormal(lastText) }, ...crashTimeline(s, r), ...crashCodes(s), ...bootFailures(s)];
 }
 
-/** As quedas no tempo: telas azuis pelas datas do agenticdisk e desligamentos sem tela azul pela evidência do achado. */
 function crashTimeline(s: Record<string, unknown>, r: Record<string, unknown>): Visual[] {
   const x = t();
   const days = num(s.window_days) || 90;
@@ -413,7 +409,6 @@ function crashTimeline(s: Record<string, unknown>, r: Record<string, unknown>): 
   ];
 }
 
-/** Cada código de tela azul com o que ele costuma ser e quantas vezes apareceu. */
 function crashCodes(s: Record<string, unknown>): Visual[] {
   const x = t();
   const counts = new Map<string, number>();
@@ -434,7 +429,7 @@ function crashCodes(s: Record<string, unknown>): Visual[] {
   ];
 }
 
-/** O que o agenticdisk não conseguiu ler sem administrador: aparece, porque não conferido não é o mesmo que tudo bem. */
+/** Não conferido não é o mesmo que tudo bem: o que pediu administrador aparece. */
 function unchecked(r: Record<string, unknown>): Visual[] {
   const x = t();
   const spots = (Array.isArray(r.blind_spots) ? r.blind_spots : []).filter((b): b is string => typeof b === "string");
@@ -454,7 +449,6 @@ function unchecked(r: Record<string, unknown>): Visual[] {
   ];
 }
 
-/** O placar da proteção: cada item ligado ou desligado, a idade das definições e da última verificação. */
 function scorecard(sec: Record<string, unknown>): Visual[] {
   const d = record(sec.defender);
   if (d.antivirus === undefined) return [];
@@ -482,10 +476,6 @@ function scorecard(sec: Record<string, unknown>): Visual[] {
   ];
 }
 
-/**
- * Uma área inspecionada: estabilidade tem quadros próprios; segurança mostra o antivírus; drivers mostra a idade dos
- * principais; o resto, os achados.
- */
 export function inspect(r: Record<string, unknown>): Visual[] {
   const sections = record(r.sections);
   if (sections.stability) return [...stability(record(sections.stability), r), ...unchecked(r)];
@@ -497,11 +487,9 @@ export function inspect(r: Record<string, unknown>): Visual[] {
   return out;
 }
 
-/** As classes de driver que a pessoa reconhece e costuma atualizar, na ordem em que importam. */
 const driverClasses: Record<string, "display" | "net" | "media" | "bluetooth"> = { DISPLAY: "display", NET: "net", MEDIA: "media", BLUETOOTH: "bluetooth" };
 const driverClassOrder = Object.keys(driverClasses);
 
-/** Vídeo, rede, áudio e Bluetooth com versão e idade (só com `full`). Virtuais (VPN, Steam, Parsec) ficam de fora. */
 function driverAges(d: Record<string, unknown>): Visual[] {
   const x = t();
   const now = Date.now();
@@ -651,7 +639,6 @@ export function explain(r: Record<string, unknown>): Visual[] {
     .filter(c => c.value >= 0.05)
     .slice(0, 5);
   if (largest.length >= 2) {
-    // As porcentagens contam a pasta inteira: o que não está entre as maiores entra como "Outros".
     const rest = Math.round((gb - largest.reduce((sum, c) => sum + c.value, 0)) * 10) / 10;
     const segments: Extract<Visual, { type: "breakdown" }>["segments"] = largest.map(c => ({ label: c.label, value: c.value, tone: "accent" }));
     if (rest >= 0.1) segments.push({ label: x.others, value: rest, tone: "neutral" });

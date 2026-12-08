@@ -6,7 +6,7 @@ import { isLang, lang, setLang, type Lang } from "./index";
 
 /** O idioma escolhido no app, fora do estado: "Recomeçar do zero" não muda o idioma. */
 const LANG_KEY = storageKeys.language;
-/** O último idioma do instalador que o app viu. Uma instalação nova com outro idioma vale mais que a escolha antiga. */
+/** Uma instalação nova com outro idioma vale mais que a escolha antiga. */
 const INSTALLER_KEY = storageKeys.installerLanguage;
 
 function read(key: string): string | null {
@@ -30,14 +30,9 @@ async function apply(next: Lang) {
   const translation = next === "pt-BR" ? null : await loadCatalogText(next).catch(() => null);
   applyCatalogLanguage(next, translation);
   setLang(next);
-  // As ferramentas do OpenDoo (Rust) também respondem neste idioma.
   void setLanguage(next);
 }
 
-/**
- * O idioma ao abrir. Na ordem: o do instalador, se mudou desde a última vez (instalar de novo escolhendo outro
- * idioma); o escolhido no app; o do instalador; inglês.
- */
 export async function initLanguage(): Promise<Lang> {
   const installer = await installerLanguage();
   const saved = read(LANG_KEY);
@@ -54,7 +49,6 @@ export async function initLanguage(): Promise<Lang> {
   return next;
 }
 
-/** Troca o idioma pelo app (Configurações). A tela inteira é montada de novo no idioma novo. */
 export async function chooseLanguage(next: Lang): Promise<void> {
   write(LANG_KEY, next);
   if (next !== lang()) await apply(next);

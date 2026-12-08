@@ -2,25 +2,4 @@
 import type { AgentId } from "./AgentId";
 import type { McpSpec } from "./McpSpec";
 
-export type RunRequest = { runId: string, agent: AgentId, prompt: string, 
-/**
- * A sessão do agente a continuar (mensagem de acompanhamento ou volta depois de uma confirmação).
- */
-session?: string | null, 
-/**
- * MCPs do catálogo do OpenDoo entregues ao agente nesta execução.
- */
-mcps?: Array<McpSpec>, 
-/**
- * Claude Code: ferramentas liberadas (`--allowedTools`), as de leitura dos MCPs e as que a pessoa permitiu.
- */
-grant?: Array<string>, 
-/**
- * Codex: a pessoa confirmou as mudanças, e as ferramentas de escrita dos MCPs ficam ligadas. O sandbox dos
- * comandos continua só de leitura.
- */
-elevated?: boolean, 
-/**
- * O modelo escolhido no OpenDoo. `None`: o padrão do próprio agente.
- */
-model?: string | null, };
+export type RunRequest = { runId: string, agent: AgentId, prompt: string, session?: string | null, mcps?: Array<McpSpec>, grant?: Array<string>, elevated?: boolean, model?: string | null, };

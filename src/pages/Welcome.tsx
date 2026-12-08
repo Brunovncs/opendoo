@@ -13,7 +13,6 @@ import screen from "@/components/layout/screen.module.css";
 import styles from "./Welcome.module.css";
 import { BrandLines, BrandMark } from "@/components/brand/Brand";
 
-/** Os outros jeitos de rodar ficam em "Mais opções": quem está começando escolhe pela conta que já tem. */
 const extraModes: ProviderMode[] = ["local", "openrouter", "byok"];
 
 const t = texts({
@@ -46,13 +45,8 @@ const t = texts({
   },
 });
 
-/** O primeiro uso sugerido: uma ação de verdade (agenticdisk), que só lê e mostra o resultado em menos de um minuto. */
 const firstAction = actionById.get("analisar-pc");
 
-/**
- * A tela de configuração: aparece ao abrir o app enquanto nada estiver pronto para rodar as ações. Depois de
- * conectar, sugere um primeiro uso em vez de largar a pessoa na home.
- */
 export function Welcome({ onDone }: { onDone: () => void }) {
   const dispatch = useDispatch();
   const { runAction } = useCommands();

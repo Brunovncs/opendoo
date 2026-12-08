@@ -1,16 +1,11 @@
-//! O OpenDoo se chamava Doable até a 0.3.0. Quem atualiza chega com os dados no nome antigo: as pastas em
-//! %LOCALAPPDATA% e %APPDATA% (configurações, histórico no WebView2, MCPs e agentes instalados) e as chaves de API no
-//! cofre do sistema. O instalador tira o programa antigo; o resto muda de nome aqui, na primeira vez que o app abre.
+//! O OpenDoo se chamava Doable até a 0.3.0: os dados no nome antigo mudam de nome aqui.
 
 use std::path::Path;
 
-/// O identificador do app (`identifier` no tauri.conf.json): nome das pastas de dados e do serviço no cofre.
 pub const IDENTIFIER: &str = "app.opendoo.desktop";
-/// O identificador do Doable.
 pub const OLD_IDENTIFIER: &str = "app.doable.desktop";
 
-/// Leva as pastas de dados do Doable para o nome novo, antes de o WebView2 abrir a dele. Só quando a nova ainda não
-/// existe: nada que o OpenDoo já gravou é trocado. Se a antiga estiver em uso, fica onde está e o app abre sem ela.
+/// Só quando a pasta nova não existe: nada que o OpenDoo já gravou é trocado.
 pub fn move_data_dirs() {
     for var in ["LOCALAPPDATA", "APPDATA"] {
         if let Some(base) = std::env::var_os(var) {
@@ -35,8 +30,6 @@ mod tests {
         assert_eq!(conf["identifier"], IDENTIFIER);
     }
 
-    /// O perfil de desenvolvimento (`npm run tauri:dev`) tem outro identificador: outras pastas, outra instância única
-    /// e outras chaves no cofre. O `--config` troca a lista de janelas inteira, então fora o título ela é a mesma.
     #[test]
     fn dev_profile_is_separate() {
         let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();

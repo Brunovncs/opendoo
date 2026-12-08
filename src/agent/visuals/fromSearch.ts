@@ -7,10 +7,7 @@ const t = texts({
   es: { news: "Noticias encontradas", web: "Lo que encontró la búsqueda" },
 });
 
-/**
- * Resultados do DuckDuckGo em lista: título e site. O OpenDoo roda o servidor com `DDG_OUTPUT_FORMAT=json`; o formato
- * compacto padrão ("[1] título | trecho | site url") também é lido, caso o servidor responda nele.
- */
+/** O OpenDoo roda o servidor com `DDG_OUTPUT_FORMAT=json`; o formato compacto também é lido. */
 export function searchVisuals(name: string, result: unknown): Visual[] {
   const news = name === "duckduckgo_news_search";
   if (!news && name !== "duckduckgo_web_search") return [];
@@ -49,7 +46,7 @@ function fromDense(out: string): Row[] {
     .map(([, title = "", host = "", url = ""]) => ({ title: clean(title), host, url, when: "" }));
 }
 
-/** Os títulos vêm com entidades HTML ("&amp;") e com o nome do site repetido no fim ("... - Folha"). */
+/** Vêm com entidades HTML ("&amp;") e o nome do site no fim ("... - Folha"). */
 const clean = (title: string) =>
   title
     .replace(/&amp;/g, "&")

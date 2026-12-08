@@ -1,6 +1,4 @@
-/* O cartão da conversa: confirmações, pedidos, blocos de leitura e de escolha. Cada um só diz a cor da borda
-   (`--conv-card-border`) e, no veredito, a borda da esquerda (`--conv-card-edge`, `--conv-card-edge-color`): as
-   variáveis não disputam a cascata com as regras de quem usa. */
+/* Quem usa só define as variáveis: assim elas não disputam a cascata com as regras dele. */
 .card {
   max-width: var(--conv-card-max);
   padding: var(--space-5);

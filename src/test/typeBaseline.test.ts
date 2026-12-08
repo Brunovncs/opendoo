@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 import baseline from "../../tools/typescript/type-baseline.json";
 
-/**
- * Catraca do `exactOptionalPropertyTypes`: ligar a opção de uma vez daria ~160 erros, parte deles no Arc vendorizado
- * (src/components/arc, que não se edita) e nos tipos gerados pelo Rust. Então o tsc roda com ela só aqui e conta os
- * erros por arquivo. Subiu ou apareceu arquivo novo: o teste falha (escreva `prop?: T | undefined` ou não passe
- * `undefined`). Desceu: também falha, para gravar o ganho. A mensagem traz o JSON novo inteiro.
- */
+/** Catraca do `exactOptionalPropertyTypes`: ligá-la de vez daria ~160 erros (Arc e tipos gerados). */
 interface ChildProcess {
   spawnSync(command: string, args: string[], options: { encoding: "utf8"; cwd: string }): { stdout: string; stderr: string; status: number | null };
 }

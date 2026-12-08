@@ -2,8 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    // Os MCPs embutidos: quem abre o OpenDoo assim (o próprio app ou um agente) liga os pipes, então o stdio funciona
-    // mesmo sem console.
+    // MCPs embutidos: quem abre o OpenDoo liga os pipes, então o stdio funciona sem console.
     let args: Vec<String> = std::env::args().skip(1).collect();
     match app_lib::cli_mode(&args) {
         Some(app_lib::CliMode::Npx(rest)) => std::process::exit(app_lib::run_npx(rest)),

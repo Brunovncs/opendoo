@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { McpTool } from "@/agent/bridge";
+import { answerApproval } from "@/agent/control";
 import { actionHistory, chatHistory, driveModelRun } from "@/agent/modelRunner";
 import { setPort } from "@/agent/port";
 import { actionById } from "@/data/catalog";
@@ -27,7 +28,6 @@ function connect(cap: number | null = null) {
   dispatch({ type: "activateMode", mode: "openrouter" });
 }
 
-/** Uma conversa na nuvem (OpenRouter) com a ação dada, rodada até o fim com o modelo roteirizado. */
 async function drive(script: Script, actionId: string | null = "impressora"): Promise<Run & { engine: "cloud" }> {
   restore = setPort(script.port);
   const id = uid("run");
@@ -103,7 +103,7 @@ describe("loop do modelo com modelo roteirizado", () => {
 
   it("blockedSearch: a busca recusada pelo DuckDuckGo vira aviso e o modelo recebe a ordem de parar", async () => {
     connect();
-    store().dispatch({ type: "mcpInstalled", id: "web-search" });
+    for (const id of ["agenticdisk", "web-search", "web-fetch"]) store().dispatch({ type: "mcpInstalled", id });
     const script = scriptedModel([{ calls: [{ name: "duckduckgo_web_search", args: { query: "driver" } }] }, { content: "O DuckDuckGo recusou a busca agora." }], {
       tools: { "web-search": [{ name: "duckduckgo_web_search", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: { query: { type: "string" } } } }] },
       result: () => ({ isError: true, content: [{ type: "text", text: "DDG detected an anomaly in the request" }] }),
@@ -123,7 +123,6 @@ describe("loop do modelo com modelo roteirizado", () => {
     expect(run.status).toBe("failed");
     expect(errors(run).at(-1)).toMatchObject({ title: "A resposta foi cortada", cause: "cutOff", fix: { kind: "retry" } });
     expect(errors(run).at(-1)?.detail).toMatch(/ferramentas que ele pediu não foram usadas/);
-    // O histórico não guarda pedidos de ferramenta pela metade.
     expect(run.history.at(-1)).toEqual({ role: "assistant", content: "Vou limpar" });
   });
 
@@ -151,9 +150,31 @@ describe("loop do modelo com modelo roteirizado", () => {
     expect(run.status).toBe("done");
   });
 
+  it("os MCPs da comunidade pedem licença uma vez, antes da primeira volta; sem o sim, a ação segue sem eles", async () => {
+    connect();
+    const asked: string[] = [];
+    const stop = onStoreChange(state => {
+      const run = state.runs[0];
+      const card = run?.messages.at(-1);
+      if (run?.wait?.kind === "approval" && card?.kind === "approval" && card.status === "pending" && !asked.includes(card.id)) {
+        asked.push(card.id);
+        queueMicrotask(() => answerApproval(run.id, false));
+      }
+    });
+    const script = scriptedModel([{ content: "Sem as ferramentas de fora." }], {});
+    const run = await drive(script, "drivers");
+    stop();
+    expect(asked).toHaveLength(1);
+    expect(script.requests).toHaveLength(1);
+    const offered = (script.requests[0]?.tools ?? []).map(tool => tool.function.name);
+    expect(offered).not.toContain("duckduckgo_web_search");
+    expect(run.messages.filter(m => m.kind === "step" && m.label.endsWith(" não foi usado"))).toHaveLength(3);
+    expect(store().get().installedMcps).not.toContain("web-search");
+  });
+
   it("MCP de fora: argumentos em texto viram o tipo do esquema, e esquema recursivo fica de fora com aviso", async () => {
     connect();
-    store().dispatch({ type: "mcpInstalled", id: "web-search" });
+    for (const id of ["agenticdisk", "web-search", "web-fetch"]) store().dispatch({ type: "mcpInstalled", id });
     const loop = { type: "object", properties: { filhos: { type: "array", items: { $ref: "#" } } } };
     const script = scriptedModel([{ calls: [{ name: "duckduckgo_web_search", args: { query: "x", count: "5", safe: "false" } }] }, { content: "Achei." }], {
       tools: {
@@ -174,7 +195,6 @@ describe("loop do modelo com modelo roteirizado", () => {
 
 const running = () => store().get().runs.find(r => r.status === "running" || r.status === "waiting")!.id;
 
-/** Espera a conversa terminar depois de `count` pedidos ao modelo (a fila sai sozinha, fora do `drive`). */
 async function finished(count: number, script: Script) {
   await vi.waitFor(() => {
     expect(script.requests).toHaveLength(count);

@@ -8,7 +8,8 @@
   ],
   "docs": [
     "doc_list",
-    "doc_read"
+    "doc_read",
+    "boleto_check"
   ],
   "files": [
     "files_scan",
@@ -35,6 +36,7 @@
     "net_dns",
     "net_ping",
     "net_speedtest",
+    "net_checkup",
     "net_wifi"
   ],
   "organize": [

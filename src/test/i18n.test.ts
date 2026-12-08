@@ -6,7 +6,6 @@ import { applyCatalogLanguage } from "@/i18n/catalog";
 
 const catalogText = { en: await loadCatalogText("en"), es: await loadCatalogText("es") };
 
-// O português de cada texto, antes de qualquer troca: as traduções são conferidas contra ele.
 const pt = new Map(actions.map(a => [a.id, { steps: a.steps.length, can: a.can.length, never: a.never.length, input: a.input }]));
 
 describe.each(["en", "es"] as const)("catálogo em %s", lang => {
@@ -35,7 +34,6 @@ describe.each(["en", "es"] as const)("catálogo em %s", lang => {
       expect(t.can.length, `${id}: pode`).toBe(orig.can);
       expect(t.never.length, `${id}: nunca`).toBe(orig.never);
       expect(t.tags.length, `${id}: etiquetas`).toBeGreaterThan(0);
-      // A caixa de senha é traduzida uma vez (passwordField); as outras caixas, em cada ação.
       if (orig.input && orig.input !== passwordField) expect(t.input?.title, `${id}: caixa`).toBeTruthy();
     }
   });
@@ -72,7 +70,6 @@ describe("troca de idioma do catálogo", () => {
   });
 });
 
-// A Loja lista as ferramentas "que as ações usam": uma que nenhuma ação usa aparece lá com "0 ações".
 it("toda ferramenta do catálogo é usada por alguma ação", () => {
   expect(mcps.filter(m => !actions.some(a => a.mcps.includes(m.id))).map(m => m.id)).toEqual([]);
 });

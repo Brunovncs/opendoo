@@ -1,6 +1,5 @@
 import type { ActionText, CatalogText } from "@/i18n/catalog";
 
-/** Catálogo em inglês, parte A: categorias, caixa de senha, MCPs e as ações de faxina-disco até atividade-ar-livre (data/catalog.ts). */
 export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & { actions: Record<string, ActionText> } = {
   categories: {
     computador: "Computer",
@@ -40,6 +39,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         net_ping: "Testing the internet connection",
         net_dns: "Testing website name translation (DNS)",
         net_speedtest: "Measuring the speed",
+        net_checkup: "Testing the connection from the computer to the internet",
       },
     },
     "file-scout": {
@@ -83,8 +83,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
     "doc-reader": {
       name: "Document reader",
       description:
-        "Lists and reads PDFs, Word documents, Excel and CSV spreadsheets, bank statements in OFX format (the statement file your bank's website lets you download) and text files in Documents, Desktop and Downloads. In statements and spreadsheets, it adds up the amounts on every row. Read-only.",
-      labels: { doc_list: "Looking for documents", doc_read: "Reading the document" },
+        "Lists and reads PDFs, Word documents, Excel and CSV spreadsheets, bank statements in OFX format (the statement file your bank's website lets you download) and text files in Documents, Desktop and Downloads. In statements and spreadsheets, it adds up the amounts on every row, and it checks the numbers on bank slips. Read-only.",
+      labels: { doc_list: "Looking for documents", doc_read: "Reading the document", boleto_check: "Checking the bank slip's numbers" },
     },
     "printer-fix": {
       name: "Printers",
@@ -163,9 +163,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "The AI finds caches, temporary files and folders that programming tools recreate on their own. You see the size of each item, choose what to clean and confirm the preview before anything changes. Caches and temporary files are deleted for good, without going to the Recycle Bin: Windows and your programs recreate them when they need them.",
       steps: [
         "Build the disk space plan (objective space).",
-        "Explain what can be freed, in GB, separating what is safe from what needs my decision. Ask the questions the plan brings up.",
-        "If the plan includes the Recycle Bin, the Downloads folder or the windows.old folder (the copy of the previous Windows, which lets you roll back an update), ask about each one separately, saying what it holds and that whatever is cleaned won't come back. Only include the ones I accept with a clear yes; never include them on your own.",
-        "Only generate the preview after I choose the items. Show the preview text exactly as it came and warn that caches and temporary files are deleted for good, without going to the Recycle Bin. Apply only after my yes.",
+        "When OpenDoo shows the plan as a block, it generates the preview and applies what I check by itself: don't list the items, don't ask the plan's questions and don't call pc_preview or pc_apply.",
+        "In one or two sentences, say how much can be freed and warn that caches and temporary files are deleted for good, without going to the Recycle Bin.",
       ],
       can: ["Measure Windows folders and caches", "List the folders that programming tools recreate on their own", "Permanently delete the caches and temporary files you confirm"],
       never: ["Touch your documents, photos, music and videos", "Empty the Recycle Bin or clear Downloads without you choosing to"],
@@ -178,9 +177,9 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "The AI points out what weighs the most, in order: programs that open with Windows, a nearly full disk, settings that slow things down. You choose what to change and see the preview first; it can be undone. To just look without changing anything, use the Check my PC action.",
       steps: [
         "Use pc_overview to see memory, disks and what weighs most right now, and build the performance plan (objective speed).",
-        "Explain the three things that weigh the most, from biggest to smallest, and what each change would do. Ask the questions the plan brings up and let me choose; don't answer for me.",
-        "After I choose the items, generate the preview and show its text exactly as it came.",
-        "Only apply after I say yes to that preview. At the end, say what changed and that it can be undone with the Undo a change action.",
+        "Explain the three things that weigh the most, from biggest to smallest, in one sentence each.",
+        "When OpenDoo shows the plan as a block, it generates the preview and applies what I check by itself: don't list the items, don't ask the plan's questions and don't call pc_preview or pc_apply.",
+        "At the end, say that it can be undone with the Undo a change action.",
       ],
       can: ["See the programs that open with Windows and the services", "Measure disk and memory use", "Turn off what you confirm, with a preview"],
       never: [],
@@ -209,7 +208,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "Inspect the drivers with pc_inspect (area drivers, with full turned on to see each one's version and date).",
         "Explain in plain English: the devices with problems and what the error code means, the drivers left behind by uninstalled programs, whether the protection against vulnerable drivers is off, and the age of the video, network, audio and Bluetooth drivers.",
         "For the graphics driver and any other over a year old, look up the newest version on the manufacturer's official site (NVIDIA, AMD, Intel, Realtek or the motherboard maker) and compare it with the installed one. Show how to download and install it from the official site with show_steps and the question \"Did it work?\". Never recommend \"driver updater\" sites or programs.",
-        "To fix something, build the agenticdisk plan (pc_plan with the objective stability for devices with problems, or security for the protection against vulnerable drivers) and offer only what comes in it, with the preview and my confirmation. Anything not in the plan is just advice.",
+        "To fix something, build the agenticdisk plan (pc_plan with the objective stability for devices with problems, or security for the protection against vulnerable drivers). When OpenDoo shows the plan as a block, it generates the preview and applies what I check by itself: don't list the items, don't ask the plan's questions and don't call pc_preview or pc_apply. Anything not in the plan is just advice.",
       ],
       can: ["See the installed drivers, with version and date", "See the devices with problems", "Look up the newest version on the manufacturer's site", "Fix what you confirm, with a preview"],
       never: ["Install drivers downloaded from the internet", "Use driver updater programs"],
@@ -524,8 +523,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "The AI sees what Windows collects and shows today: diagnostic data, the advertising ID, activity history, Bing in the Start menu. It explains what each change turns off and what you lose with it.",
       steps: [
         "Build the privacy plan (objective privacy).",
-        "Explain in simple language what Windows collects or shows today and what each change in the plan would turn off. Say when a change removes a feature. Ask the questions the plan brings up.",
-        "Only generate the preview and apply after I choose the items. Show the preview text exactly as it came and remind me that it can be undone.",
+        "Explain in simple language what Windows collects or shows today and say when a change removes a feature.",
+        "When OpenDoo shows the plan as a block, it generates the preview and applies what I check by itself: don't list the items, don't ask the plan's questions and don't call pc_preview or pc_apply. Remind me that it can be undone.",
       ],
       can: ["See the Windows privacy settings", "Change what you confirm", "Undo each change later"],
       never: [],
@@ -538,9 +537,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "The AI lists what came preinstalled from the factory, the apps Windows installs on its own and the ads in the Start menu and on the lock screen. It tells you what each item is, and you choose what goes.",
       steps: [
         "Build the plan for removing useless programs (objective debloat).",
-        "List what came installed that I probably don't use, and the ads in the Start menu and on the lock screen. Say in a few words what each item is.",
-        "Ask what I want to keep. Never remove anything I haven't chosen.",
-        "Only generate the preview and apply after my choice. Show the preview text exactly as it came.",
+        "When OpenDoo shows the plan as a block, it generates the preview and applies what I check by itself: don't list the items, don't ask the plan's questions and don't call pc_preview or pc_apply.",
+        "In one sentence, say what the plan found: programs that came installed and ads in the Start menu and on the lock screen. Never remove anything I haven't checked.",
       ],
       can: ["See the installed programs", "See the Windows ad settings", "Remove what you confirm"],
       never: [],
@@ -556,7 +554,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "Build the security plan (objective security).",
         "First say how the antivirus is doing and whether there's an active threat or a protection turned off. Then list the weak spots, from most to least serious, with the risk of each one in one sentence.",
         "Say what was checked and what couldn't be checked. Don't claim the computer is 100% safe.",
-        "Only generate the preview and apply after I choose the items. Show the preview text exactly as it came.",
+        "When OpenDoo shows the plan as a block, it generates the preview and applies what I check by itself: don't list the items, don't ask the plan's questions and don't call pc_preview or pc_apply.",
       ],
       can: ["See the antivirus, the firewall and the Windows protections", "See the programs that open on their own", "Fix what you confirm"],
       never: [],
@@ -569,8 +567,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "The AI looks at background recording, programs competing for the processor, low memory and the age of the video driver. It explains what weighs the most and you decide what to change. It doesn't promise any gain in frames per second.",
       steps: [
         "Build the gaming plan (objective gaming).",
-        "Explain what's getting in the way of games today, from what weighs the most to what weighs the least, and what each change would do. Ask the questions the plan brings up.",
-        "Don't promise performance gains in numbers. Only generate the preview and apply after I choose the items.",
+        "Explain what's getting in the way of games today, from what weighs the most to what weighs the least, without promising performance gains in numbers.",
+        "When OpenDoo shows the plan as a block, it generates the preview and applies what I check by itself: don't list the items, don't ask the plan's questions and don't call pc_preview or pc_apply.",
       ],
       can: ["See background programs and memory use", "See the video driver version", "Change what you confirm"],
       never: [],

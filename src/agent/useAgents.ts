@@ -23,14 +23,8 @@ import {
 import { friendlyError } from "./errors";
 import { storageKeys } from "@/state/storageKeys";
 
-/** Detecção, instalação e login dos agentes, de verdade (src-tauri/src/agents/ e agent_install.rs). */
-
-// ---------- Quais agentes estão instalados ----------
-
 let scanCache: { at: number; found: AgentFound[] } | null = null;
-/** A busca em andamento, dividida por todas as grades montadas: cada uma roda os programas para ver a versão. */
 let scanning: Promise<AgentFound[]> | null = null;
-/** Quem mostra a grade escuta aqui: instalar, remover ou "Já instalei" num painel atualiza os cartões também. */
 const scanChanges = createSignal(0);
 
 function scan(): Promise<AgentFound[]> {
@@ -49,16 +43,13 @@ function scan(): Promise<AgentFound[]> {
   return current;
 }
 
-/** Algo mudou num agente: esquece a busca anterior (feita ou em andamento), procura de novo e avisa a grade. */
 function agentsChanged() {
   scanCache = null;
   scanning = null;
   scanChanges.set(scanChanges.get() + 1);
 }
 
-/** Quais agentes estão instalados. Rápido: não confere login. */
 export function useAgentScan() {
-  // Cada "algo mudou" procura de novo; uma busca de antes não sobrescreve a nova.
   const changes = scanChanges.use();
   const result = useAsync(() => scan(), [changes], scanCache?.found);
   const found = useMemo(() => (result.status === "ok" ? new Map(result.value.map(f => [f.id, f])) : result.status === "failed" ? new Map<AgentId, AgentFound>() : null), [result]);
@@ -66,23 +57,14 @@ export function useAgentScan() {
   return { found, error, rescan: agentsChanged };
 }
 
-// ---------- Um agente: estado, instalação e login ----------
-
-/** O uso do plano, perguntado ao agente na hora. */
 export const planUsage = (id: AgentId): Promise<AgentUsage> => agentUsage(id);
 
-/** Instalações de agente em andamento: reiniciar o app para atualizar no meio delas deixaria a instalação pela metade. */
+/** Reiniciar para atualizar no meio de uma instalação a deixaria pela metade. */
 const installs = createSignal(0);
 export const useAgentInstalling = (): boolean => installs.use() > 0;
 
-// ---------- Os modelos de cada agente ----------
-
 type ModelList = { models: ModelOption[]; defaultModel: string | null };
 
-/**
- * A última lista de modelos que cada agente informou, para o seletor dos chats. Guardada entre aberturas: perguntar ao
- * agente abre o CLI e leva alguns segundos, então o seletor mostra a lista guardada e confere de novo uma vez por sessão.
- */
 const modelsKey = storageKeys.agentModels;
 const modelCache = createSignal<Partial<Record<AgentId, ModelList>>>(
   (() => {
@@ -94,7 +76,6 @@ const modelCache = createSignal<Partial<Record<AgentId, ModelList>>>(
     }
   })(),
 );
-/** Quem já foi conferido nesta sessão (ou está sendo). */
 const modelsChecked = new Set<AgentId>();
 
 function rememberModels(id: AgentId, { models, defaultModel }: AgentStatus) {
@@ -110,10 +91,7 @@ function rememberModels(id: AgentId, { models, defaultModel }: AgentStatus) {
   modelCache.set(next);
 }
 
-/**
- * As conferências de status em andamento, uma por agente: o seletor de modelos e o painel do agente abertos juntos
- * dividem a mesma chamada, que abre o programa e leva alguns segundos.
- */
+/** Uma chamada por agente: abre o programa e leva segundos, então os chamadores dividem. */
 const statusCalls = new Map<AgentId, Promise<AgentStatus>>();
 
 /** `fresh`: depois de instalar ou entrar, uma conferência que começou antes não vale. */
@@ -127,7 +105,6 @@ function checkStatus(id: AgentId, fresh = false): Promise<AgentStatus> {
   return call;
 }
 
-/** Os modelos do agente (`null` enquanto não se sabe). Confere com o agente uma vez por sessão. */
 export function useAgentModels(id: AgentId): ModelList | null {
   const list = modelCache.use()[id] ?? null;
   useEffect(() => {
@@ -144,19 +121,15 @@ export function useAgentModels(id: AgentId): ModelList | null {
 export type InstallState =
   | { phase: "idle" }
   | { phase: "running"; event: InstallEvent | null }
-  /** Terminou. `updated: false`: já estava na versão mais nova. */
   | { phase: "done"; version: string; updated: boolean }
   | { phase: "failed"; error: string };
 
-/** O estado de um agente (instalado, versão, login), a instalação pelo OpenDoo e o login pelo próprio agente. Quem usa troca de agente pela `key`. */
 export function useAgentStatus(id: AgentId) {
-  // Conferindo (com a resposta anterior, se já houve) ou com a resposta na mão.
   const [check, setCheck] = useState<{ checking: true; status: AgentStatus | null } | { checking: false; status: AgentStatus }>({ checking: true, status: null });
   const [install, setInstall] = useState<InstallState>({ phase: "idle" });
-  // Respostas de uma conferência antiga (outro agente escolhido no meio) não podem sobrescrever a atual.
+  // Respostas de uma conferência antiga (outro agente escolhido) não sobrescrevem a atual.
   const ticket = useRef(0);
 
-  /** Confere de novo. Só muda o estado depois da resposta, e respostas de uma conferência antiga são ignoradas. */
   const load = useCallback(async (fresh = false) => {
     const mine = ++ticket.current;
     let next: AgentStatus;
@@ -221,7 +194,6 @@ export function useAgentStatus(id: AgentId) {
     onSignedIn: refresh,
     resetOnCancel: true,
   });
-  /** `true` quando o login terminou. */
   const startSignIn = (api = false) => login.signIn(api);
 
   return { status: check.status, checking: check.checking, refresh, signIn: login.state, startSignIn, cancelSignIn: login.cancel, install, startInstall, cancelInstall, uninstall };

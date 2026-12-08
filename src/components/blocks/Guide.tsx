@@ -57,7 +57,6 @@ const t = texts({
   },
 });
 
-/** Os blocos de usar: passos para marcar, a próxima ação e os arquivos encontrados. */
 export function GuideView({ visual, runId, stepId }: { visual: GuideVisual; runId: string; stepId: string }) {
   switch (visual.type) {
     case "steps":
@@ -73,7 +72,6 @@ function Steps({ visual, runId, stepId }: { visual: Extract<GuideVisual, { type:
   const s = t();
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(() => new Set());
   const { sendFollowUp } = useCommands();
-  // Respondido: a pessoa já escreveu algo depois destes passos (pelos botões ou na caixa de mensagem).
   const answered = useStoreSelector(state => {
     const messages = state.runs.find(r => r.id === runId)?.messages ?? [];
     const at = messages.findIndex(m => m.id === stepId);
@@ -148,7 +146,7 @@ function Next({ visual, runId }: { visual: Extract<GuideVisual, { type: "next" }
   );
 }
 
-/** As mesmas extensões que o Rust abre (tools/organize.rs, OPENABLE): o botão só aparece onde vai funcionar. */
+/** As mesmas extensões que o Rust abre (tools/organize.rs, OPENABLE). */
 const openable = /\.(pdf|docx?|odt|rtf|txt|md|csv|xlsx?|ods|pptx?|odp|epub|jpe?g|png|gif|bmp|webp|heic|tiff?|mp3|wav|m4a|flac|ogg|aac|mp4|mkv|avi|mov|wmv|webm|zip)$/i;
 
 function Found({ visual }: { visual: Extract<GuideVisual, { type: "found" }> }) {
@@ -159,7 +157,6 @@ function Found({ visual }: { visual: Extract<GuideVisual, { type: "found" }> }) 
           <FoundRow key={item.path} item={item} />
         ))}
       </ul>
-      {/* Como recuperar vale para todos os que estão na Lixeira: aparece uma vez, e o selo marca quais são. */}
       {visual.items.some(item => item.recycled) && <p className={styles.caption}>{t().restoreHint}</p>}
     </Card>
   );

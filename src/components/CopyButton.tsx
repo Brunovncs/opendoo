@@ -11,10 +11,7 @@ const t = texts({
   es: { copy: "Copiar", copied: "Copiado", error: "No se pudo copiar" },
 });
 
-/**
- * Botão de copiar no idioma do app: o do Arc responde "Copied" e não aceita outros textos. `value` pode ser buscado só
- * no clique (o diagnóstico); se a busca falhar, copia o erro, que também ajuda quem vai ler.
- */
+/** O do Arc responde "Copied" e não aceita outros textos. */
 export function CopyButton({
   value,
   label,

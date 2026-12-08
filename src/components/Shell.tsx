@@ -78,14 +78,12 @@ const navItems = () => {
   ];
 };
 
-/** Configurações fica embaixo, junto do botão da IA; no celular volta para a barra de baixo, como as outras. */
 const settingsItem = () => {
   const s = t();
   return { route: { name: "settings" } as Route, label: s.settings, short: s.settingsShort, icon: Settings, match: ["settings", "connect"] };
 };
 
 export function Shell({ route, children }: { route: Route; children: ReactNode }) {
-  // Só o que a barra lateral mostra: assinar o estado inteiro a desenharia de novo a cada trecho do streaming.
   const connection = useStoreSelector(s => s.connection);
   const theme = useStoreSelector(s => s.settings.theme);
   const collapsed = useStoreSelector(s => s.settings.sidebarCollapsed);
@@ -98,7 +96,6 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const s = t();
   const settings = settingsItem();
   const mark = <BrandMark className={styles.mark} />;
-  // Com uma IA conectada, o botão abre o uso do plano; sem ela, leva à tela de conectar.
   const agent = connection.mode === "external" && modeStatus(connection) === "ready" ? agentById.get(connection.external.agent) : undefined;
 
   const routeKey = `${route.name}:${"id" in route ? route.id : ""}`;
@@ -107,8 +104,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   }, [routeKey]);
 
   const toggleFromButton = (event: MouseEvent<HTMLButtonElement>) => {
-    // O botão sai da tela. Pelo teclado (detail 0), o foco passa para o que entra no lugar dele; com o mouse, não, ou a
-    // dica do botão novo abriria sozinha.
+    // Pelo teclado (detail 0) o foco passa ao botão novo; pelo mouse não, ou a dica abriria sozinha.
     refocus.current = event.detail === 0;
     dispatch({ type: "updateSettings", settings: { sidebarCollapsed: !collapsed } });
   };
@@ -227,7 +223,6 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
 
 type NavItem = ReturnType<typeof settingsItem>;
 
-/** Recolhida, a barra mostra só o ícone: o nome vai para a dica ao lado e continua no link para o leitor de tela. */
 function NavLink({ item, active, collapsed, tip, children }: { item: NavItem; active: boolean; collapsed: boolean; tip: string; children?: ReactNode }) {
   const Icon = item.icon;
   const link = (

@@ -86,10 +86,9 @@ const t = texts({
   },
 });
 
-/** O último uso de cada IA, guardado fora do componente: o menu abre já com ele e atualiza por trás. */
 const cache = new Map<AgentId, { usage: AgentUsage; at: number }>();
 const inflight = new Map<AgentId, Promise<AgentUsage>>();
-/** Mais velho que isto, abrir o menu pergunta de novo. A pergunta abre um processo do agente, então não a cada clique. */
+/** A pergunta abre um processo do agente, então não a cada clique. */
 const FRESH_MS = 30_000;
 
 function fetchUsage(id: AgentId): Promise<AgentUsage> {
@@ -107,21 +106,15 @@ function fetchUsage(id: AgentId): Promise<AgentUsage> {
 
 const stale = (id: AgentId) => Date.now() - (cache.get(id)?.at ?? 0) > FRESH_MS;
 
-/** O último uso que chegou, se está sendo perguntado de novo (o ícone gira) e o erro da última pergunta. */
 type UsageView = { data?: AgentUsage; phase: "idle" | "refreshing"; error?: string };
 
-/**
- * O botão da IA na barra lateral abre os limites do plano. O uso é perguntado ao próprio agente logo que o botão
- * aparece e de novo ao abrir, se já passou um tempo; o painel nunca espera a resposta para abrir. Nada disso gasta a
- * cota: o Claude Code responde `/usage` sem chamar o modelo, o Codex e o Antigravity têm um comando só para isso.
- */
+/** Perguntar o uso não gasta cota: cada agente tem um comando só para isso. */
 export function UsageMenu({ agent, className, children }: { agent: AgentInfo; className?: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<UsageView>(() => ({ data: cache.get(agent.id)?.usage, phase: "idle" }));
   const titleId = useId();
   const alive = useRef(true);
 
-  // Na busca antecipada o ícone não gira: o painel está fechado. Abrir durante ela entra na mesma pergunta.
   const load = useCallback(() => {
     fetchUsage(agent.id).then(
       next => {
@@ -209,7 +202,6 @@ export function UsageMenu({ agent, className, children }: { agent: AgentInfo; cl
   );
 }
 
-/** Do mesmo formato das linhas de verdade, para o painel não mudar de tamanho quando a resposta chega. */
 function Placeholder() {
   return (
     <ul className={styles.list} aria-label={t().checking}>
@@ -238,7 +230,6 @@ function Windows({ agent, usage }: { agent: AgentInfo; usage: AgentUsage }) {
         const windows = usage.windows.filter(w => w.group === group).sort((a, b) => (a.minutes ?? Infinity) - (b.minutes ?? Infinity));
         return (
           <section key={group ?? ""} className={styles.group}>
-            {/* O nome do grupo só ajuda quando há mais de um ("Gemini" dentro do painel do Gemini é repetição). */}
             {groups.length > 1 && group && <h3 className={styles.groupName}>{groupName(group)}</h3>}
             <ul className={styles.list}>
               {windows.map((w, i) => {
@@ -284,7 +275,6 @@ function percent(used: number): string {
 
 const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
-/** Segundos (Codex), ISO (Antigravity) ou "Dec 5, 12:29am" no fuso do computador (Claude Code). Ilegível: `null`. */
 function resetDate(w: UsageWindow): Date | null {
   const date = parseReset(w);
   return date && !Number.isNaN(date.getTime()) ? date : null;
@@ -312,7 +302,6 @@ function resetLabel(date: Date): string {
   const s = t();
   const now = new Date();
   const time = date.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
-  // Os números são da última conferência: um horário que já passou quer dizer que o limite já renovou.
   if (date.getTime() <= now.getTime()) return s.renewed;
   const tomorrow = new Date(now);
   tomorrow.setDate(now.getDate() + 1);

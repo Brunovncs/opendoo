@@ -117,7 +117,6 @@ const t = texts({
   },
 });
 
-/** Um "nunca" da própria ação que já promete não mudar nada, em cada idioma do catálogo. */
 const strongNever: Record<Lang, RegExp> = {
   en: /^(Change|Delete|Create|Modify)/,
   "pt-BR": /^(Mudar|Apagar|Criar)/,
@@ -149,7 +148,6 @@ export function ActionDetail({ id }: { id: string }) {
   const entry = installedById[action.id];
   const servers = action.mcps.map(m => mcpById.get(m)).filter((m): m is Mcp => Boolean(m));
   const unverified = servers.filter(m => !m.verified);
-  // Mudar sem confirmação vale para todas; some quando a própria ação já promete algo mais forte (não muda nada).
   const never = action.never.some(item => strongNever[lang()].test(item)) ? action.never : [s.neverWithout, ...action.never];
 
   return (

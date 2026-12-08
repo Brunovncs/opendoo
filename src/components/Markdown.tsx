@@ -7,16 +7,7 @@ import { statusTone } from "./statusTone";
 import { TechDetails } from "./TechDetails";
 import styles from "./Markdown.module.css";
 
-/**
- * Markdown das respostas do modelo: parágrafos, títulos, listas, citações, tabelas, blocos de código, separadores,
- * **negrito**, *itálico*, `código` e [links](https://...). Monta elementos React, nunca HTML, então o texto do modelo
- * não injeta nada na página. Alguns formatos ganham desenho próprio: palavras de situação nas tabelas viram selos, uma
- * lista de itens "[Situação] Título — explicação" vira a lista de atenção, e a prévia em inglês de uma ferramenta fica
- * guardada em "Detalhes técnicos".
- *
- * Cada bloco tem como chave a linha onde começa e só desenha de novo quando as linhas dele mudam: durante o streaming
- * só o último bloco muda, e um "Detalhes técnicos" aberto mais acima continua aberto.
- */
+/** Monta elementos React, nunca HTML: o texto do modelo não injeta nada na página. */
 export function Markdown({ text }: { text: string }) {
   return (
     <div className={styles.root}>
@@ -50,7 +41,7 @@ const Block = memo(
       case "rule":
         return <hr className={styles.rule} />;
       case "heading": {
-        // A página já tem o h1 (o título da conversa) e os seus h2: o título da resposta começa no h3, para quem navega por títulos.
+        // A página já tem h1 e h2: o título da resposta começa no h3, para quem navega por títulos.
         const Heading = block.level <= 2 ? "h3" : block.level === 3 ? "h4" : "h5";
         return <Heading className={styles.heading}>{inline(block.text)}</Heading>;
       }
@@ -116,14 +107,11 @@ const Block = memo(
         );
     }
   },
-  // O resto do bloco sai das linhas: mesmas linhas, mesmo desenho.
   (prev, next) => prev.block.kind === next.block.kind && prev.block.source === next.block.source,
 );
 
-/** Tira a barra de escape do Markdown (`C:\\` vira `C:\`, `\*` vira `*`). Barras de caminhos comuns ficam. */
 const unescape = (text: string) => text.replace(/\\([\\`*_{}[\]()#+\-.!|>])/g, "$1");
 
-/** Uma célula de tabela: palavras de situação ("Em dia", "Atualizar", "[Corrigir]") viram selo colorido. */
 function cell(text: string): ReactNode {
   const bracket = /^\[([^\]]{1,24})\]$/.exec(text);
   const word = bracket?.[1] ?? text.replace(/^\*\*(.+)\*\*$/, "$1");
@@ -143,7 +131,6 @@ interface Attention {
   note?: string;
 }
 
-/** Um item "[Corrigir] O controle não liga — explicação": a situação, o título e a explicação. */
 function attentionOf(item: string): Attention | null {
   const match = /^(?:\*\*)?\[([^\]]{1,24})\](?:\*\*)?(?!\()\s*(.+)$/.exec(item.trim());
   if (!match) return null;
@@ -172,7 +159,6 @@ function AttentionRow({ note }: { note: Attention }) {
   );
 }
 
-/** Um link [texto](https://...) vira um botão que abre o site no navegador; outros endereços ficam só como texto. */
 function LinkButton({ label, url }: { label: string; url: string }) {
   let host = "";
   try {

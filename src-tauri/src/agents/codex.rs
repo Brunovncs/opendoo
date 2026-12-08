@@ -1,10 +1,5 @@
-//! O Codex pelo `codex exec --json`, sempre com o sandbox só de leitura.
-
 use super::*;
 
-// ---------- Codex ----------
-
-/// Um texto TOML (o valor dos `-c` do Codex). As regras de escape do JSON valem no TOML.
 fn toml_str(text: &str) -> String {
     serde_json::to_string(text).unwrap_or_default()
 }
@@ -13,15 +8,7 @@ fn toml_list<'a>(items: impl IntoIterator<Item = &'a str>) -> String {
     format!("[{}]", items.into_iter().map(toml_str).collect::<Vec<_>>().join(", "))
 }
 
-/// Os MCPs do OpenDoo como `-c mcp_servers.<id>.*` do Codex.
-///
-/// O Codex roda com `approval_policy="never"`, então o que estiver ligado roda sem perguntar. Na primeira passada
-/// (sem `elevated`) só ficam ligadas as ferramentas de leitura: nos embutidos o servidor nem lista as outras
-/// (`--read-only`) e o `enabled_tools` repete a lista; nos de pacote valem as de leitura que o OpenDoo mandou em
-/// `grant` (`mcp__<id>__<ferramenta>`), e sem nenhuma o MCP fica de fora. Depois que a pessoa confirma
-/// (`elevated`), as ferramentas dos MCPs ficam todas ligadas e aprovadas: a confirmação já foi a do OpenDoo. Os MCPs
-/// rodam fora do sandbox do Codex (ele os abre como filhos diretos), então o sandbox dos comandos continua só de
-/// leitura e não depende disto.
+/// O Codex roda com `approval_policy="never"`: antes de `elevated`, só as ferramentas de leitura.
 fn codex_mcp_overrides(servers: &[McpLaunch], grant: &[String], elevated: bool) -> Vec<String> {
     let mut out = vec![];
     for s in servers {
@@ -37,8 +24,7 @@ fn codex_mcp_overrides(servers: &[McpLaunch], grant: &[String], elevated: bool) 
         }
         enabled.sort();
         enabled.dedup();
-        // Fica de fora de vez: um `enabled=false` sozinho, sem `command`, faz o Codex recusar o config inteiro
-        // ("invalid transport").
+        // Um `enabled=false` sem `command` faz o Codex recusar o config inteiro ("invalid transport").
         if !elevated && enabled.is_empty() {
             continue;
         }
@@ -52,14 +38,13 @@ fn codex_mcp_overrides(servers: &[McpLaunch], grant: &[String], elevated: bool) 
             out.push(format!("{key}.enabled_tools={}", toml_list(enabled.iter().map(String::as_str))));
         }
         out.push(format!("{key}.default_tools_approval_mode=\"approve\""));
-        // O npx baixa o pacote no primeiro uso, e a busca de arquivos repetidos leva até um minuto.
+        // O npx baixa o pacote no primeiro uso, e a busca de repetidos leva até um minuto.
         out.push(format!("{key}.startup_timeout_sec=120"));
         out.push(format!("{key}.tool_timeout_sec=600"));
     }
     out
 }
 
-/// O `codex exec` desta execução.
 fn codex_command(agent: &Located, req: &RunRequest, workspace: &Path, servers: &[McpLaunch]) -> Result<Command, String> {
     let mut cmd = agent.command();
     cmd.arg("exec");
@@ -71,7 +56,6 @@ fn codex_command(agent: &Located, req: &RunRequest, workspace: &Path, servers: &
     for over in codex_mcp_overrides(servers, &req.grant, req.elevated) {
         cmd.arg("-c").arg(over);
     }
-    // Também passa por cima de um modelo do config.toml da pessoa que a conta não aceita.
     if let Some(model) = req.model() {
         cmd.arg("-c").arg(format!("model=\"{model}\""));
     }
@@ -86,10 +70,7 @@ fn codex_command(agent: &Located, req: &RunRequest, workspace: &Path, servers: &
     Ok(cmd)
 }
 
-/// Sempre só leitura, mesmo depois da confirmação: o que a pessoa aprovou são as ferramentas dos MCPs (ligadas por
-/// `codex_mcp_overrides`), não comandos livres com escrita no computador. E nunca pede para sair do sandbox: com
-/// `approvals_reviewer = "auto_review"` no config.toml da pessoa, um comando barrado pelo modo só leitura era aprovado
-/// por outra IA e rodava com escrita, sem passar pela confirmação do OpenDoo.
+/// Nunca sai do sandbox: com `auto_review`, outra IA aprovava escrita sem o cartão do OpenDoo.
 fn codex_policy() -> [&'static str; 4] {
     ["-c", "sandbox_mode=read-only", "-c", "approval_policy=\"never\""]
 }
@@ -107,10 +88,8 @@ pub(super) async fn run_codex(
     run_lines(&mut cmd, "Codex", &req.prompt, stream, ctl, emit).await
 }
 
-/// O que o `codex exec --json` já disse nesta execução.
 pub(super) struct CodexStream {
     outcome: RunOutcome,
-    /// Já veio texto: o próximo pedaço começa num parágrafo novo.
     wrote: bool,
     failures: FailedSteps,
 }
@@ -169,7 +148,6 @@ impl CodexStream {
                     let id = item["id"].as_str().unwrap_or_default().to_owned();
                     let failed = item["status"] == "failed" || item["exit_code"].as_i64().is_some_and(|c| c != 0);
                     if failed {
-                        // O que define a chamada, sem o id nem a saída (que mudam a cada vez).
                         let input = json!([item["command"], item["changes"], item["server"], item["tool"], item["arguments"], item["query"]]);
                         self.failures.note(item["type"].as_str().unwrap_or_default(), &input, &title);
                     }
@@ -221,7 +199,6 @@ mod tests {
     use super::*;
     use crate::agents::tests::{finished, servers};
 
-    /// O sandbox dos comandos é só de leitura nas duas voltas; a confirmação só liga as ferramentas dos MCPs.
     #[test]
     fn codex_sandbox_is_always_read_only() {
         assert!(codex_policy().contains(&"sandbox_mode=read-only"));
@@ -259,7 +236,6 @@ mod tests {
         );
         assert!(has(&first, r#"mcp_servers.agenticdisk.enabled_tools=["pc_overview", "pc_plan"]"#), "{first:#?}");
         assert!(has(&first, r#"mcp_servers.agenticdisk.env={ AGENTICDISK_HOME = "C:\\Users\\Ana\\data" }"#), "{first:#?}");
-        // Um MCP de pacote sem nenhuma ferramenta de leitura conhecida fica de fora.
         assert!(!first.iter().any(|l| l.starts_with("mcp_servers.busca.")), "{first:#?}");
 
         let elevated = codex_mcp_overrides(&servers(), &grant, true);

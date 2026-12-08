@@ -7,11 +7,7 @@ export type ProbeState = { status: "loading" } | { status: "ok"; probe: Probe } 
 
 const loading: ProbeState = { status: "loading" };
 
-/**
- * Procura o programa de IA local e lista os modelos. Cada resultado fica guardado com o endereço que o pediu, e
- * `refresh` sempre consulta o endereço atual (mesmo chamado por um callback antigo), então uma busca atrasada de
- * um endereço anterior nunca aparece como se fosse do atual.
- */
+/** Cada resultado fica com o endereço que o pediu: uma busca atrasada nunca aparece como do atual. */
 export function useLocalProbe(runtime: LocalRuntimeId, baseUrl: string) {
   const key = `${runtime}|${baseUrl}`;
   const [entry, setEntry] = useState<{ key: string; state: ProbeState }>({ key: "", state: loading });
@@ -26,7 +22,6 @@ export function useLocalProbe(runtime: LocalRuntimeId, baseUrl: string) {
     const { runtime: r, baseUrl: url, key: k } = target.current;
     const mine = (latest.current[k] ?? 0) + 1;
     latest.current[k] = mine;
-    // Mantém a lista na tela enquanto atualiza; só volta a "procurando" se ainda não havia nada deste endereço.
     setEntry(e => (e.key === k && e.state.status === "ok" ? e : { key: k, state: loading }));
     const current = () => latest.current[k] === mine && target.current.key === k;
     try {

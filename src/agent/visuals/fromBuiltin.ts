@@ -5,10 +5,7 @@ import { arr, num, opt, record, str, strings } from "@/lib/json";
 import type { Drawer, Shape } from "./fromTools";
 import { folderName, programName } from "./names";
 
-/**
- * Os blocos das ferramentas embutidas do OpenDoo: o PC, a rede, os arquivos (o file-scout e os MCPs estreitos de
- * arrumar e de backup) e os passos. Formatos em src-tauri/src/tools.rs e tools/{net,files,organize}.rs.
- */
+/** Formatos em src-tauri/src/tools.rs e tools/{net,files,organize}.rs. */
 
 const t = texts({
   en: {
@@ -156,6 +153,9 @@ const t = texts({
     duplicatesCaption: (size: string) => `${size} wasted`,
     copies: (n: number, each: string) => `${n} copies · ${each} each`,
     wasted: (size: string) => `${size} extra`,
+    extraCopies: "Extra copies",
+    extraCopiesHint: (size: string) => `Identical, checked byte by byte. One copy of each stays. ${size} in all; nothing comes checked.`,
+    keptIn: (place: string) => `The one in ${place} stays`,
   },
   "pt-BR": {
     diskMeter: (unit: string) => `Disco ${unit}`,
@@ -302,6 +302,9 @@ const t = texts({
     duplicatesCaption: (size: string) => `${size} desperdiçados`,
     copies: (n: number, each: string) => `${n} cópias · ${each} cada`,
     wasted: (size: string) => `${size} a mais`,
+    extraCopies: "Cópias a mais",
+    extraCopiesHint: (size: string) => `Idênticas, conferidas byte a byte. Uma cópia de cada fica. ${size} ao todo; nada vem marcado.`,
+    keptIn: (place: string) => `Fica a de ${place}`,
   },
   es: {
     diskMeter: (unit: string) => `Disco ${unit}`,
@@ -448,6 +451,9 @@ const t = texts({
     duplicatesCaption: (size: string) => `${size} desperdiciados`,
     copies: (n: number, each: string) => `${n} copias · ${each} cada una`,
     wasted: (size: string) => `${size} de más`,
+    extraCopies: "Copias de más",
+    extraCopiesHint: (size: string) => `Idénticas, comprobadas byte a byte. Una copia de cada una se queda. ${size} en total; nada viene marcado.`,
+    keptIn: (place: string) => `Se queda la de ${place}`,
   },
 });
 
@@ -457,7 +463,6 @@ const shortDate = (iso: string) => {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(locale(), { day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
 };
 
-/** "~\Documents\Obra\2024" vira "Documentos › Obra › 2024": a pasta pessoal no idioma do app e sem o "~". */
 function placeText(folder: string): string {
   const parts = folder.split(/[\\/]/).filter(Boolean);
   if (parts[0] === "~") parts.shift();
@@ -473,10 +478,9 @@ const next = (items: (Next | null)[]): Visual[] => {
   return shown.length ? [{ type: "next", items: shown.slice(0, 2) }] : [];
 };
 
-/** `periodo` é texto ("últimos 90 dias", no idioma do Rust): só o número vale, e a frase sai no idioma do app. */
+/** `periodo` vem como texto no idioma do Rust: só o número vale. */
 const periodDays = (r: Record<string, unknown>) => Number(/\d+/.exec(str(r.periodo))?.[0]) || 90;
 
-/** `mcpId`: o MCP que respondeu, o file-scout ou um estreito (arrumar, backup); vai para o bloco de escolha. */
 const drawers = new Map<string, Drawer>([
   [
     "pc_overview",
@@ -489,7 +493,13 @@ const drawers = new Map<string, Drawer>([
   ["pc_stability", r => [...stability(r), ...stabilityMore(r)]],
   ["files_scan", scanned],
   ["files_to_recycle_bin", recycleDone],
-  ["files_duplicates", duplicates],
+  [
+    "files_duplicates",
+    (r, mcpId) => {
+      const choice = duplicateChoice(r, mcpId);
+      return choice ? [choice] : duplicates(r);
+    },
+  ],
   ["files_find", found],
   ["files_organize", organize],
   ["files_move", movedFiles],
@@ -501,9 +511,9 @@ const drawers = new Map<string, Drawer>([
   ["net_speedtest", speed],
   ["net_dns", dns],
   ["net_adapters", adapters],
+  ["net_checkup", checkup],
 ]);
 
-/** Os blocos de cada ferramenta embutida, para todos os MCPs embutidos. Um resultado com `erro` não vira bloco. */
 export const builtinDraw = new Map<string, Drawer>([...drawers].map(([tool, draw]) => [tool, (r, mcpId) => ("erro" in r ? [] : draw(r, mcpId))]));
 
 const shape =
@@ -511,10 +521,7 @@ const shape =
   r =>
     test(r) ? tool : null;
 
-/**
- * Os resultados das ferramentas embutidas pelas chaves que só elas devolvem (src-tauri/src/tools.rs), para quando o
- * agente não diz qual ferramenta rodou. Conferidos nesta ordem: o mais genérico (net_ping) por último.
- */
+/** Conferidos nesta ordem: o mais genérico (net_ping) por último. */
 export const builtinShapes: Record<string, Shape[]> = {
   "file-scout": [
     shape("files_scan", r => "instaladores_antigos_em_downloads" in r && "pastas" in r),
@@ -534,6 +541,7 @@ export const builtinShapes: Record<string, Shape[]> = {
     shape("pc_stability", r => "telas_azuis" in r),
   ],
   "net-probe": [
+    shape("net_checkup", r => "caminho" in r && "nomes" in r),
     shape("net_wifi", r => "tem_wifi" in r),
     shape("net_speedtest", r => "download_mbps" in r),
     shape("net_dns", r => "resolucao_de_nomes" in r),
@@ -542,9 +550,6 @@ export const builtinShapes: Record<string, Shape[]> = {
   ],
 };
 
-// ---------- PC ----------
-
-/** Sempre começa pelos medidores: quem chama encaixa outros blocos logo depois deles. */
 function overview(r: Record<string, unknown>): [Visual, ...Visual[]] {
   const x = t();
   const items: Extract<Visual, { type: "meters" }>["items"] = [];
@@ -609,11 +614,6 @@ function stability(r: Record<string, unknown>): Visual[] {
 
 const vendors: Record<string, string> = { amd: "AMD", intel: "Intel", nvidia: "NVIDIA", qualcomm: "Qualcomm" };
 
-/**
- * O nome que o Windows dá a um processador ou placa de vídeo, separado em fabricante, modelo e o que vem junto
- * ("AMD Ryzen 7 7840HS w/ Radeon 780M Graphics" → AMD, "Ryzen 7 7840HS", "Radeon 780M"). O modelo é o que a pessoa
- * procura; o resto vai para o rótulo e o detalhe.
- */
 export function chipName(raw: string): { vendor?: string; model: string; extra?: string } {
   let name = raw
     .replace(/\((R|TM)\)|®|™/gi, "")
@@ -632,12 +632,10 @@ export function chipName(raw: string): { vendor?: string; model: string; extra?:
   const first = name.split(" ")[0] ?? "";
   const vendor = vendors[first.toLowerCase()];
   const rest = vendor ? name.slice(first.length).trim() : name;
-  // "NVIDIA GeForce RTX 4070 Laptop GPU": o "GPU" do fim só repete o rótulo.
   const model = rest.replace(/\s+GPU$/i, "").trim() || rest;
   return { ...(vendor ? { vendor } : {}), model, ...(extra ? { extra } : {}) };
 }
 
-/** "Este PC": o que a pessoa não sabe de cabeça e muda o diagnóstico (disco SSD ou HD, há quanto tempo está ligado). */
 function pcFacts(r: Record<string, unknown>): Visual[] {
   const x = t();
   const items: Extract<Visual, { type: "facts" }>["items"] = [];
@@ -665,7 +663,6 @@ function pcFacts(r: Record<string, unknown>): Visual[] {
   return items.length ? [{ type: "facts", title: x.thisPc, ...(str(r.sistema) ? { caption: str(r.sistema) } : {}), items }] : [];
 }
 
-/** Depois de olhar o PC: o disco quase cheio e a memória no limite têm uma ação que resolve. */
 function overviewNext(r: Record<string, unknown>): Visual[] {
   const x = t();
   const low = arr(r.discos).find(d => num(d.livre_pct) < 15);
@@ -681,7 +678,6 @@ function startupNext(r: Record<string, unknown>): Visual[] {
   return active >= 8 ? next([{ actionId: "pc-lento-real", reason: t().nextStartup(active) }]) : [];
 }
 
-/** As quedas no tempo e os programas que mais fecharam com erro. */
 function stabilityMore(r: Record<string, unknown>): Visual[] {
   const x = t();
   const days = periodDays(r);
@@ -714,8 +710,6 @@ function stabilityMore(r: Record<string, unknown>): Visual[] {
   return out;
 }
 
-// ---------- Rede ----------
-
 type Link = "ok" | "slow" | "bad" | "unknown";
 
 function ping(r: Record<string, unknown>): Visual[] {
@@ -736,7 +730,6 @@ function ping(r: Record<string, unknown>): Visual[] {
   ];
 }
 
-/** O caminho até os sites: o roteador, a internet (os destinos do ping) e a tradução de nomes. */
 function netPath(r: Record<string, unknown>): Visual[] {
   const x = t();
   const rows = arr(r.resultados);
@@ -794,7 +787,6 @@ function wifi(r: Record<string, unknown>): Visual[] {
   return items.length ? [{ type: "facts", title: x.wifiTitle, ...(str(w.rede) ? { caption: `${x.network}: ${str(w.rede)}` } : {}), items }] : [];
 }
 
-/** A velocidade na mesma régua do plano e da ligação do Wi-Fi: quem é o gargalo aparece sem conta. */
 function speed(r: Record<string, unknown>): Visual[] {
   const x = t();
   const down = opt(r.download_mbps);
@@ -851,9 +843,17 @@ function adapters(r: Record<string, unknown>): Visual[] {
   ];
 }
 
-// ---------- Arquivos ----------
+/** O Wi-Fi só aparece conectado: no cabo, "Wi-Fi desligado" seria falso alarme. */
+function checkup(r: Record<string, unknown>): Visual[] {
+  const part = (key: string, draw: (p: Record<string, unknown>) => Visual[]) => {
+    const p = record(r[key]);
+    return "erro" in p ? [] : draw(p);
+  };
+  const onWifi = arr(record(r.wifi).interfaces).some(i => i.conectado === true);
+  return [...part("caminho", netPath), ...(onWifi ? part("wifi", wifi) : []), ...part("velocidade", speed), ...part("nomes", dns), ...part("adaptadores", adapters)];
+}
 
-/** O Rust devolve o nome das pastas como estão no disco, que no Windows é sempre em inglês, e a temporária com "(TEMP)". */
+/** No disco as pastas se chamam sempre em inglês; a temporária vem com "(TEMP)". */
 function scanned(r: Record<string, unknown>, mcpId: string): Visual[] {
   const x = t();
   const folders = arr(r.pastas)
@@ -890,10 +890,6 @@ function scanned(r: Record<string, unknown>, mcpId: string): Visual[] {
 
 const fileLabel = (path: string) => path.split(/[\\/]/).pop() || path;
 
-/**
- * A pasta onde o arquivo está, que é o que separa dois "model.safetensors": "~\Documents\TCC\run1\a.pt" vira "run1", e
- * "~\Videos\a.mp4", "Vídeos". O caminho inteiro fica na dica do bloco.
- */
 function filePlace(path: string): string {
   const parts = path.split(/[\\/]/).filter(Boolean);
   parts.pop();
@@ -903,11 +899,7 @@ function filePlace(path: string): string {
   return rest.at(-1) ?? folderName(first);
 }
 
-/**
- * Os instaladores antigos e os maiores arquivos do files_scan como bloco de escolha: o OpenDoo manda para a Lixeira o
- * que estiver marcado. Só os instaladores de verdade (exe, msi) vêm marcados; compactados e imagens de disco podem
- * guardar coisa da pessoa, e os maiores arquivos são dela.
- */
+/** Só instaladores (exe, msi) vêm marcados: compactados, imagens de disco e os maiores são da pessoa. */
 function fileChoice(r: Record<string, unknown>, mcpId: string): Visual | null {
   const x = t();
   const installers: ChoiceItem[] = arr(record(r.instaladores_antigos_em_downloads).arquivos)
@@ -967,7 +959,6 @@ function found(r: Record<string, unknown>): Visual[] {
   return [{ type: "found", title: x.foundTitle, caption: `${x.foundCaption(items.length, num(r.total_encontrado) || items.length, folders)}${r.parcial === true ? x.partial : ""}`, items }];
 }
 
-/** Downloads por tipo, e o bloco de escolha que move cada tipo para a sua pasta. Instaladores vêm desmarcados. */
 function organize(r: Record<string, unknown>, mcpId: string): Visual[] {
   const x = t();
   const groups = arr(r.grupos).filter(g => num(g.quantidade) > 0);
@@ -1016,10 +1007,9 @@ function organize(r: Record<string, unknown>, mcpId: string): Visual[] {
 
 const parent = (path: string) => path.replace(/[\\/][^\\/]*$/, "").toLowerCase();
 
-/** files_move: quantos foram arrumados (ou voltaram, no desfazer) e quantos ficaram por estarem abertos. */
 function movedFiles(r: Record<string, unknown>): Visual[] {
   const x = t();
-  // Desfazer a arrumação sobe cada arquivo um nível: de Downloads\Documentos\a.pdf para Downloads\a.pdf.
+  // Desfazer sobe cada arquivo um nível: Downloads\Documentos\a.pdf → Downloads\a.pdf.
   const pairs = arr(r.movidos).map(m => ({ de: str(m.de), para: str(m.para) }));
   const undo = pairs.length > 0 && pairs.every(m => parent(m.para) === parent(parent(m.de)));
   const n = num(r.quantidade_movida) || arr(r.movidos).length;
@@ -1035,7 +1025,6 @@ function movedFiles(r: Record<string, unknown>): Visual[] {
   ];
 }
 
-/** O backup: as pastas para marcar (com o destino e quanto cabe), os discos e o que mora fora das pastas. */
 function backupPlan(r: Record<string, unknown>, mcpId: string): Visual[] {
   const x = t();
   const out: Visual[] = [];
@@ -1125,6 +1114,26 @@ function copied(r: Record<string, unknown>): Visual[] {
   ];
 }
 
+/** São arquivos da pessoa: nenhuma cópia vem marcada; a que fica (`manter`) nem entra. */
+function duplicateChoice(r: Record<string, unknown>, mcpId: string): Visual | null {
+  const x = t();
+  const items: ChoiceItem[] = arr(r.grupos).flatMap(g => {
+    const kept = filePlace(str(g.manter));
+    return strings(g.sobras).map(path => ({
+      id: path,
+      label: fileLabel(path),
+      place: filePlace(path),
+      meta: path,
+      ...(kept ? { stays: x.keptIn(kept) } : {}),
+      gb: num(g.tamanho_mb) / 1024,
+      checked: false,
+    }));
+  });
+  if (!items.length) return null;
+  const total = formatGb(items.reduce((sum, item) => sum + (item.gb ?? 0), 0));
+  return { type: "choice", source: "files", kind: "recycle", mcpId, goal: "space", layout: "tiles", groups: [{ title: x.extraCopies, hint: x.extraCopiesHint(total), tone: "accent", personal: true, items }] };
+}
+
 function duplicates(r: Record<string, unknown>): Visual[] {
   const x = t();
   const groups = arr(r.grupos).filter(g => strings(g.arquivos).length > 1);
@@ -1144,8 +1153,6 @@ function duplicates(r: Record<string, unknown>): Visual[] {
   ];
 }
 
-// ---------- Passos ----------
-
 function steps(r: Record<string, unknown>): Visual[] {
   const items = arr(r.passos)
     .map(p => ({ label: str(p.texto), ...(str(p.detalhe) ? { detail: str(p.detalhe) } : {}) }))
@@ -1154,7 +1161,6 @@ function steps(r: Record<string, unknown>): Visual[] {
   return [{ type: "steps", title: str(r.titulo), items, ...(str(r.pergunta) ? { question: str(r.pergunta) } : {}) }];
 }
 
-/** Uma lista de arquivos movidos com origem e destino: desfazer é mover cada um de volta para a pasta de onde saiu. */
 export function undoMoves(r: Record<string, unknown>): { arquivo: string; pasta: string }[] {
   return arr(r.movidos)
     .map(m => ({ arquivo: str(m.para), pasta: str(m.de).replace(/[\\/][^\\/]*$/, "") }))

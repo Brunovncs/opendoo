@@ -1,9 +1,6 @@
 import type { CatalogText } from "@/i18n/catalog";
 
-/**
- * As traduções do catálogo, por idioma, carregadas só quando pedidas: quem abre em português não baixa nenhuma.
- * O português é o próprio data/catalog.ts.
- */
+/** Carregadas só quando pedidas: quem abre em português não baixa nenhuma. */
 const loaders: Record<"en" | "es", () => Promise<CatalogText>> = {
   en: async () => {
     const [{ part: a }, { part: b }] = await Promise.all([import("./en-a"), import("./en-b")]);

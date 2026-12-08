@@ -36,18 +36,13 @@ const t = texts({
 
 type Warning = "damaged" | "trimmed" | "failed" | "full" | "newer";
 
-/** Onde fica uma cópia do salvo que não deu para ler inteiro, antes de o app gravar por cima dele. */
 const BACKUP_KEY = storageKeys.backup;
 
-/** Sem conversa em andamento, grava logo. Durante o streaming o estado muda a cada 60 ms: grava a cada 3 s. */
+/** Durante o streaming o estado muda a cada 60 ms: grava a cada 3 s. */
 const IDLE_MS = 500;
 const ACTIVE_MS = 3000;
 
-/**
- * Grava o estado no localStorage quando ele muda, sem depender de renderização. O primeiro estado é o que acabou de
- * ser lido, então só é gravado depois da primeira mudança: um salvo que não deu para ler inteiro nunca é trocado pelo
- * estado inicial sem antes virar cópia de segurança.
- */
+/** O estado lido só é gravado após a 1ª mudança: um salvo danificado vira cópia antes. */
 export function startPersisting() {
   const { get } = store();
   let saved = get();
@@ -64,7 +59,6 @@ export function startPersisting() {
   const schedule = (state: AppState) => {
     const delay = state.runs.some(r => isActive(r.status)) ? ACTIVE_MS : IDLE_MS;
     const at = Date.now() + delay;
-    // Um aviso que já vai sair antes fica; um mais demorado (a conversa terminou) é trocado por um mais cedo.
     if (timer !== null && due <= at) return;
     if (timer !== null) window.clearTimeout(timer);
     due = at;
@@ -80,18 +74,9 @@ export function startPersisting() {
   };
 }
 
-/**
- * O que já está gravado: a chave principal (o texto) e cada conversa (o objeto gravado; o mesmo objeto não é
- * gravado de novo). As conversas não mudam depois de terminar, e o reducer troca só o objeto da que mudou: durante
- * uma conversa, cada gravação reescreve só ela.
- */
 let lastBase: string | null = null;
 const written = new Map<string, Run>();
 
-/**
- * Do mais completo ao mais enxuto. Cada nível corta mais: resultados grandes das conversas antigas, depois de todas
- * as que terminaram, depois as conversas mais antigas inteiras. Só os níveis que tiram conversas avisam a pessoa.
- */
 const levels: { prune: Prune; keepRuns: number }[] = [
   { prune: { recent: 10, limit: 20_000 }, keepRuns: Infinity },
   { prune: { recent: 0, limit: 2_000 }, keepRuns: Infinity },
@@ -100,9 +85,8 @@ const levels: { prune: Prune; keepRuns: number }[] = [
   { prune: { recent: 0, limit: 2_000 }, keepRuns: 0 },
 ];
 
-/** Grava; se a cota estourar, tenta de novo com menos. Devolve se gravou. */
 export function write(storage: Storage, state: AppState): boolean {
-  // Um OpenDoo mais novo gravou estes dados: esta versão não sabe tudo o que eles guardam e não grava por cima.
+  // Gravado por um OpenDoo mais novo: não grava por cima.
   if (loadedNewer() !== null) {
     setWarning("newer");
     return false;
@@ -118,7 +102,7 @@ export function write(storage: Storage, state: AppState): boolean {
   try {
     moveOldRuns(storage, state.runs);
   } catch (error) {
-    // Sem espaço nem para uma conversa a mais: nada é cortado, o salvo antigo continua inteiro.
+    // Sem espaço nem para uma conversa a mais: nada é cortado, o salvo antigo fica inteiro.
     setWarning(isQuota(error) ? "full" : "failed");
     return false;
   }
@@ -146,12 +130,7 @@ export function write(storage: Storage, state: AppState): boolean {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/**
- * Até a 0.5.5 as conversas ficavam dentro da chave principal. Na primeira gravação depois dela, cada conversa vai para
- * a sua chave e sai da principal logo em seguida: o histórico nunca ocupa o dobro do espaço (o que estouraria a cota e
- * levaria os níveis de corte a apagar conversas), e uma gravação interrompida no meio deixa cada conversa em um dos
- * dois lugares, que o `load` lê juntos.
- */
+/** Até a 0.5.5 as conversas ficavam na chave principal: move uma a uma, sem ocupar o dobro da cota. */
 function moveOldRuns(storage: Storage, runs: Run[]) {
   const raw = storage.getItem(STORAGE_KEY);
   if (raw === null || raw === lastBase || !raw.includes('"runs"')) return;
@@ -174,7 +153,7 @@ function moveOldRuns(storage: Storage, runs: Run[]) {
   }
 }
 
-/** As conversas primeiro, a chave principal depois: o índice nunca aponta para uma conversa que não foi gravada. */
+/** Conversas antes da chave principal: o índice nunca aponta para uma que não foi gravada. */
 function writeRuns(storage: Storage, runs: Run[]) {
   for (const run of runs) {
     if (written.get(run.id) === run) continue;
@@ -191,7 +170,6 @@ function writeBase(storage: Storage, state: AppState) {
   lastBase = text;
 }
 
-/** Apaga as conversas que saíram do estado (histórico limpo, as mais antigas cortadas). */
 function removeStale(storage: Storage, runs: Run[]) {
   const kept = new Set(runs.map(r => r.id));
   for (const id of savedRunIds(storage)) {
@@ -214,13 +192,11 @@ const isQuota = (error: unknown) => error instanceof DOMException && (error.name
 
 type Prune = { recent: number; limit: number };
 
-/** As conversas em andamento e as `recent` mais novas ficam inteiras; nas outras, textos maiores que `limit` são cortados. */
 export function compact(state: AppState, prune: Prune, keepRuns: number): AppState {
   const kept = keepRuns >= state.runs.length ? state.runs : state.runs.filter((r, i) => i < keepRuns || isActive(r.status));
   return { ...state, runs: kept.map((run, i) => (i < prune.recent || isActive(run.status) ? run : pruneRun(run, prune.limit))) };
 }
 
-/** As conversas não mudam depois de terminar: cortar cada uma uma vez só por tamanho de corte poupa trabalho a cada gravação. */
 const pruned = new Map<number, WeakMap<Run, Run>>();
 
 function pruneRun(run: Run, limit: number): Run {
@@ -234,11 +210,7 @@ function pruneRun(run: Run, limit: number): Run {
   return next;
 }
 
-/**
- * Os resultados que registram uma mudança feita (e a prévia que diz quais itens ela aplicou) ficam inteiros: é por eles
- * que um bloco de escolha sabe que já foi aplicado (`appliedTools`, em agent/choice.ts). Cortados, o bloco voltaria a
- * oferecer a limpeza depois de reabrir o app.
- */
+/** Resultados de mudanças aplicadas ficam inteiros: é por eles que o bloco sabe que já aplicou. */
 function pruneMessage(message: RunMessage, limit: number): RunMessage {
   if (message.kind !== "step" || !message.tool || message.tool.result === undefined || appliedTools.has(message.tool.name)) return message;
   const text = typeof message.tool.result === "string" ? message.tool.result : JSON.stringify(message.tool.result);
@@ -253,7 +225,6 @@ function pruneHistory(message: ChatMessage, limit: number): ChatMessage {
 
 const cut = (text: string, limit: number) => `${text.slice(0, limit)}\n${t().cut}`;
 
-/** Um aviso quando o app não consegue guardar tudo, para a barra lateral mostrar. Vira texto só na hora de mostrar. */
 const warning = createSignal<Warning | null>(null);
 
 const setWarning = warning.set;

@@ -1,10 +1,3 @@
-//! Cliente MCP (Model Context Protocol) por stdio.
-//!
-//! O agente local "instala" um MCP pedindo ao Rust para rodá-lo com `npx -y <pacote>`. O OpenDoo usa um cache npm
-//! e uma pasta de dados só dele, então um MCP instalado pelo OpenDoo não reaproveita nada que outro programa já
-//! tenha baixado neste computador. O webview não escolhe o comando: só nome de pacote e argumentos validados.
-//! Os MCPs embutidos (`builtin`) rodam o próprio executável do OpenDoo com `--mcp <grupo>` (opendoo_mcp.rs).
-
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -35,8 +28,6 @@ struct Server {
     tree: Mutex<Tree>,
 }
 
-/// Um MCP que terminou o handshake. Só entra no mapa pronto para uso; se o processo morrer depois, `server.alive()`
-/// vira falso e o próximo `mcp_start` o substitui.
 struct Running {
     server: Arc<Server>,
     info: StartInfo,
@@ -45,16 +36,12 @@ struct Running {
 #[derive(Default)]
 pub struct McpHub {
     servers: tokio::sync::Mutex<HashMap<String, Running>>,
-    /// Uma partida de cada vez por MCP. Fica fora de `servers` para que baixar e iniciar um MCP (que pode levar
-    /// minutos na primeira vez) não trave as chamadas aos outros.
+    /// Fora de `servers`: baixar e iniciar um MCP leva minutos e não pode travar os outros.
     starting: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
-    /// Quantas vezes cada MCP foi fechado. Uma partida que termina depois de um `mcp_stop` vê o número mudar e
-    /// fecha o processo em vez de guardá-lo.
+    /// Uma partida que termina depois de um `mcp_stop` vê o número mudar e fecha o processo.
     stops: Mutex<HashMap<String, u64>>,
 }
 
-/// Um MCP do catálogo: um pacote npm (`package` e `node`) ou um dos MCPs embutidos no próprio OpenDoo (`builtin`,
-/// o grupo de opendoo_mcp.rs). Exatamente um dos dois.
 #[derive(Debug, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -66,7 +53,6 @@ pub struct McpSpec {
     #[serde(default)]
     #[cfg_attr(test, ts(optional, as = "Option<crate::opendoo_mcp::Group>"))]
     pub builtin: Option<String>,
-    /// Versão principal mínima do Node.js, a que o pacote declara em `engines`.
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub node: Option<u32>,
@@ -78,18 +64,16 @@ pub struct McpSpec {
     pub env: HashMap<String, String>,
 }
 
-/// Como rodar um MCP já conferido.
 #[derive(Debug, PartialEq)]
 pub enum Launch<'a> {
     Package { package: &'a str, node: u32 },
     Builtin { group: Group },
 }
 
-/// Os argumentos que um MCP embutido aceita.
 const BUILTIN_ARGS: &[&str] = &["--read-only"];
 
 impl McpSpec {
-    /// Confere o que veio do webview antes de rodar qualquer coisa.
+    /// O webview não escolhe o comando: só nome de pacote e argumentos validados.
     pub fn launch(&self) -> Result<Launch<'_>, String> {
         if !valid_id(&self.id) {
             return Err(tr!("Invalid tool.", "Ferramenta inválida.", "Herramienta no válida.").into());
@@ -143,15 +127,11 @@ fn no_exe(e: std::io::Error) -> String {
     )
 }
 
-/// As variáveis de ambiente que o catálogo (src/data/catalog.ts) passa aos MCPs. Só estas: uma variável qualquer pode
-/// mudar o programa que roda (`NODE_OPTIONS=--require=\\servidor\x.js` faz o Node carregar código de fora, e `PATH`,
-/// `COMSPEC` e `npm_config_*` trocam o que o npx abre). Um MCP novo no catálogo com variáveis entra aqui também.
+/// Só estas: `NODE_OPTIONS`, `PATH`, `COMSPEC` e `npm_config_*` trocam o programa que roda.
 const ALLOWED_ENV: &[&str] =
     &["AGENTICDISK_HOME", "DDG_MAX_RESULTS", "DDG_MAX_SNIPPET_LENGTH", "DDG_OUTPUT_FORMAT", "RATE_LIMIT_PER_SECOND", "LOG_LEVEL", "DEFAULT_LIMIT"];
 
-/// `opendoo --npx -y <pacote> [args]`: o agente roda um MCP de pacote por aqui, e não por `cmd /c npx ...`. O cmd
-/// interpretaria `&`, `%` e `^` dos caminhos (uma pasta "OneDrive - Empresa & Cia" quebraria ou viraria outro comando);
-/// o Rust abre o `npx.cmd` escapando cada argumento. O stdio é o do agente, e o node morre junto com este processo.
+/// Não por `cmd /c npx`: o cmd interpretaria `&`, `%` e `^` dos caminhos ("Empresa & Cia").
 pub fn run_npx(args: &[String]) -> i32 {
     let valid = matches!(args, [y, package, ..] if y == "-y" && valid_package(package));
     if !valid {
@@ -166,7 +146,6 @@ pub fn run_npx(args: &[String]) -> i32 {
     })
 }
 
-/// Como o agente roda um MCP de pacote: no Windows pelo próprio OpenDoo (`run_npx`), fora dele pelo `npx` direto.
 pub fn npx_command(package: &str, args: impl IntoIterator<Item = String>) -> Result<(String, Vec<String>), String> {
     let mut all = Vec::new();
     let program = if cfg!(windows) {
@@ -180,12 +159,10 @@ pub fn npx_command(package: &str, args: impl IntoIterator<Item = String>) -> Res
     Ok((program, all))
 }
 
-/// O próprio executável do OpenDoo com `--mcp <grupo>`: o MCP embutido não depende de Node nem de download.
 pub fn builtin_command(group: Group, args: &[String]) -> Result<(PathBuf, Vec<String>), String> {
     let exe = std::env::current_exe().map_err(no_exe)?;
     let mut all = vec!["--mcp".to_owned(), group.as_str().to_owned()];
     all.extend(args.iter().cloned());
-    // As ferramentas respondem no idioma do app, também quando quem as abre é um agente.
     all.extend(["--lang".to_owned(), crate::i18n::code().to_owned()]);
     Ok((exe, all))
 }
@@ -199,7 +176,6 @@ pub struct StartInfo {
     pub server_name: Option<String>,
     pub server_version: Option<String>,
     pub ms: u64,
-    /// Primeira vez que o OpenDoo roda este MCP: o npx baixou o pacote agora.
     pub first_run: bool,
 }
 
@@ -207,7 +183,6 @@ pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 40 && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-/// Nome de pacote npm, com escopo e versão opcionais.
 pub fn valid_package(p: &str) -> bool {
     let (body, version) = match p.rfind('@') {
         Some(i) if i > 0 => (&p[..i], Some(&p[i + 1..])),
@@ -226,7 +201,6 @@ pub fn valid_package(p: &str) -> bool {
     body_ok && version.is_none_or(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c)))
 }
 
-/// Argumentos e valores de ambiente: sem espaços nem caracteres de shell. Caminhos entram por marcadores.
 pub fn valid_arg(a: &str) -> bool {
     !a.is_empty() && a.len() <= 200 && a.chars().all(|c| c.is_ascii_alphanumeric() || "._:/=@{}-".contains(c))
 }
@@ -235,7 +209,6 @@ pub fn valid_env_key(k: &str) -> bool {
     ALLOWED_ENV.contains(&k)
 }
 
-/// As pastas que os marcadores dos argumentos viram.
 pub struct Folders {
     pub data: PathBuf,
     pub home: PathBuf,
@@ -245,15 +218,13 @@ pub struct Folders {
 }
 
 impl Folders {
-    /// As pastas do usuário vêm do Windows, não de `home\Documents`: com o backup do OneDrive ligado, Documentos e
-    /// Área de Trabalho ficam dentro da pasta do OneDrive.
+    /// Do Windows, não `home\Documents`: com o backup do OneDrive elas ficam dentro dele.
     pub fn of(data: PathBuf) -> Self {
         use crate::places::{Folder, home, known};
         Self { home: home(), downloads: known(Folder::Downloads), documents: known(Folder::Documents), desktop: known(Folder::Desktop), data }
     }
 }
 
-/// Troca `{data}`, `{home}`, `{downloads}`, `{documents}` e `{desktop}` por caminhos reais.
 pub fn expand(value: &str, folders: &Folders) -> String {
     let path = |p: &Path| p.display().to_string();
     value
@@ -264,22 +235,17 @@ pub fn expand(value: &str, folders: &Folders) -> String {
         .replace("{home}", &path(&folders.home))
 }
 
-/// A versão principal em "v22.23.4", que é como o `node --version` responde.
 pub fn node_major(version: &str) -> Option<u32> {
     version.trim().strip_prefix('v')?.split('.').next()?.parse().ok()
 }
 
-/// O que dizer a quem não tem o Node.js que o MCP pede. `None` quando o Node instalado serve.
-///
-/// O npx só avisa e roda assim mesmo. O OpenDoo para antes: um MCP que move arquivos não deve rodar num Node que o
-/// autor do pacote não cobre, e "atualize o Node.js" é um erro que a pessoa consegue resolver.
+/// O npx só avisa e roda; o OpenDoo para antes, num Node que o pacote não cobre.
 pub fn node_problem(installed: Option<&str>, required: u32) -> Option<String> {
     let need = tr!(
         format!("For this action OpenDoo uses Node.js, a free program, version {required} or newer"),
         format!("Para esta ação o OpenDoo usa o Node.js, um programa gratuito, na versão {required} ou mais nova"),
         format!("Para esta acción OpenDoo usa Node.js, un programa gratuito, en la versión {required} o más reciente")
     );
-    // O OpenDoo lê o PATH ao abrir: o Node.js recém-instalado só aparece depois de fechar e abrir o app.
     let how = tr!(
         format!(
             "Download the LTS installer from https://nodejs.org (the recommended one, if it's {required} or newer), install it, close OpenDoo and open it again."
@@ -308,7 +274,6 @@ pub fn node_problem(installed: Option<&str>, required: u32) -> Option<String> {
     })
 }
 
-/// O que `node --version` responde neste computador, ou `None` se não há Node.js no PATH.
 pub async fn installed_node() -> Option<String> {
     let mut cmd = Command::new("node");
     cmd.arg("--version");
@@ -318,8 +283,6 @@ pub async fn installed_node() -> Option<String> {
 
 static NODE: Mutex<Option<String>> = Mutex::new(None);
 
-/// O problema com o Node.js deste computador para um MCP, se houver. Só pergunta ao `node` de novo quando a versão
-/// guardada não serve: quem instala ou atualiza o Node.js com o app aberto não fica preso à resposta antiga.
 async fn node_check(required: u32) -> Option<String> {
     let known = NODE.lock().ok().and_then(|n| n.clone());
     if known.is_some() && node_problem(known.as_deref(), required).is_none() {
@@ -367,7 +330,6 @@ impl Server {
         self.rpc.is_alive()
     }
 
-    /// Encerra o processo e o que ele abriu (o npx abre o node como filho).
     fn kill(&self) {
         if let Ok(mut tree) = self.tree.lock() {
             tree.kill();
@@ -376,7 +338,6 @@ impl Server {
 }
 
 impl McpHub {
-    /// Fecha todos os MCPs. Usado quando o app sai.
     pub fn stop_all_blocking(&self) {
         if let Ok(servers) = self.servers.try_lock() {
             for running in servers.values() {
@@ -389,7 +350,6 @@ impl McpHub {
         self.stops.lock().map(|stops| stops.get(id).copied().unwrap_or(0)).unwrap_or(0)
     }
 
-    /// Conta o fechamento antes de tirar do mapa: uma partida em andamento não guarda o que foi fechado.
     async fn stop(&self, id: &str) {
         if let Ok(mut stops) = self.stops.lock() {
             *stops.entry(id.to_owned()).or_default() += 1;
@@ -399,7 +359,6 @@ impl McpHub {
         }
     }
 
-    /// Guarda um MCP que acabou de iniciar, a menos que ele tenha sido fechado desde `generation`.
     async fn keep(&self, id: &str, generation: u64, running: Running) -> bool {
         let mut servers = self.servers.lock().await;
         if self.generation(id) != generation {
@@ -425,7 +384,6 @@ pub async fn dirs(app: &AppHandle, id: &str) -> Result<(PathBuf, PathBuf, PathBu
     Ok((cache, data, marker))
 }
 
-/// O npm de um MCP de pacote, aberto pelo OpenDoo ou por um agente: o cache dele, sem perguntas nem avisos.
 pub fn npm_env(cache: &Path) -> [(&'static str, String); 5] {
     [
         ("npm_config_cache", cache.display().to_string()),
@@ -478,14 +436,12 @@ fn spawn_package(package: &str, spec: &McpSpec, cache: &Path, data: PathBuf) -> 
 }
 
 impl Server {
-    /// Liga o JSON-RPC nos pipes de um processo já aberto e responde aos pedidos que o servidor faz ao cliente.
     fn attach(mut tree: Tree) -> Result<Arc<Self>, String> {
         let stdin = tree.stdin.take().ok_or("sem stdin")?;
         let stdout = tree.stdout.take().ok_or("sem stdout")?;
         let stderr = StderrTail::collect(&mut tree);
         let (rpc, mut incoming) = Rpc::spawn(stdin, stdout);
 
-        // Notificações são ignoradas.
         let responder = rpc.clone();
         tokio::spawn(async move {
             while let Some(message) = incoming.recv().await {
@@ -502,7 +458,6 @@ impl Server {
 }
 
 async fn handshake(server: &Server) -> Result<(Value, Vec<Value>), String> {
-    // O primeiro uso inclui o download do pacote pelo npx, por isso o prazo longo.
     let init = server
         .request(
             "initialize",
@@ -535,7 +490,6 @@ pub async fn mcp_start(app: AppHandle, hub: State<'_, McpHub>, spec: McpSpec) ->
         let _starting = gate.lock().await;
         start(&app, &hub, &spec).await
     };
-    // Sem ninguém mais esperando (só o mapa e esta partida seguram o portão), a entrada sai do mapa.
     if let Ok(mut starting) = hub.starting.lock()
         && Arc::strong_count(&gate) == 2
     {
@@ -607,8 +561,7 @@ pub async fn mcp_call(hub: State<'_, McpHub>, id: String, name: String, argument
     Ok(crate::limits::cap_tool_result(redact_tool_error(result)))
 }
 
-/// Uma ferramenta que falhou responde com `isError` e o motivo em texto, que pode repetir a chave que ela recebeu. O
-/// resultado de sucesso fica como veio: é o conteúdo que a pessoa pediu.
+/// O motivo de uma falha pode repetir a chave recebida; o sucesso fica como veio.
 fn redact_tool_error(mut result: Value) -> Value {
     if result["isError"] == true
         && let Some(content) = result.get_mut("content").and_then(Value::as_array_mut)
@@ -637,7 +590,6 @@ pub async fn mcp_running(hub: State<'_, McpHub>) -> Result<Vec<String>, String> 
 mod tests {
     use super::*;
 
-    /// Um MCP mínimo: lista ferramentas em duas páginas, ecoa, pergunta `roots/list` ao cliente e morre quando pedido.
     const FAKE_MCP: &str = r#"
 const rl = require("readline").createInterface({ input: process.stdin });
 const send = m => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
@@ -653,7 +605,6 @@ rl.on("line", line => {
 });
 "#;
 
-    /// O caminho de verdade (processo, pipes, JSON-RPC, stderr) com um MCP de mentira: não baixa nada.
     #[tokio::test]
     async fn talks_to_a_real_process() {
         if installed_node().await.is_none() {
@@ -673,13 +624,11 @@ rl.on("line", line => {
         assert_eq!(call("raizes", json!({})).await.unwrap(), json!({ "roots": [] }));
 
         let died = call("morrer", json!({})).await.unwrap_err();
-        // A causa, não a pilha que o Node imprime depois dela.
         assert!(died.starts_with("The tool closed") && died.contains("Error: falhou de propósito"), "{died}");
         assert!(!died.contains("node:internal"), "{died}");
         assert!(!server.alive());
         let _ = std::fs::remove_file(script);
 
-        // Fechado durante a partida: o processo que terminou de iniciar não fica no mapa.
         let hub = McpHub::default();
         let running = || Running { server: server.clone(), info: StartInfo::default() };
         let generation = hub.generation("x");
@@ -744,7 +693,6 @@ rl.on("line", line => {
         assert!(!valid_env_key("path") && valid_env_key("AGENTICDISK_HOME") && valid_env_key("DDG_MAX_RESULTS"));
     }
 
-    /// Variáveis que trocam o programa que roda (ou o que ele carrega) nunca passam, mesmo bem escritas.
     #[test]
     fn env_is_an_allow_list() {
         for bad in [
@@ -798,7 +746,6 @@ rl.on("line", line => {
         let missing = node_problem(None, 18).expect("sem Node");
         assert!(missing.contains("isn't installed") && missing.contains("https://nodejs.org"), "{missing}");
         assert!(!old.contains("MCP") && !missing.contains("MCP"));
-        // Resposta que não dá para ler não barra ninguém: o npx tenta.
         assert!(node_problem(Some("esquisito"), 24).is_none());
     }
 

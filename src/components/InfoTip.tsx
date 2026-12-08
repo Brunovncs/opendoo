@@ -10,7 +10,7 @@ const t = texts({
   es: { more: "Más información", about: (title: string) => `Acerca de: ${title}` },
 });
 
-/** Botão (i) que abre uma explicação curta. Abre no clique, então funciona no toque e no teclado. */
+/** Abre no clique, não no hover: funciona no toque e no teclado. */
 export function InfoTip({ children, label }: { children: ReactNode; label?: string }) {
   return (
     <Popover>
@@ -22,7 +22,6 @@ export function InfoTip({ children, label }: { children: ReactNode; label?: stri
   );
 }
 
-/** Título com o (i) ao lado. */
 export function TitleWithInfo({ as: Tag = "h2", id, className, title, info }: { as?: "h1" | "h2" | "h3" | "h4" | "p"; id?: string; className?: string; title: ReactNode; info: ReactNode }) {
   return (
     <div className={styles.row}>

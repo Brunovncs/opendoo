@@ -1,4 +1,3 @@
-/* O que os painéis de configuração da IA dividem (agente, IA local, OpenRouter, chave de API). */
 .panel {
   display: grid;
   gap: var(--space-5);

@@ -56,32 +56,19 @@ const t = texts({
   },
 });
 
-/** O resultado que vai na nota para a IA: o bastante para ela responder perguntas depois. */
 const MAX_NOTE_RESULT = 4_000;
 
-/**
- * O que o botão do bloco faz: no agenticdisk, aplicar o plano; nas ferramentas de arquivos, o que fazer com o marcado
- * depende da ferramenta que montou o bloco (Lixeira, arrumar Downloads, backup).
- */
 export type ChoiceKind = "plan" | ChoiceFilesKind;
 
 export const choiceKind = (visual: ChoiceVisual): ChoiceKind => (visual.source === "agenticdisk" ? "plan" : visual.kind);
 
-/** O MCP que aplica o bloco: o agenticdisk, ou o MCP de arquivos que o montou (um estreito nunca sobe a Lixeira). */
 const choiceMcp = (visual: ChoiceVisual) => (visual.source === "agenticdisk" ? "agenticdisk" : visual.mcpId);
 
-/**
- * As ferramentas cujo resultado registra uma mudança feita por um bloco (e a prévia que diz quais itens o pc_apply
- * aplicou). É por elas que um bloco sabe que já foi aplicado: quem guarda o histórico não pode cortá-las.
- */
+/** Um bloco sabe que já foi aplicado por estas: o corte do histórico não pode tirá-las. */
 export const appliedTools: ReadonlySet<string> = new Set(["pc_preview", "pc_apply", "files_move", "files_copy", "files_to_recycle_bin"]);
 
 export type Applied = { ids: string[]; result: Record<string, unknown>; undone?: boolean };
 
-/**
- * As mudanças já feitas numa conversa, lidas uma vez por versão das mensagens e divididas por todos os blocos dela.
- * Cada atualização da conversa troca o array `messages`, e o índice novo só é montado quando algum bloco pede.
- */
 interface AppliedIndex {
   moves: ToolTrace[];
   copies: ToolTrace[];
@@ -110,10 +97,6 @@ function indexOf(messages: RunMessage[]): AppliedIndex {
   return index;
 }
 
-/**
- * O que já foi aplicado de um bloco nesta conversa, por quem quer que tenha chamado (o bloco ou a própria IA). O bloco
- * de escolha se fecha com isso, sem estado próprio.
- */
 export function appliedFrom(messages: RunMessage[], visual: ChoiceVisual): Applied | null {
   const index = indexOf(messages);
   const cached = index.byVisual.get(visual);
@@ -134,7 +117,6 @@ function filesApplied(index: AppliedIndex, visual: ChoiceVisual & { source: "fil
   }
 }
 
-/** O file-scout e os MCPs estreitos de arquivos (arrumar, backup): o mesmo grupo de ferramentas no Rust. */
 const filesGroup = (mcpId: string | undefined) => {
   const runtime = mcpId ? mcpById.get(mcpId)?.runtime : undefined;
   return runtime?.kind === "builtin" && ["files", "organize", "backup"].includes(runtime.group);
@@ -142,7 +124,6 @@ const filesGroup = (mcpId: string | undefined) => {
 
 const key = (path: string) => path.replace(/^~[\\/]/, "").replace(/\//g, "\\").toLowerCase();
 
-/** Os tipos do bloco de Downloads que já foram movidos, e se um files_move depois os levou de volta. */
 function movedFrom(calls: ToolTrace[], visual: ChoiceVisual): Applied | null {
   const moves = calls.map(call => record(call.result));
   for (const [i, r] of moves.entries()) {
@@ -156,7 +137,6 @@ function movedFrom(calls: ToolTrace[], visual: ChoiceVisual): Applied | null {
   return null;
 }
 
-/** As pastas do backup já copiadas para o destino do bloco. Sem os argumentos (agentes), vale o que veio marcado. */
 function copiedFrom(calls: ToolTrace[], visual: ChoiceVisual): Applied | null {
   const dest = visual.destination?.path;
   if (!dest) return null;
@@ -171,7 +151,6 @@ function copiedFrom(calls: ToolTrace[], visual: ChoiceVisual): Applied | null {
   return null;
 }
 
-/** Os arquivos do bloco que já foram para a Lixeira: os caminhos que o files_to_recycle_bin diz ter movido. */
 function recycledFrom(calls: ToolTrace[], visual: ChoiceVisual): Applied | null {
   const items = new Set(visual.groups.flatMap(g => g.items.map(i => i.id)));
   for (const call of calls) {
@@ -182,7 +161,6 @@ function recycledFrom(calls: ToolTrace[], visual: ChoiceVisual): Applied | null 
   return null;
 }
 
-/** Os ids da prévia de cada pc_apply que deu certo no plano. */
 function planApplied(calls: ToolTrace[], plan: string): Applied | null {
   const tokens = new Map<string, string[]>();
   let last: string[] = [];
@@ -201,14 +179,9 @@ function planApplied(calls: ToolTrace[], plan: string): Applied | null {
   return null;
 }
 
-/** O bloco pode aplicar: a conversa está parada esperando a pessoa, e não barrada. */
 export const canChoose = (run: Run) => !isActive(run.status) && canResume(run.status);
 
-/**
- * Aplica o que a pessoa marcou no bloco, sem passar pela IA: no agenticdisk, prévia e aplicação; nas ferramentas de
- * arquivos, a Lixeira, a arrumação ou a cópia, no MCP que montou o bloco. Marcar e clicar é a confirmação; a IA recebe
- * uma nota na próxima mensagem.
- */
+/** Marcar e clicar é a confirmação (decisão 12); a IA só recebe uma nota depois. */
 export async function applyChoice(runId: string, visual: ChoiceVisual, picked: { id: string; label: string }[]): Promise<void> {
   if (!picked.length) return;
   const mcpId = choiceMcp(visual);
@@ -238,10 +211,6 @@ export async function applyChoice(runId: string, visual: ChoiceVisual, picked: {
   });
 }
 
-/**
- * Desfaz a arrumação de Downloads: cada arquivo movido volta para a pasta de onde saiu, sem sobrescrever nada. Pelo
- * mesmo MCP que arrumou.
- */
 export async function undoMove(runId: string, visual: ChoiceVisual, result: Record<string, unknown>): Promise<void> {
   const movimentos = undoMoves(result);
   if (!movimentos.length) return;
@@ -249,10 +218,6 @@ export async function undoMove(runId: string, visual: ChoiceVisual, result: Reco
   await asChoice(runId, mcpId, async control => t().undoNote(clipped(await step(control, mcpId, "files_move", { movimentos }))));
 }
 
-/**
- * Roda o pedido do bloco como uma volta da conversa sem a IA: a execução retoma, cada chamada vira um passo e o que
- * foi feito vira nota. Duas escolhas antes da próxima mensagem da pessoa somam as notas: a IA fica sabendo das duas.
- */
 async function asChoice(runId: string, mcpId: string, work: (control: Control) => Promise<string | null>): Promise<void> {
   const run = runOf(runId);
   if (!run || !canChoose(run)) return;
@@ -269,12 +234,10 @@ async function asChoice(runId: string, mcpId: string, work: (control: Control) =
       if (note) save(control, { note: before ? `${before}\n\n${note}` : note });
       return "finish";
     },
-    // Uma chamada que falhou já aparece no passo dela; um MCP que nem iniciou ainda não está na conversa.
     { onError: "finish", quiet: error => error instanceof Recorded },
   );
 }
 
-/** O erro já foi gravado no passo. */
 class Recorded extends Error {}
 
 function clipped(result: unknown): string {
@@ -282,7 +245,6 @@ function clipped(result: unknown): string {
   return text.length > MAX_NOTE_RESULT ? `${text.slice(0, MAX_NOTE_RESULT)}...` : text;
 }
 
-/** Uma chamada ao MCP como passo da conversa, igual às da IA. Falhou: o passo mostra o erro e a promessa rejeita. */
 async function step(control: Control, mcpId: string, name: string, args: Record<string, unknown>): Promise<unknown> {
   const label = mcpById.get(mcpId)?.labels?.[name] ?? name;
   const id = uid("step");
@@ -301,7 +263,6 @@ async function step(control: Control, mcpId: string, name: string, args: Record<
     update(control.runId, id, { type: "stepFailed", tool: trace(parsed) });
     throw new Recorded(name);
   }
-  // A prévia pedida pelo bloco repetiria a lista que a pessoa acabou de marcar: fica só o texto exato (`confirm`).
   const kept = name === "pc_preview" ? withoutLines(parsed) : parsed;
   const visuals = mcpVisuals(mcpId, name, kept);
   update(control.runId, id, { type: "stepDone", tool: { ...trace(kept), ...(visuals.length ? { visuals } : {}) } });

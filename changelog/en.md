@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- "Find duplicate files" shows the copies as blocks to check and says which one stays.
+- "Is this boleto real?" checks the boleto's numbers.
+- "Organize my expenses" and "Subscriptions I'm paying for" show the total of each category and the charges that repeat every month.
+- "Is my provider delivering what I pay for?" measures three times and compares with Anatel's rule.
+- Fixes and performance improvements.
+
 ## 0.6.1
 
 - The sidebar can be collapsed: it keeps only the logo and the icons, and each one's name shows when you hover it. Open and collapse it with the button next to the name, with the logo or with Ctrl+B. OpenDoo remembers your choice.

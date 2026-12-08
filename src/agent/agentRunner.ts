@@ -159,21 +159,6 @@ const t = texts({
   },
 });
 
-/**
- * Uma execução num agente instalado (Antigravity, Claude Code, Codex...). O agente roda o próprio loop com as
- * próprias ferramentas; o OpenDoo entrega a tarefa, mostra cada passo e pede a confirmação da pessoa:
- *
- * - ACP (Antigravity, Copilot, OpenCode, Cursor): cada comando ou mudança chega como pedido e vira um cartão.
- * - Claude Code: o que não é leitura é barrado pelo próprio Claude Code. No fim, o OpenDoo pede a confirmação e
- *   retoma a sessão com a permissão dada.
- * - Codex: o sandbox fica sempre só de leitura. Se precisar mudar algo, propõe; confirmado, volta com as ferramentas
- *   de escrita dos MCPs ligadas (os comandos do próprio Codex continuam sem poder gravar).
- *
- * Em qualquer agente, quando a resposta termina com "## Mudanças propostas" (ou o título no idioma do app), a lista
- * vira um pedido de confirmação.
- */
-
-/** Uma conversa com um agente não passa disso em voltas de confirmação: evita um laço de pedidos. */
 const MAX_CONFIRM_ROUNDS = 5;
 
 export type AgentTurn = { kind: "action" } | { kind: "text"; text: string };
@@ -200,7 +185,6 @@ export async function driveAgentRun(runId: string, first: AgentTurn): Promise<vo
       if (first.kind === "text") prompt = first.text;
       else if (action && alive(control)) prompt = await actionPrompt(control, action, provided);
       for (let round = 0; prompt !== null && round < MAX_CONFIRM_ROUNDS && alive(control); round++) {
-        // A sessão anterior se perdeu numa volta passada: esta leva o histórico da conversa, uma vez.
         const sent = state.lost ? withHandoff(earlier(runId), prompt) : prompt;
         const resumed = Boolean(state.session);
         const result = await runTurn(control, info, state, sent, provided);
@@ -230,16 +214,12 @@ export async function driveAgentRun(runId: string, first: AgentTurn): Promise<vo
   );
 }
 
-/** As mensagens de antes da volta atual: sem a mensagem nova da pessoa, que já vai no próprio pedido. */
 function earlier(runId: string): RunMessage[] {
   const messages = runOf(runId)?.messages ?? [];
   return messages.at(-1)?.kind === "user" ? messages.slice(0, -1) : messages;
 }
 
-/**
- * O agente recusou o login guardado. A conferência do programa (`codex login status`) pode continuar dizendo que está
- * conectado, então a marca `expired` segura a conexão desligada até a pessoa entrar de novo pelo OpenDoo.
- */
+/** `codex login status` pode seguir dizendo conectado: `expired` segura até a pessoa entrar de novo. */
 function expireSignIn(info: AgentInfo) {
   const { get, dispatch } = store();
   const ext = get().connection.external;
@@ -247,11 +227,6 @@ function expireSignIn(info: AgentInfo) {
   dispatch({ type: "updateConnection", connection: { external: { ...ext, connected: false, expired: info.id } } });
 }
 
-/**
- * Os MCPs da ação, entregues ao agente. Os da comunidade passam pela mesma pergunta do loop do modelo; o "sim" fica
- * guardado como instalado, que é o que o loop do modelo confere para não perguntar de novo. Sem o "sim", o agente
- * segue sem eles.
- */
 async function communityConsent(control: Control, provided: Mcp[]): Promise<Mcp[]> {
   const installed = store().get().installedMcps;
   const unknown = provided.filter(mcp => !mcp.verified && !installed.includes(mcp.id));
@@ -266,11 +241,7 @@ async function communityConsent(control: Control, provided: Mcp[]): Promise<Mcp[
   return provided.filter(mcp => !unknown.includes(mcp));
 }
 
-/**
- * O prompt da ação. Um texto que a ação pede (link, mensagem suspeita) entra marcado como dado. Uma senha nunca vai
- * para o agente: o OpenDoo confere no Have I Been Pwned (só os 5 primeiros caracteres do hash saem do computador) e
- * entrega só o resultado.
- */
+/** A senha nunca vai ao agente: só o resultado do HIBP (k-anonimato, 5 chars do hash). */
 async function actionPrompt(control: Control, action: Action, provided: Mcp[]): Promise<string | null> {
   const field = action.input;
   if (!field) return agentPrompt(action, provided);
@@ -293,13 +264,10 @@ function stop(control: Control, text: string): null {
 
 interface TurnResult {
   outcome: AgentOutcome;
-  /** Tudo o que o agente escreveu nesta volta. */
   text: string;
-  /** O que o Claude Code barrou por falta de permissão. */
   denied: { tool: string; detail: string }[];
 }
 
-/** Uma volta no agente: manda o prompt e transforma cada evento em mensagem, passo ou pedido de confirmação. */
 async function runTurn(control: Control, info: AgentInfo, state: AgentRunState, prompt: string, provided: Mcp[]): Promise<TurnResult> {
   const { runId } = control;
   const view = new TurnView(runId);
@@ -355,25 +323,17 @@ async function runTurn(control: Control, info: AgentInfo, state: AgentRunState, 
   return { outcome, text: view.written || outcome.text, denied };
 }
 
-/**
- * As ferramentas de leitura dos MCPs entregues, liberadas no Claude Code sem perguntar. Só a lista `readOnly` do
- * catálogo: a `offer` também tem ferramentas que mudam algo (mover, criar pasta).
- */
+/** Só a lista `readOnly`: a `offer` também tem ferramentas que mudam algo. */
 function readOnlyGrants(provided: Mcp[]): string[] {
   return provided.flatMap(m => (m.readOnly ?? []).map(tool => `mcp__${m.id}__${tool}`));
 }
 
-/** As ferramentas que mudam algo nos MCPs entregues: liberadas no Claude Code quando a pessoa confirma a lista. */
 function writeGrants(provided: Mcp[]): string[] {
   return provided.flatMap(m => (m.runtime.offer ?? m.tools).filter(tool => !m.readOnly?.includes(tool)).map(tool => `mcp__${m.id}__${tool}`));
 }
 
 type PermissionEvent = Extract<AgentEvent, { type: "permission" }>;
 
-/**
- * Um pedido ao vivo de um agente ACP. Passa sem cartão o que bate com um item de uma lista que a pessoa já confirmou
- * e o que ela liberou no próprio cartão ("tudo" ou "os próximos iguais", conferidos em `askApproval`).
- */
 async function permission(control: Control, info: AgentInfo, event: PermissionEvent, provided: Mcp[]) {
   const allowed =
     matchesApproved(trustOf(control.runId).approved ?? [], event) ||
@@ -386,7 +346,6 @@ async function permission(control: Control, info: AgentInfo, event: PermissionEv
   await answerAgentPermission(control.runId, event.request, allowed && alive(control)).catch(() => undefined);
 }
 
-/** A ferramenta de um MCP da ação citada no pedido ("pc_overview", "agenticdisk/pc_overview"), quando dá para saber. */
 function catalogTool(event: PermissionEvent, provided: Mcp[]): { mcp: Mcp; tool: string } | null {
   const text = `${event.title}\n${event.detail ?? ""}`;
   for (const mcp of provided) {
@@ -396,31 +355,24 @@ function catalogTool(event: PermissionEvent, provided: Mcp[]): { mcp: Mcp; tool:
   return null;
 }
 
-/** O título do pedido: o rótulo do catálogo, em português, quando o agente mandou o nome de uma ferramenta conhecida. */
 function permissionTitle(event: PermissionEvent, provided: Mcp[]): string {
   const known = catalogTool(event, provided);
   const label = known && known.mcp.labels?.[known.tool];
   return label ?? (event.kind === "search" ? cleanSearch(event.title) : event.title);
 }
 
-/** Só lê: o tipo do pedido diz, ou a ferramenta está na lista de leitura do catálogo. */
 function readsOnly(event: PermissionEvent, provided: Mcp[]): boolean {
   if (event.kind === "read" || event.kind === "search" || event.kind === "think") return true;
   const known = catalogTool(event, provided);
   return Boolean(known && known.mcp.readOnly?.includes(known.tool));
 }
 
-/**
- * O que vai abaixo do título: o arquivo ou a pasta como item; um comando por trás de uma descrição vai para os
- * detalhes técnicos. Um comando que é o próprio título continua à vista, porque é o que a pessoa vai liberar.
- */
 function permissionExtra(event: PermissionEvent): { items?: { label: string }[]; tech?: string } {
   if (!event.detail || event.detail === event.title) return {};
   if (event.kind === "execute") return { tech: event.detail };
   return { items: [{ label: event.detail }] };
 }
 
-/** O que conta como "pedido igual" a este: o mesmo tipo de mudança, o mesmo comando ou a mesma ferramenta. */
 function sameScope(event: PermissionEvent): ApprovalScope | undefined {
   const s = t();
   switch (event.kind) {
@@ -437,17 +389,13 @@ function sameScope(event: PermissionEvent): ApprovalScope | undefined {
       return command ? { key: `agent:execute:${command.toLowerCase()}`, label: s.scopeCommand(command) } : undefined;
     }
     default: {
-      // Só um nome de ferramenta de verdade ("move_file", "arquivos/move_file"); um título em frase não vira escopo.
       const tool = event.title.trim().split(/[\s(]/)[0] ?? "";
       return /^[a-z][\w.-]*[_/-][\w./-]*$/i.test(tool) ? { key: `agent:tool:${tool.toLowerCase()}`, label: s.scopeTool(tool) } : undefined;
     }
   }
 }
 
-/**
- * O programa de um comando simples ("Move-Item", "mkdir"). Nada de escopo para comandos encadeados, com
- * redirecionamento ou que só abrem outro interpretador: por trás deles pode vir qualquer coisa.
- */
+/** Comando encadeado, com redirecionamento ou outro interpretador não vira escopo: esconde qualquer coisa. */
 function commandName(command: string): string | null {
   const text = command.trim().replace(/^[`"']+|[`"']+$/g, "");
   if (/[;|&<>`\n]|\$\(/.test(text)) return null;
@@ -457,11 +405,8 @@ function commandName(command: string): string | null {
   return first;
 }
 
-// ---------- Itens já confirmados ----------
-
 type Verb = "move" | "delete" | "write" | "copy";
 
-/** As raízes dos verbos de cada tipo de mudança, como alternativas de uma expressão regular. */
 const verbWords = texts({
   en: {
     move: "mov\\w*|transfer\\w*|rename\\w*",
@@ -483,7 +428,6 @@ const verbWords = texts({
   },
 });
 
-/** Os comandos de cada tipo de mudança (PowerShell, cmd e Unix), iguais em qualquer idioma. */
 const verbCommands: Record<Verb, string> = {
   move: "move-item|rename-item|mv|ren",
   delete: "remove-item|rm|rmdir|rd|del|erase",
@@ -493,7 +437,6 @@ const verbCommands: Record<Verb, string> = {
 
 let patterns: [Verb, RegExp][] | null = null;
 
-/** Os itens da lista vêm no idioma do app (a proposta do agente, `deniedLabel`): os verbos dos três idiomas contam. */
 function verbPatterns(): [Verb, RegExp][] {
   patterns ??= (Object.keys(verbCommands) as Verb[]).map(verb => {
     const words = new Set(allLangs(verbWords).flatMap(w => w[verb].split("|")));
@@ -504,41 +447,6 @@ function verbPatterns(): [Verb, RegExp][] {
 
 const verbsIn = (text: string) => new Set(verbPatterns().filter(([, re]) => re.test(text)).map(([verb]) => verb));
 
-/** Palavras de um item que nunca contam como nome de pasta. */
-const stopWords = new Set([
-  "para",
-  "pasta",
-  "pastas",
-  "arquivo",
-  "arquivos",
-  "com",
-  "dos",
-  "das",
-  "que",
-  "uma",
-  "nos",
-  "nas",
-  "the",
-  "and",
-  "from",
-  "into",
-  "folder",
-  "folders",
-  "file",
-  "files",
-  "with",
-  "carpeta",
-  "carpetas",
-  "archivo",
-  "archivos",
-  "con",
-  "los",
-  "las",
-  "del",
-  "una",
-]);
-
-/** Caminho comparável: sem aspas nem pontuação em volta, barras do Windows, sem barra no fim, em minúsculas. */
 function normPath(raw: string): string {
   return raw
     .trim()
@@ -552,7 +460,6 @@ function normPath(raw: string): string {
 
 const pathLike = (word: string) => word.length > 1 && (word.includes("\\") || /\.[a-z0-9]{1,8}$/i.test(word));
 
-/** Os caminhos e nomes de arquivo de um texto. Uma linha que é só um caminho conta inteira (com espaços). */
 function targetsOf(text: string): string[] {
   const found: string[] = [];
   const rest = text.replace(/"([^"\n]+)"|'([^'\n]+)'/g, (_m, a?: string, b?: string) => {
@@ -567,14 +474,14 @@ function targetsOf(text: string): string[] {
   return found.map(normPath).filter(pathLike);
 }
 
-/** O mesmo caminho, ou o mesmo nome no fim do caminho (um lado completo e o outro só com o nome). */
-const covers = (a: string, p: string) => a === p || p.endsWith(`\\${a}`) || a.endsWith(`\\${p}`);
+/** Só um caminho escrito entre crases libera algo. */
+const backticked = (label: string) => [...label.matchAll(/`([^`\n]+)`/g)].map(m => m[1] ?? "").filter(Boolean);
+const declaredPaths = (label: string) => backticked(label).map(normPath).filter(Boolean);
 
-/**
- * Um pedido do agente bate com a lista confirmada quando é o mesmo tipo de mudança de um item e cada caminho que ele
- * toca está nos itens. Um nome solto do item ("Imagens") só cobre o destino de um arquivo que está na lista, nunca
- * uma pasta inteira sozinha. Curingas, comandos encadeados e pedidos sem caminho sempre perguntam.
- */
+const nameOf = (path: string) => path.slice(path.lastIndexOf("\\") + 1);
+const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("\\")));
+
+/** Mesmo tipo de mudança e cada caminho entre crases no item; curingas e encadeados sempre perguntam. */
 export function matchesApproved(labels: string[], event: PermissionEvent): boolean {
   if (!labels.length) return false;
   const text = event.kind === "execute" ? (event.detail ?? event.title) : [event.title, event.detail].filter(Boolean).join("\n");
@@ -582,12 +489,12 @@ export function matchesApproved(labels: string[], event: PermissionEvent): boole
   const verb = requestVerb(event.kind, text);
   const targets = targetsOf(text);
   if (!verb || !targets.length) return false;
-  const items = labels
-    .map(label => ({ verbs: verbsIn(label), paths: targetsOf(label), words: label.split(/[\s,;:()"'`]+/).map(normPath).filter(w => w.length >= 3 && !pathLike(w) && !stopWords.has(w)) }))
-    .filter(item => item.verbs.has(verb));
-  const byPath = (p: string) => items.some(item => item.paths.some(a => covers(a, p)));
-  const byWord = (p: string) => items.some(item => item.words.some(a => covers(a, p)));
-  return targets.some(byPath) && targets.every(p => byPath(p) || byWord(p));
+  return labels.some(label => {
+    if (!verbsIn(label.replace(/`[^`\n]*`/g, " ")).has(verb)) return false;
+    const paths = declaredPaths(label);
+    const names = new Set(paths.map(nameOf));
+    return targets.every(p => paths.includes(p) || (paths.includes(parentOf(p)) && names.has(nameOf(p))));
+  });
 }
 
 function requestVerb(kind: AgentToolKind, text: string): Verb | null {
@@ -645,10 +552,6 @@ function noteLimits(info: AgentInfo, event: Extract<AgentEvent, { type: "limits"
   dispatch({ type: "updateConnection", connection: { external: { ...ext, limits } } });
 }
 
-/**
- * O agente disse que o plano esgotou: lê o uso de novo, para a próxima conversa já saber quando ele volta (o `gate`
- * barra com o horário). As janelas de 5 horas e da semana são as que o Claude Code informa; outras ficam de fora.
- */
 async function refreshLimits(info: AgentInfo) {
   try {
     const usage = await agentUsage(info.id);
@@ -668,24 +571,19 @@ async function refreshLimits(info: AgentInfo) {
   }
 }
 
-/**
- * Depois de uma volta: se o agente foi barrado ou propôs mudanças, pede a confirmação. Confirmado, a próxima volta
- * retoma a sessão com a permissão. Sem nada a confirmar, a conversa termina (`prompt: null`).
- */
 async function afterTurn(control: Control, info: AgentInfo, state: AgentRunState, result: TurnResult, provided: Mcp[]): Promise<{ state: AgentRunState; prompt: string | null }> {
   const proposal = parseProposal(result.text);
   const blocked = [...new Map(result.denied.map(d => [d.detail, d])).values()];
-  // Quem escreveu no lugar de um cartão durante a volta segue a conversa com o que escreveu.
   if (!proposal.length && !blocked.length) return { state, prompt: takeTyped(control) };
 
-  // Tudo o que vai ser liberado aparece no cartão: as mudanças propostas e também o que o agente tentou e foi barrado.
   const labels = [...new Set([...proposal, ...blocked.map(d => deniedLabel(d.tool, d.detail))])];
   const items = labels.map(label => ({ label }));
+  const paths = [...new Set(labels.flatMap(backticked))];
   const approved = await askApproval(
     control,
     proposal.length ? t().changesTitle(labels.length) : t().needsPermission(info.name),
     t().ifAllowed(info.name, proposal.length > 0),
-    { items },
+    { items, ...(paths.length ? { tech: paths.join("\n") } : {}) },
   );
   if (!alive(control)) return { state, prompt: null };
   if (!approved) {
@@ -695,17 +593,12 @@ async function afterTurn(control: Control, info: AgentInfo, state: AgentRunState
     return { state, prompt: null };
   }
 
-  // A pessoa confirmou: cada agente recebe a permissão do jeito dele, e só para o que estava no cartão.
   const grant = new Set(state.grant ?? []);
   if (info.approvals === "allowedTools") {
-    // As ferramentas que mudam algo nos MCPs desta ação e as que o Claude Code barrou (itens da lista). Escrever
-    // arquivos ou rodar comandos por conta própria só depois de barrado e confirmado num cartão.
     for (const d of blocked) grant.add(d.tool);
     if (proposal.length) for (const tool of writeGrants(provided)) grant.add(tool);
   }
-  // ACP: os pedidos seguintes que batem com a lista passam sem cartão; o resto continua perguntando.
   if (info.approvals === "live") trust(control.runId, { approved: labels });
-  // Codex e ACP recebem os MCPs embutidos só de leitura até aqui; confirmado o cartão, as ferramentas que escrevem voltam.
   const next: AgentRunState = { ...state, grant: [...grant], elevated: info.approvals === "elevate" || info.approvals === "live" ? true : state.elevated };
   const list = items.map(i => `- ${i.label}`).join("\n");
   return {
@@ -714,10 +607,6 @@ async function afterTurn(control: Control, info: AgentInfo, state: AgentRunState
   };
 }
 
-/**
- * O que uma volta mostra na conversa. O texto chega aos pedaços e é juntado num balão (TranscriptWriter); uma
- * ferramenta fecha o balão aberto, e o texto seguinte começa outro depois do passo.
- */
 class TurnView {
   private readonly writer: TranscriptWriter;
   private readonly runId: string;
@@ -729,7 +618,6 @@ class TurnView {
     this.writer = new TranscriptWriter(runId, { trimThinking: true });
   }
 
-  /** Tudo o que o agente escreveu nesta volta. */
   get written(): string {
     return this.writer.written;
   }
@@ -742,11 +630,9 @@ class TurnView {
     this.writer.thought(chunk);
   }
 
-  /** O início abre um passo; o fim fecha o mesmo passo (pelo id do agente), ou abre e fecha um que não foi visto. */
   tool(id: string, title: string, kind: AgentToolKind, status: "running" | "done" | "failed", detail: string | null, trace: ToolTrace | null = null): void {
     this.writer.pause();
     if (this.hidden.has(id)) return;
-    // Ler as anotações que o próprio agente guardou é bastidor: nem aparece.
     if (kind === "read" && isInternalRead(title)) {
       this.hidden.add(id);
       return;
@@ -767,7 +653,6 @@ class TurnView {
     append(this.runId, { id: uid("step"), kind: "step", label: text, status: "done" });
   }
 
-  /** Antes de um pedido de confirmação: o texto e o raciocínio até ali ficam fechados na tela. */
   pause() {
     this.writer.pause();
   }
@@ -779,10 +664,6 @@ class TurnView {
   }
 }
 
-/**
- * Os agentes explicam em inglês por que uma ferramenta falhou. Os casos de permissão viram uma frase simples; uma busca
- * ou página que falhou "não respondeu"; fora do inglês, um erro técnico vira "não deu certo".
- */
 function friendlyFailure(detail: string | null, kind: AgentToolKind): string | null {
   if (!detail) return null;
   if (/haven't granted|requested permissions/i.test(detail)) return t().blocked;
@@ -792,11 +673,10 @@ function friendlyFailure(detail: string | null, kind: AgentToolKind): string | n
   return detail;
 }
 
-/** O que o Claude Code barrou, como item do pedido de confirmação. */
 function deniedLabel(tool: string, detail: string): string {
   const s = t();
   const write = /permissions? to write to (.+?), but/i.exec(detail)?.[1];
-  if (write) return s.write(write);
+  if (write) return s.write(`\`${write}\``);
   const run = /permissions? to (?:use|run) (.+?), but/i.exec(detail)?.[1];
   if (run) return s.use(run);
   switch (tool) {
@@ -830,15 +710,8 @@ function kindLabel(kind: AgentToolKind): string | undefined {
   }
 }
 
-// ---------- Resultados de MCP vindos do agente ----------
-
-/** Maior resultado de MCP guardado inteiro no passo. Acima disso, ficam só os blocos montados dele. */
 const MAX_KEPT_RESULT = 64_000;
 
-/**
- * O MCP e a ferramenta de uma chamada do agente: "mcp__agenticdisk__pc_plan" (Claude Code e Codex) ou, nos agentes
- * ACP, o nome de uma ferramenta conhecida dentro do título ("pc_plan (agenticdisk MCP Server)").
- */
 export function mcpToolOf(name: string): { mcpId: string; tool: string } | null {
   const qualified = /^mcp__(.+?)__(.+)$/.exec(name);
   if (qualified) {
@@ -857,7 +730,6 @@ export function mcpToolOf(name: string): { mcpId: string; tool: string } | null 
   return null;
 }
 
-/** O resultado de MCP de uma chamada do agente como passo com blocos, igual aos da IA local. `null`: nada a desenhar. */
 export function mcpTrace(name: string | undefined, output: string | undefined): ToolTrace | null {
   if (!output) return null;
   const known = name ? mcpToolOf(name) : null;
@@ -870,10 +742,6 @@ export function mcpTrace(name: string | undefined, output: string | undefined): 
   return { name: found.tool, args: {}, source: "mcp", mcpId: found.mcpId, ...(small ? { result: found.result } : {}), visuals };
 }
 
-/**
- * Nos agentes ACP o título da chamada é uma frase do próprio agente ("Análise de espaço das pastas") e o resultado
- * pode vir dentro de outro envelope: ele se reconhece pelo formato. O agenticdisk diz quem é (`tool`, `command`).
- */
 function recognize(value: unknown, depth = 0): { mcpId: string; tool: string; result: Record<string, unknown> } | null {
   if (depth > 8 || !value) return null;
   if (typeof value === "string") {

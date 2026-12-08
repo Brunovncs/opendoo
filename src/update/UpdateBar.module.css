@@ -1,5 +1,3 @@
-/* A barra fica acima de tudo, com a largura da janela. O fundo enche com o progresso do download, e o teclado da
-   marca aparece à direita, apertando enquanto baixa e parado quando está pronto para reiniciar. */
 .bar {
   position: relative;
   display: flex;

@@ -1,18 +1,5 @@
-//! Agentes falsos para os testes de ponta a ponta. O próprio binário de testes, aberto de novo só com o teste
-//! `fake_agent` e a variável `OPENDOO_FAKE`, faz o papel do agente: repete as linhas de um fixture
-//! (`tests/fixtures/*.jsonl`, stream-json do Claude Code ou JSONL do Codex) ou responde como um agente ACP roteirizado.
-//! Nada aqui abre um agente de verdade nem gasta o plano de ninguém. Fixtures gravados de sessões reais saem do
-//! `scripts/record-agent-session.mjs`, já sem segredos.
-//!
-//! Instruções nos fixtures (linhas com `fake`, que nunca são enviadas):
-//! - `{"fake":"exit","code":N}`: sai com o código N;
-//! - `{"fake":"silence"}`: fica calado (10 minutos) — para o vigia de silêncio;
-//! - `{"fake":"sleep","ms":N}`: espera antes da próxima linha;
-//! - ACP: `{"fake":"session_new_error","code":N,"message":"…"}` recusa o `session/new`, e
-//!   `{"fake":"prompt_result","result":{…}}` é a resposta do `session/prompt` (padrão: `end_turn`).
-//!
-//! No ACP, as linhas sem `fake` são enviadas depois do `session/prompt`; um pedido (com `id` e `method`) espera a
-//! resposta, e o agente falso conta a opção escolhida num pedaço de texto, `(<optionId>)`.
+//! O próprio binário de testes faz o papel do agente (`OPENDOO_FAKE`); nada gasta plano real.
+//! Linhas `{"fake":…}` dos fixtures são instruções: exit, silence, sleep, session_new_error, prompt_result.
 
 use std::io::{BufRead, Read, Write};
 
@@ -24,7 +11,6 @@ fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join(name)
 }
 
-/// O comando que abre o agente falso: este binário rodando só `fake_agent`.
 fn fake_command(mode: &str, fixture_name: &str) -> Command {
     let mut cmd = Command::new(std::env::current_exe().unwrap());
     cmd.args(["agents::fakes::fake_agent", "--exact", "--nocapture", "--quiet", "--test-threads=1"])
@@ -36,7 +22,7 @@ fn fake_command(mode: &str, fixture_name: &str) -> Command {
     cmd
 }
 
-/// O agente falso. Rodando com os outros testes (sem `OPENDOO_FAKE`), não faz nada.
+/// Sem `OPENDOO_FAKE` (rodando com os outros testes), não faz nada.
 #[test]
 fn fake_agent() {
     let Ok(mode) = std::env::var("OPENDOO_FAKE") else { return };
@@ -60,7 +46,6 @@ fn directive<'a>(script: &'a [Value], name: &str) -> Option<&'a Value> {
     script.iter().find(|l| l["fake"] == name)
 }
 
-/// Claude Code e Codex: lê o pedido do stdin até o fim e escreve as linhas do fixture.
 fn fake_lines(script: &[Value]) -> i32 {
     let mut prompt = String::new();
     let _ = std::io::stdin().read_to_string(&mut prompt);
@@ -76,7 +61,6 @@ fn fake_lines(script: &[Value]) -> i32 {
     0
 }
 
-/// Um agente ACP: responde ao `initialize` e ao `session/new` e, no `session/prompt`, manda o roteiro.
 fn fake_acp(script: &[Value]) -> i32 {
     let stdin = std::io::stdin();
     let mut input = stdin.lock().lines().map_while(Result::ok).filter_map(|l| serde_json::from_str::<Value>(&l).ok());
@@ -111,7 +95,6 @@ fn fake_acp(script: &[Value]) -> i32 {
     0
 }
 
-/// Os eventos de uma execução, como a tela os recebe (JSON), passando pelo `RunCtl` como no `run`.
 struct Seen {
     events: Mutex<Vec<Value>>,
 }
@@ -124,7 +107,6 @@ impl Seen {
     fn emit<'a>(&'a self, ctl: &'a RunCtl) -> impl Fn(AgentEvent) + 'a {
         move |e: AgentEvent| {
             ctl.observe(&e);
-            // A pessoa permite no cartão.
             if let AgentEvent::Permission { request, .. } = &e
                 && let Some(tx) = ctl.permissions.lock().unwrap().remove(request)
             {
@@ -156,7 +138,6 @@ fn request(agent: AgentId, session: Option<&str>) -> RunRequest {
     }
 }
 
-/// Um prazo para o teste nunca travar a suíte se algo der errado.
 async fn within<T>(work: impl std::future::Future<Output = T>) -> T {
     tokio::time::timeout(Duration::from_secs(60), work).await.expect("o agente falso não terminou")
 }
@@ -172,7 +153,6 @@ async fn claude_text_and_tools() {
     assert_eq!(seen.text(), "Vou ler o arquivo.");
     let done: Vec<Value> = seen.of("tool").into_iter().filter(|t| t["status"] == "done").collect();
     assert_eq!(done.len(), 2);
-    // O arquivo lido não vai para a tela; o resultado do MCP vai, para virar bloco.
     assert!(done[0].get("output").is_none());
     assert_eq!((done[1]["name"].as_str(), done[1]["output"].as_str()), (Some("mcp__opendoo-pc__pc_overview"), Some("{\"sistema\":\"Windows 11\"}")));
     let limits = seen.of("limits");
@@ -189,8 +169,6 @@ async fn claude_sign_in_refused() {
     assert_eq!(outcome.cause, Some(FailCause::Auth));
 }
 
-/// O agente abre uma ferramenta e fica calado: o vigia para a execução no prazo de ferramenta aberta (aqui encurtado),
-/// com o passo em que ela estava.
 #[tokio::test]
 async fn claude_silence_is_stopped() {
     let (ctl, seen) = (RunCtl::with_stall_limits(Duration::from_millis(100), Duration::from_millis(400)), Seen::new());
@@ -207,7 +185,7 @@ async fn claude_silence_is_stopped() {
     let mut cmd = fake_command("lines", "claude-silence.jsonl");
     let run = run_lines(&mut cmd, "Claude Code", "oi", stream, &ctl, &emit);
     let watch = async {
-        // Só depois da ferramenta aberta: o relógio parado andaria antes de o processo escrever a primeira linha.
+        // Só depois da ferramenta aberta: o relógio parado andaria antes da primeira linha.
         opened.notified().await;
         ctl.watch().await
     };
@@ -219,7 +197,6 @@ async fn claude_silence_is_stopped() {
         }
     })
     .await;
-    // O prazo valeu o de ferramenta aberta, não o curto.
     assert!(started.elapsed() >= Duration::from_millis(400));
     finish_outcome(&mut outcome, &ctl);
     assert_eq!(outcome.cause, Some(FailCause::Stalled { step: Some("Instalando pacotes".into()) }));
@@ -247,7 +224,6 @@ async fn codex_usage_limit_has_its_cause() {
     assert!(outcome.error.as_deref().is_some_and(|e| e.contains("usage limit")));
 }
 
-/// O mesmo comando falhando 4 vezes: a execução para na hora (o agente falso ficaria calado por 10 minutos).
 #[tokio::test]
 async fn codex_loop_is_stopped() {
     let (ctl, seen) = (RunCtl::new(), Seen::new());
@@ -275,14 +251,12 @@ async fn acp_text_tool_and_permission() {
     .unwrap();
     assert_eq!((outcome.session.as_deref(), outcome.error.as_deref(), outcome.session_lost), (Some(SESSION), None, false));
     assert_eq!((outcome.input_tokens, outcome.output_tokens), (Some(10), Some(5)));
-    // A permissão chegou à tela, a pessoa permitiu e o agente recebeu a opção de permitir.
     assert_eq!(seen.of("permission")[0]["title"], "Get-Date");
     assert_eq!(seen.text(), "Vou conferir. (allow) Pronto.");
     let tools = seen.of("tool");
     assert_eq!(tools.iter().map(|t| t["status"].as_str().unwrap()).collect::<Vec<_>>(), ["running", "done"]);
 }
 
-/// A sessão pedida não pôde ser retomada (o agente não sabe retomar): a execução segue numa nova e avisa.
 #[tokio::test]
 async fn acp_lost_session_is_reported() {
     let (ctl, seen) = (RunCtl::new(), Seen::new());
@@ -312,8 +286,6 @@ async fn acp_sign_in_refused() {
     assert!(matches!(result, Err(RunError::SignInAgain)));
 }
 
-/// Calado depois do primeiro texto: o vigia para a execução no prazo sem ferramenta aberta (aqui encurtado) e o agente
-/// recebe o `session/cancel`.
 #[tokio::test]
 async fn acp_silence_is_stopped() {
     let (ctl, seen) = (RunCtl::with_stall_limits(Duration::from_millis(100), Duration::from_millis(400)), Seen::new());

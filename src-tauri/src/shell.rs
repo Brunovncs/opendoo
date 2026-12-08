@@ -1,12 +1,8 @@
-//! Abrir coisas fora do OpenDoo: programas do Windows pelo caminho completo, endereços no navegador padrão e arquivos
-//! no Explorador. Nada passa pelo shell.
-
 use std::path::{Path, PathBuf};
 
 use crate::process;
 
-/// Um programa do Windows pelo caminho completo (%SystemRoot%), e não pelo PATH: o Windows pode estar em outro
-/// disco, e um homônimo na pasta atual ou no PATH não deve rodar no lugar.
+/// Pelo caminho completo, não pelo PATH: um homônimo na pasta atual ou no PATH não deve rodar.
 #[cfg(windows)]
 pub fn windows_exe(relative: &str) -> PathBuf {
     std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows")).join(relative)
@@ -17,7 +13,6 @@ pub fn system32(exe: &str) -> PathBuf {
     windows_exe(&format!(r"System32\{exe}"))
 }
 
-/// Abre um endereço `https` no navegador padrão.
 pub fn open_https(url: &str) -> Result<(), String> {
     let parsed = url::Url::parse(url).map_err(|_| tr!("Invalid address.", "Endereço inválido.", "Dirección no válida.").to_owned())?;
     if parsed.scheme() != "https" || parsed.host_str().is_none() {
@@ -38,13 +33,11 @@ pub fn open_https(url: &str) -> Result<(), String> {
     process::std_hidden(&mut cmd).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
-/// Abre um endereço no navegador padrão: a página de instalação de um agente, ou o login que o CLI mostrou.
 #[tauri::command]
 pub async fn open_link(url: String) -> Result<(), String> {
     open_https(&url)
 }
 
-/// Abre o arquivo no programa padrão ou, com `select`, mostra a pasta dele com o arquivo selecionado.
 #[cfg(windows)]
 pub fn explorer(path: &Path, select: bool) -> Result<(), String> {
     use std::os::windows::process::CommandExt;

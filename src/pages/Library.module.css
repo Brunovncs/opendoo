@@ -9,7 +9,6 @@
   flex: 0 1 240px;
 }
 
-/* O teclado e, ao lado, o painel da tecla escolhida. */
 .workspace {
   container-type: inline-size;
   display: flex;
@@ -85,8 +84,7 @@
   line-height: 1.3;
 }
 
-/* A tecla escolhida. Fora do foco de teclado, o contorno precisa vencer o reset global (foundation.css), que tira o
-   outline do foco de clique: sem o !important, a tecla recém-clicada não mostrava que foi escolhida. */
+/* !important: o reset global (foundation.css) tira o outline do foco de clique. */
 .key[aria-pressed="true"]:not(:focus-visible) {
   outline: 2px solid var(--signature) !important;
   outline-offset: 3px !important;
@@ -221,8 +219,6 @@
   min-width: 220px;
 }
 
-/* Sem espaço para o painel ao lado (teclado 480px + vão + painel 288px), ele desce com a largura toda, em vez de
-   ficar numa coluna estreita com um vazio à direita. */
 @container (max-width: 787px) {
   .panel {
     position: static;

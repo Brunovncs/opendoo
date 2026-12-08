@@ -6,7 +6,6 @@
   max-width: 760px;
 }
 
-/* Linhas grafite paradas no canto da saudação: sempre apagadas, nunca baunilha, porque é a tela de todo dia. */
 .heroLines {
   position: absolute;
   top: calc(var(--space-6) * -1);
@@ -20,7 +19,6 @@
   margin-top: var(--space-2);
 }
 
-/* O modelo e os exemplos, logo abaixo do campo. */
 .below {
   display: flex;
   flex-wrap: wrap;
@@ -44,7 +42,6 @@
   font-size: var(--text-sm);
 }
 
-/* O acesso rápido em teclas grandes, com o número que as aperta. */
 .quickGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
@@ -81,7 +78,6 @@
   gap: var(--space-4);
 }
 
-/* A conversa parada: o cartão mais forte da tela quando espera a pessoa. */
 .resume {
   display: flex;
   flex-wrap: wrap;
@@ -162,7 +158,6 @@
   gap: var(--space-2);
 }
 
-/* Os recentes numa linha do tempo: o ponto tem a cor do estado. */
 .timeline {
   position: relative;
   display: grid;

@@ -1,6 +1,5 @@
 import type { ActionText, CatalogText } from "@/i18n/catalog";
 
-/** Catálogo em espanhol, parte A: categorias, caixa de senha, MCPs e as ações de faxina-disco até atividade-ar-livre (data/catalog.ts). */
 export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & { actions: Record<string, ActionText> } = {
   categories: {
     computador: "Computadora",
@@ -40,6 +39,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         net_ping: "Probando la conexión a internet",
         net_dns: "Probando la traducción del nombre de los sitios (DNS)",
         net_speedtest: "Midiendo la velocidad",
+        net_checkup: "Probando la conexión de la computadora hasta internet",
       },
     },
     "file-scout": {
@@ -83,8 +83,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
     "doc-reader": {
       name: "Lector de documentos",
       description:
-        "Lista y lee PDF, documentos de Word, hojas de cálculo de Excel y CSV, estados de cuenta del banco en formato OFX (el archivo de estado de cuenta que el sitio del banco ofrece para descargar) y textos en Documentos, Escritorio y Descargas. En estados de cuenta y hojas de cálculo, suma los valores de todas las filas. Solo lee.",
-      labels: { doc_list: "Buscando documentos", doc_read: "Leyendo el documento" },
+        "Lista y lee PDF, documentos de Word, hojas de cálculo de Excel y CSV, estados de cuenta del banco en formato OFX (el archivo de estado de cuenta que el sitio del banco ofrece para descargar) y textos en Documentos, Escritorio y Descargas. En estados de cuenta y hojas de cálculo, suma los valores de todas las filas, y comprueba los números de los boletos. Solo lee.",
+      labels: { doc_list: "Buscando documentos", doc_read: "Leyendo el documento", boleto_check: "Comprobando los números del boleto" },
     },
     "printer-fix": {
       name: "Impresoras",
@@ -163,9 +163,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "La IA encuentra cachés, archivos temporales y carpetas que los programas de programación vuelven a crear solos. Ves el tamaño de cada elemento, eliges qué limpiar y confirmas la vista previa antes de cualquier cambio. Los cachés y temporales se borran para siempre, sin pasar por la Papelera de reciclaje: Windows y los programas los vuelven a crear cuando los necesitan.",
       steps: [
         "Arma el plan de espacio en disco (objetivo space).",
-        "Explica lo que se puede liberar, en GB, separando lo que es seguro de lo que necesita mi decisión. Hazme las preguntas que traiga el plan.",
-        "Si el plan incluye la Papelera de reciclaje, la carpeta Descargas o la carpeta windows.old (la copia del Windows anterior, que permite volver atrás una actualización), pregúntame por cada una por separado, diciendo qué contiene y que lo que se limpie no vuelve. Solo incluye las que yo acepte con un sí claro; nunca las incluyas por tu cuenta.",
-        "Solo genera la vista previa después de que yo elija los elementos. Muestra el texto de la vista previa exactamente como vino y avisa que los cachés y temporales se borran para siempre, sin pasar por la Papelera de reciclaje. Aplica solo después de mi sí.",
+        "Cuando OpenDoo muestre el plan en un bloque, él mismo genera la vista previa y aplica lo que yo marque: no enumeres los elementos, no hagas las preguntas del plan y no llames a pc_preview ni a pc_apply.",
+        "En una o dos frases, di cuánto se puede liberar y avisa que los cachés y temporales se borran para siempre, sin pasar por la Papelera de reciclaje.",
       ],
       can: ["Medir carpetas y cachés de Windows", "Listar las carpetas que los programas de programación vuelven a crear solos", "Borrar para siempre los cachés y temporales que confirmes"],
       never: ["Tocar tus documentos, fotos, música y videos", "Vaciar la Papelera de reciclaje o limpiar Descargas sin que tú lo elijas"],
@@ -178,9 +177,9 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "La IA señala lo que más pesa, en orden: programas que se abren con Windows, disco casi lleno, configuraciones pesadas. Eliges qué cambiar y ves la vista previa antes; se puede deshacer. Para solo mirar, sin cambiar nada, usa la acción Analizar mi PC.",
       steps: [
         "Usa pc_overview para ver la memoria, los discos y lo que más pesa ahora, y arma el plan de rendimiento (objetivo speed).",
-        "Explica los tres puntos que más pesan, del mayor al menor, y lo que haría cada cambio. Hazme las preguntas que traiga el plan y deja que yo elija; no respondas por mí.",
-        "Después de que yo elija los elementos, genera la vista previa y muestra su texto exactamente como vino.",
-        "Aplica solo después de que yo diga sí a esa vista previa. Al final, di qué cambió y que se puede deshacer con la acción Deshacer un cambio.",
+        "Explica los tres puntos que más pesan, del mayor al menor, en una frase cada uno.",
+        "Cuando OpenDoo muestre el plan en un bloque, él mismo genera la vista previa y aplica lo que yo marque: no enumeres los elementos, no hagas las preguntas del plan y no llames a pc_preview ni a pc_apply.",
+        "Al final, di que se puede deshacer con la acción Deshacer un cambio.",
       ],
       can: ["Ver los programas que se abren con Windows y los servicios", "Medir el uso de disco y de memoria", "Desactivar lo que confirmes, con vista previa"],
       never: [],
@@ -209,7 +208,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "Inspecciona los drivers con pc_inspect (área drivers, con full activado para ver la versión y la fecha de cada uno).",
         "Explica en español sencillo: los dispositivos con problemas y lo que significa el código de error, los drivers que quedaron de programas desinstalados, si la protección contra drivers vulnerables está desactivada y la antigüedad de los drivers de video, red, audio y Bluetooth.",
         "Para el controlador de video y cualquier otro con más de un año, busca la versión más nueva en el sitio oficial del fabricante (NVIDIA, AMD, Intel, Realtek o el de la placa base) y compárala con la instalada. Muestra cómo descargarlo e instalarlo desde el sitio oficial con show_steps y la pregunta \"¿Funcionó?\". Nunca recomiendes sitios ni programas para \"actualizar controladores\".",
-        "Para corregir algo, arma el plan de agenticdisk (pc_plan con el objetivo stability para dispositivos con problemas, o security para la protección contra drivers vulnerables) y ofrece solo lo que venga en él, con la vista previa y mi confirmación. Lo que no venga en el plan es solo un consejo.",
+        "Para corregir algo, arma el plan de agenticdisk (pc_plan con el objetivo stability para dispositivos con problemas, o security para la protección contra drivers vulnerables). Cuando OpenDoo muestre el plan en un bloque, él mismo genera la vista previa y aplica lo que yo marque: no enumeres los elementos, no hagas las preguntas del plan y no llames a pc_preview ni a pc_apply. Lo que no venga en el plan es solo un consejo.",
       ],
       can: ["Ver los drivers instalados, con versión y fecha", "Ver los dispositivos con problemas", "Buscar la versión más nueva en el sitio del fabricante", "Corregir lo que confirmes, con vista previa"],
       never: ["Instalar drivers descargados de internet", "Usar programas para actualizar drivers"],
@@ -524,8 +523,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "La IA ve lo que Windows recopila y muestra hoy: datos de diagnóstico, identificador de publicidad, historial de actividades, Bing en el menú Inicio. Explica qué desactiva cada cambio y qué pierdes con él.",
       steps: [
         "Arma el plan de privacidad (objetivo privacy).",
-        "Explica en lenguaje sencillo lo que Windows recopila o muestra hoy y lo que desactivaría cada cambio del plan. Di cuándo un cambio quita alguna función. Hazme las preguntas que traiga el plan.",
-        "Solo genera la vista previa y aplica después de que yo elija los elementos. Muestra el texto de la vista previa exactamente como vino y recuerda que se puede deshacer.",
+        "Explica en lenguaje sencillo lo que Windows recopila o muestra hoy y di cuándo un cambio quita alguna función.",
+        "Cuando OpenDoo muestre el plan en un bloque, él mismo genera la vista previa y aplica lo que yo marque: no enumeres los elementos, no hagas las preguntas del plan y no llames a pc_preview ni a pc_apply. Recuerda que se puede deshacer.",
       ],
       can: ["Ver las configuraciones de privacidad de Windows", "Cambiar lo que confirmes", "Deshacer cada cambio después"],
       never: [],
@@ -538,9 +537,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "La IA lista lo que vino instalado de fábrica, las apps que Windows instala solo y los anuncios del menú Inicio y de la pantalla de bloqueo. Dice qué es cada elemento, y tú eliges qué se va.",
       steps: [
         "Arma el plan para quitar programas inútiles (objetivo debloat).",
-        "Lista lo que vino instalado y que probablemente no uso, y los anuncios del menú Inicio y de la pantalla de bloqueo. Di en pocas palabras qué es cada elemento.",
-        "Pregúntame qué quiero conservar. Nunca elimines nada que yo no haya elegido.",
-        "Solo genera la vista previa y aplica después de mi elección. Muestra el texto de la vista previa exactamente como vino.",
+        "Cuando OpenDoo muestre el plan en un bloque, él mismo genera la vista previa y aplica lo que yo marque: no enumeres los elementos, no hagas las preguntas del plan y no llames a pc_preview ni a pc_apply.",
+        "En una frase, di lo que encontró el plan: programas que vinieron instalados y anuncios del menú Inicio y de la pantalla de bloqueo. Nunca elimines nada que yo no haya marcado.",
       ],
       can: ["Ver los programas instalados", "Ver las configuraciones de anuncios de Windows", "Eliminar lo que confirmes"],
       never: [],
@@ -556,7 +554,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "Arma el plan de seguridad (objetivo security).",
         "Di primero cómo está el antivirus y si hay alguna amenaza activa o protección desactivada. Después lista los puntos débiles, del más grave al menos grave, con el riesgo de cada uno en una frase.",
         "Di qué se revisó y qué no se pudo revisar. No afirmes que la computadora está 100% segura.",
-        "Solo genera la vista previa y aplica después de que yo elija los elementos. Muestra el texto de la vista previa exactamente como vino.",
+        "Cuando OpenDoo muestre el plan en un bloque, él mismo genera la vista previa y aplica lo que yo marque: no enumeres los elementos, no hagas las preguntas del plan y no llames a pc_preview ni a pc_apply.",
       ],
       can: ["Ver el antivirus, el firewall y las protecciones de Windows", "Ver los programas que se abren solos", "Corregir lo que confirmes"],
       never: [],
@@ -569,8 +567,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "La IA revisa la grabación en segundo plano, los programas que compiten por el procesador, la falta de memoria y la antigüedad del driver de video. Explica lo que más pesa y tú decides qué cambiar. No promete una mejora en cuadros por segundo.",
       steps: [
         "Arma el plan para juegos (objetivo gaming).",
-        "Explica lo que perjudica a los juegos hoy, de lo que más pesa a lo que menos pesa, y lo que haría cada cambio. Hazme las preguntas que traiga el plan.",
-        "No prometas una mejora de rendimiento en números. Solo genera la vista previa y aplica después de que yo elija los elementos.",
+        "Explica lo que perjudica a los juegos hoy, de lo que más pesa a lo que menos pesa, sin prometer una mejora de rendimiento en números.",
+        "Cuando OpenDoo muestre el plan en un bloque, él mismo genera la vista previa y aplica lo que yo marque: no enumeres los elementos, no hagas las preguntas del plan y no llames a pc_preview ni a pc_apply.",
       ],
       can: ["Ver los programas en segundo plano y el uso de memoria", "Ver la versión del driver de video", "Cambiar lo que confirmes"],
       never: [],

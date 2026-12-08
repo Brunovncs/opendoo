@@ -7,7 +7,7 @@ const t = texts({
   es: { cancel: "Cancelar", pending: "Un momento", error: "No funcionó", retry: "Intentar de nuevo", undo: "Deshacer", undoing: "Deshaciendo" },
 });
 
-/** ConfirmMorph com os textos de apoio no idioma do app: os padrões do Arc são fixos em inglês. */
+/** Os textos padrão do ConfirmMorph do Arc são fixos em inglês. */
 export function ConfirmButton(props: ConfirmMorphProps) {
   const s = t();
   return <ConfirmMorph cancelLabel={s.cancel} pendingLabel={s.pending} errorLabel={s.error} retryLabel={s.retry} undoLabel={s.undo} undoingLabel={s.undoing} {...props} />;

@@ -68,7 +68,6 @@ const t = texts({
 
 const caps = [null, 1, 2, 5, 10, 20, 50];
 
-/** A conta OpenRouter da pessoa: entrar pelo navegador, escolher o modelo e o teto do mês. */
 export function OpenRouterSetup({ onDone }: { onDone?: () => void }) {
   const connection = useStoreSelector(s => s.connection);
   const dispatch = useDispatch();
@@ -142,7 +141,6 @@ export function OpenRouterSetup({ onDone }: { onDone?: () => void }) {
   );
 }
 
-/** Os créditos da conta, perguntados ao OpenRouter ao abrir a tela, e o gasto do mês somado pelo OpenDoo. */
 function Credits({ spent }: { spent: number }) {
   const credits = useAsync(openRouterCredits, []);
   const s = t();

@@ -7,16 +7,7 @@ const t = texts({
   es: { notRun: "Cancelado antes de ejecutarse." },
 });
 
-/**
- * O ciclo de vida de uma execução, num lugar só. Ninguém escreve `status` direto: o reducer aplica um evento e
- * esta tabela diz para onde ele leva. Evento que não está na tabela para o estado atual é ignorado.
- *
- *   running --ask--> waiting --answer--> running   (uma confirmação ou um pedido de senha ou de texto: `Run.wait`)
- *   running --finish--> done        running|waiting --fail--> failed
- *   running|waiting --cancel--> cancelled      running|waiting --interrupt--> interrupted (app fechado)
- *   done|failed|cancelled|interrupted --resume--> running   (mensagem de acompanhamento, depois do gate)
- *   blocked: final. A execução nunca começou porque não passou no gate.
- */
+/** Ninguém escreve `status` direto: o reducer aplica um evento e esta tabela diz o destino. */
 export type RunEvent = "ask" | "answer" | "finish" | "fail" | "cancel" | "interrupt" | "resume";
 
 const table: Record<RunStatus, Partial<Record<RunEvent, RunStatus>>> = {
@@ -35,13 +26,9 @@ export function nextStatus(status: RunStatus, event: RunEvent): RunStatus | null
 
 export const isActive = (status: RunStatus) => status === "running" || status === "waiting";
 
-/** Dá para continuar a conversa: a execução terminou de algum jeito, mas não foi barrada pelo gate. */
 export const canResume = (status: RunStatus) => nextStatus(status, "resume") !== null;
 
-/**
- * Garante que todo pedido de ferramenta do modelo tenha uma resposta no histórico. Sem isso, cancelar entre duas
- * ferramentas deixa um `tool_call` órfão, e a próxima mensagem de acompanhamento é recusada pelo servidor.
- */
+/** Cancelar entre ferramentas deixaria um `tool_call` órfão, e o servidor recusaria a próxima mensagem. */
 export function sealHistory(history: ChatMessage[]): ChatMessage[] {
   const answered = new Set(history.flatMap(m => (m.role === "tool" ? [m.tool_call_id] : [])));
   const out: ChatMessage[] = [];

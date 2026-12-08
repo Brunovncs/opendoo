@@ -3,7 +3,6 @@ import { ChevronRight } from "@keyline-icons/react";
 import { tr } from "@/i18n";
 import styles from "./TechDetails.module.css";
 
-/** Comandos, versões e caminhos: fechado por padrão. Quem programa abre; quem não programa nem precisa ver. */
 export function TechDetails({ children, label, className }: { children: ReactNode; label?: string; className?: string }) {
   return (
     <details className={[styles.details, className].filter(Boolean).join(" ")}>

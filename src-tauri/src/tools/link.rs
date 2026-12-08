@@ -1,9 +1,4 @@
-//! Links suspeitos, em dois passos. `link_inspect` só analisa o endereço (domínio, letras de outros alfabetos,
-//! encurtadores, IP no lugar do nome, porta, terminação) e a idade do domínio no registro público (rdap.org), sem
-//! contatar o site nem resolver o nome dele: um golpista pode pôr um código por vítima no link e saber quem clicou.
-//! `link_visit` visita de verdade, como um navegador sem JavaScript nem cookies, e por isso não é de leitura: o dono
-//! do site fica sabendo da visita. Ela recusa endereços da rede local (a página do roteador, a impressora) em cada
-//! redirecionamento.
+//! `link_inspect` não contata o site: um golpista pode pôr um código por vítima no link.
 
 use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr},
@@ -17,11 +12,9 @@ use super::{UrlArgs, arg_str, days_from_civil, parse_args, required};
 
 const PAGE_CAP: usize = 200 * 1024;
 const MAX_REDIRECTS: usize = 5;
-/// O tempo da visita inteira, com todos os redirecionamentos.
 const VISIT_BUDGET: Duration = Duration::from_secs(20);
 const HOP_TIMEOUT: Duration = Duration::from_secs(8);
 
-/// Sufixos com dois níveis em que o domínio registrado tem três partes (`loja.com.br`, não `com.br`).
 const SECOND_LEVEL: &[&str] = &[
     "com.br", "net.br", "org.br", "gov.br", "edu.br", "app.br", "art.br", "blog.br", "dev.br", "eco.br", "emp.br", "eng.br", "esp.br", "etc.br", "far.br",
     "ind.br", "inf.br", "jus.br", "leg.br", "log.br", "med.br", "mil.br", "mp.br", "nom.br", "ong.br", "rec.br", "srv.br", "tec.br", "tur.br", "tv.br",
@@ -30,10 +23,9 @@ const SECOND_LEVEL: &[&str] = &[
     "com.es", "com.cn", "com.tr", "co.in", "co.kr", "com.sg", "com.hk",
 ];
 
-/// Domínios que só órgãos conferidos conseguem registrar: ninguém registra um deles para imitar uma marca.
+/// Só órgãos conferidos registram: ninguém registra um deles para imitar uma marca.
 const VERIFIED_SUFFIXES: &[&str] = &["gov.br", "jus.br", "leg.br", "mil.br", "mp.br", "edu.br", "def.br"];
 
-/// Encurtadores: o destino de verdade fica escondido atrás deles.
 const SHORTENERS: &[&str] = &[
     "bit.ly",
     "bitly.com",
@@ -66,13 +58,11 @@ const SHORTENERS: &[&str] = &[
     "wa.me",
 ];
 
-/// Terminações baratas ou gratuitas, muito usadas em golpes (e .zip e .mov, que parecem nome de arquivo).
 const RISKY_TLDS: &[&str] = &[
     "zip", "mov", "top", "xyz", "icu", "click", "gq", "tk", "ml", "cf", "ga", "work", "loan", "buzz", "rest", "cam", "sbs", "cfd", "bond", "lol", "monster",
     "quest", "cyou", "beauty", "hair", "mom", "skin", "autos", "boats", "pics",
 ];
 
-/// Marcas que golpistas imitam: (como aparece no endereço, nome, domínios oficiais).
 const BRANDS: &[(&str, &str, &[&str])] = &[
     ("itau", "Itaú", &["itau.com.br", "itau.com"]),
     ("bradesco", "Bradesco", &["bradesco.com.br"]),
@@ -110,7 +100,6 @@ const BRANDS: &[(&str, &str, &[&str])] = &[
     ("icloud", "iCloud", &["icloud.com", "apple.com"]),
 ];
 
-/// O domínio que alguém registrou, a parte que importa para saber de quem é o site.
 pub fn registrable_domain(host: &str) -> String {
     // Sem o "www.": senão "www.gov.br" (gov.br é sufixo) contaria como outro site que "gov.br".
     let host = host.trim_end_matches('.').to_lowercase();
@@ -151,7 +140,6 @@ fn parse_web_url(raw: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-/// "2015-03-04T12:00:00Z" → dias até hoje.
 fn age_days(date: &str) -> Option<i64> {
     let mut parts = date.get(..10)?.split('-');
     let (y, m, d) = (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
@@ -159,7 +147,6 @@ fn age_days(date: &str) -> Option<i64> {
     Some(today - days_from_civil(y, m, d))
 }
 
-/// Punycode (RFC 3492): "80ak6aa92e" → "аррӏе". O que vem depois do `xn--` de um nome com letras de fora do ASCII.
 fn punycode_decode(input: &str) -> Option<String> {
     const BASE: u32 = 36;
     const TMIN: u32 = 1;
@@ -219,7 +206,6 @@ fn punycode_decode(input: &str) -> Option<String> {
     Some(output.into_iter().collect())
 }
 
-/// O nome com as letras de verdade (os pedaços `xn--` decodificados).
 fn unicode_host(host: &str) -> String {
     host.split('.')
         .map(|label| match label.strip_prefix("xn--").and_then(punycode_decode) {
@@ -230,7 +216,6 @@ fn unicode_host(host: &str) -> String {
         .join(".")
 }
 
-/// A letra latina com que uma letra se parece (cirílico, grego, acentos), ou ela mesma.
 fn lookalike(c: char) -> char {
     match c {
         'а' | 'α' | 'ɑ' | 'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
@@ -267,8 +252,6 @@ fn is_cyrillic_or_greek(c: char) -> bool {
     ('\u{0370}'..='\u{03FF}').contains(&c) || ('\u{0400}'..='\u{052F}').contains(&c)
 }
 
-/// Um endereço IP que é da internet de verdade: não é da rede local, do próprio computador, de link local, da
-/// faixa das operadoras (CGNAT) nem reservado.
 fn is_public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {
@@ -309,13 +292,11 @@ fn is_public(ip: IpAddr) -> bool {
     }
 }
 
-/// Nomes que só existem dentro de casa ou da empresa.
 fn is_local_name(host: &str) -> bool {
     let host = host.trim_end_matches('.').to_lowercase();
     !host.contains('.') || [".local", ".lan", ".home", ".internal", ".home.arpa", ".localdomain", ".corp", ".localhost"].iter().any(|s| host.ends_with(s))
 }
 
-/// O que dá para saber só olhando o endereço, sem contatar ninguém.
 struct Analysis {
     host: String,
     unicode: Option<String>,
@@ -455,7 +436,6 @@ fn analyze(url: &Url) -> Analysis {
         ));
     }
     if !VERIFIED_SUFFIXES.iter().any(|s| domain == *s || domain.ends_with(&format!(".{s}"))) {
-        // Cada pedaço do nome (separado por ponto, hífen ou número), com as letras imitadas trocadas pelas comuns.
         let skeleton: String = unicode_host(&host).chars().map(lookalike).collect();
         let tokens: Vec<&str> = skeleton.split(|c: char| !c.is_ascii_alphabetic()).filter(|t| !t.is_empty()).collect();
         let joined = skeleton.replace(['.', '-'], "");
@@ -486,8 +466,7 @@ fn analyze(url: &Url) -> Analysis {
     out
 }
 
-/// Registro do domínio pelo RDAP (o sucessor do whois), via rdap.org, que encaminha para o registro certo
-/// (registro.br para .br, Verisign para .com...). Fala só com os registros, nunca com o site.
+/// RDAP via rdap.org: fala só com os registros, nunca com o site.
 async fn rdap(client: &reqwest::Client, domain: &str) -> Value {
     let resp = match client.get(format!("https://rdap.org/domain/{domain}")).header("accept", "application/rdap+json").send().await {
         Ok(r) => r,
@@ -514,7 +493,6 @@ async fn rdap(client: &reqwest::Client, domain: &str) -> Value {
         data["events"].as_array().into_iter().flatten().find(|e| e["eventAction"] == action).and_then(|e| e["eventDate"].as_str()).map(str::to_owned)
     };
     let registered = event("registration");
-    // O nome do registrador fica num vCard ("fn") dentro da entidade com o papel "registrar".
     let registrar = data["entities"]
         .as_array()
         .into_iter()
@@ -558,7 +536,6 @@ fn short_error(e: &reqwest::Error) -> String {
     }
 }
 
-/// O `<title>` da página, sem tags nem espaços extras.
 fn page_title(html: &str) -> Option<String> {
     let lower = html.to_lowercase();
     let start = lower.find("<title")?;
@@ -615,9 +592,7 @@ pub fn inspect(args: &Value) -> Result<Value, String> {
     }))
 }
 
-/// Os endereços de um site, só se todos forem da internet de verdade. Um nome que resolve para a rede local (o
-/// roteador, a impressora, o próprio computador) é recusado antes de qualquer conexão. O erro diz se a recusa foi
-/// por ser da rede local.
+/// Um nome que resolve para a rede local é recusado antes de qualquer conexão.
 async fn public_addrs(url: &Url) -> Result<Vec<SocketAddr>, (String, bool)> {
     let not_found = || {
         let reason = tr!(
@@ -663,8 +638,7 @@ struct Visit {
     blocked_local: bool,
 }
 
-/// Segue o link salto a salto (no máximo 5), conferindo os endereços de cada salto e prendendo a conexão a eles,
-/// para o nome não trocar de endereço entre a conferência e a conexão.
+/// Prende a conexão aos endereços conferidos: o nome não troca de endereço no meio.
 async fn follow(start: &Url) -> Visit {
     let started = Instant::now();
     let mut out = Visit::default();
@@ -818,7 +792,6 @@ pub fn visit(args: &Value) -> Result<Value, String> {
             format!("O link redireciona para outro site: começa em {begin} e termina em {end}."),
             format!("El enlace redirige a otro sitio: empieza en {begin} y termina en {end}.")
         ));
-        // O destino de verdade também passa pela análise do endereço (um encurtador escondendo um golpe).
         if let Some(u) = &page.final_url {
             signals.extend(
                 analyze(u)
@@ -929,7 +902,6 @@ mod tests {
         let router = analyze(&parse_web_url("http://192.168.0.1/admin").unwrap());
         assert!(router.local && router.signals.iter().any(|s| s.contains("router")));
         assert!(analyze(&parse_web_url("http://roteador.local").unwrap()).local);
-        // Sites oficiais não acusam imitação.
         for ok in [
             "https://www.itau.com.br",
             "https://login.caixa.gov.br",

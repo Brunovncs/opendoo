@@ -176,7 +176,6 @@ const t = texts({
   },
 });
 
-/** O que está marcado: uma IA de conta, ou outro jeito de rodar (IA local, OpenRouter, chave de API). */
 type SetupChoice = { kind: "agent"; id: AgentId } | { kind: "mode"; mode: ProviderMode };
 
 const modeIcons: Record<ProviderMode, ReactNode> = {
@@ -190,10 +189,7 @@ const more = agents.filter(a => !a.featured);
 
 const steps: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
-/**
- * Como num grupo de rádios nativo: Tab entra e sai do grupo de uma vez (só o cartão marcado é parada), e as setas,
- * Home e End movem o foco e já escolhem.
- */
+/** Grupo de rádios: Tab entra e sai de uma vez; setas, Home e End movem o foco e escolhem. */
 function radioKeys(event: KeyboardEvent<HTMLDivElement>) {
   const radios = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'));
   const at = radios.indexOf(document.activeElement as HTMLElement);
@@ -206,17 +202,9 @@ function radioKeys(event: KeyboardEvent<HTMLDivElement>) {
   radios[next]!.click();
 }
 
-/**
- * Escolher e conectar a IA que vai rodar as ações. A pergunta é pela conta que a pessoa já tem (ChatGPT, Gemini,
- * Claude); o programa que roda por trás aparece pequeno, como "via Codex". Embaixo, os passos da escolhida.
- * `extraModes` põe outros jeitos de rodar em "Mais opções" (a tela de configuração usa; as opções têm o próprio
- * seletor).
- */
 export function AgentSetup({ onDone, extraModes = [] }: { onDone?: () => void; extraModes?: ProviderMode[] }) {
-  // Só a escolha inicial: a tela não precisa renderizar de novo a cada mudança da conexão.
   const [choice, setChoice] = useState<SetupChoice>(() => ({ kind: "agent", id: store().get().connection.external.agent }));
   const selected: string = choice.kind === "agent" ? choice.id : choice.mode;
-  // "Não tenho nenhuma": o Gemini, com a explicação do plano grátis no painel.
   const [free, setFree] = useState(false);
   const moreList = useDisclosure(more.some(a => a.id === selected));
   const { found, error } = useAgentScan();
@@ -225,10 +213,8 @@ export function AgentSetup({ onDone, extraModes = [] }: { onDone?: () => void; e
   const pick = (next: SetupChoice) => {
     setChoice(next);
     setFree(false);
-    // Quem chega a um de "Mais opções" por um link (o "sem conta nenhuma") vê o cartão marcado.
     if (next.kind === "mode" || !featured.some(a => a.id === next.id)) moreList.setOpen(true);
   };
-  // A parada do Tab de cada grupo: o cartão marcado, ou o primeiro se a escolha está no outro grupo.
   const moreIds: string[] = [...more.map(a => a.id), ...extraModes];
   const tabStop = (ids: string[], id: string) => (ids.includes(selected) ? selected === id : ids[0] === id);
   const card = (a: AgentInfo, index: number, big = false) => (
@@ -406,7 +392,7 @@ function AgentConnect({ agent, free, onDone }: { agent: AgentInfo; free: boolean
   const { status, checking, refresh, signIn, startSignIn, cancelSignIn, install, startInstall, cancelInstall, uninstall } = useAgentStatus(agent.id);
   const ext = connection.external;
   const installed = status?.installed ?? false;
-  // O login venceu numa execução: o programa ainda diz que está conectado, mas só entrar de novo resolve.
+  // O login venceu: o programa ainda diz que está conectado, mas só entrar de novo resolve.
   const expired = ext.expired === agent.id;
   const signedIn = agent.signIn === null ? installed : status?.signedIn === true && !expired;
   const ready = installed && signedIn;
@@ -414,8 +400,6 @@ function AgentConnect({ agent, free, onDone }: { agent: AgentInfo; free: boolean
   const installing = install.phase === "running";
   const chosenModel = ext.models?.[agent.id];
 
-  // A IA ativa saiu da conta (ou o programa foi removido) desde a última conferência: as conversas ficam barradas até
-  // a pessoa entrar de novo. E quem entrou de novo volta a valer.
   useEffect(() => {
     if (!status || checking || ext.agent !== agent.id) return;
     if (status.signedIn === null && agent.signIn !== null) return;
@@ -426,7 +410,6 @@ function AgentConnect({ agent, free, onDone }: { agent: AgentInfo; free: boolean
     }
   }, [status, checking, ready, agent.id, agent.signIn, ext, dispatch]);
 
-  // Primeira vez com a lista de modelos: fica o sugerido. Um escolhido que a conta não oferece mais também troca.
   useEffect(() => {
     if (!status?.models.length) return;
     if (chosenModel && status.models.some(m => m.id === chosenModel)) return;
@@ -441,7 +424,6 @@ function AgentConnect({ agent, free, onDone }: { agent: AgentInfo; free: boolean
   const signInAgain = async (api?: boolean) => {
     if (await startSignIn(api)) clearExpired();
   };
-  // "Já entrei": quem entrou pelo próprio programa também volta a valer. Se não entrou, a próxima execução avisa de novo.
   const refreshAfterSignIn = () => {
     clearExpired();
     void refresh();
@@ -618,7 +600,6 @@ function SignIn({
   );
 }
 
-/** Ainda não preparado: o OpenDoo baixa o programa oficial. Instalar por conta própria fica nos detalhes técnicos. */
 function InstallChoice({ agent, install, checking, onInstall, onRefresh }: { agent: AgentInfo; install: InstallState; checking: boolean; onInstall: () => void; onRefresh: () => void }) {
   const failed = install.phase === "failed";
   const s = t();
@@ -658,7 +639,6 @@ function InstallChoice({ agent, install, checking, onInstall, onRefresh }: { age
   );
 }
 
-/** Quanto falta, sem megabytes nem fases: para a pessoa, é uma conexão sendo preparada. */
 function installProgress(event: InstallEvent | null): number {
   switch (event?.phase) {
     case undefined:
@@ -688,7 +668,6 @@ function InstallProgress({ agent, install, onCancel }: { agent: AgentInfo; insta
   );
 }
 
-/** Já preparado. Versão, atualizar e remover a cópia do OpenDoo ficam nos detalhes técnicos; a cópia da pessoa, o OpenDoo não mexe. */
 function Installed({ agent, version, managed, install, onUpdate, onRemove }: { agent: AgentInfo; version: string | null; managed: boolean; install: InstallState; onUpdate: () => void; onRemove: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const s = t();

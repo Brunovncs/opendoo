@@ -75,7 +75,6 @@ const t = texts({
 
 type Key = keyof ReturnType<typeof t>;
 
-/** Um rótulo que é lido no idioma de agora, para as listas de opções que as telas importam prontas. */
 const option = (value: string, key: Key) => ({
   value,
   get label() {
@@ -89,7 +88,6 @@ export interface LocalRuntime {
   defaultUrl: string;
   requires: string;
   how: string;
-  /** Como ligar o servidor, quando o OpenDoo não encontra o programa. */
   start: string;
 }
 
@@ -127,16 +125,14 @@ export const localRuntimes: [LocalRuntime, ...LocalRuntime[]] = [
 export const localById = new Map(localRuntimes.map(r => [r.id, r]));
 
 export interface RecommendedModel {
-  /** Identificador no catálogo do LM Studio, usado para baixar. */
   download: string;
-  /** Trecho do nome que indica que o modelo já está baixado (qualquer versão). */
   match: string;
   name: string;
   sizeGb: number;
   why: string;
 }
 
-/** Modelos indicados para o OpenDoo, do mais forte ao mais leve. Pesquisa de 08/11/2026. */
+/** Do mais forte ao mais leve. Pesquisa de 08/11/2026. */
 export const recommendedModels: RecommendedModel[] = [
   { download: "qwen/qwen3.6-35b-a3b", match: "qwen3.6-35b-a3b", name: "Qwen3.6 35B A3B", sizeGb: 20.4, get why() { return t().qwen36Why; } },
   { download: "google/gemma-4-26b-a4b-qat", match: "gemma-4-26b-a4b", name: "Gemma 4 26B A4B QAT", sizeGb: 15.6, get why() { return t().gemma26Why; } },
@@ -149,7 +145,6 @@ export type Fit = { tone: "success" | "warning" | "danger"; label: string };
 
 const GB = 1024 ** 3;
 
-/** Se um modelo deste tamanho roda bem aqui, pela memória de vídeo e pela RAM. */
 export function fitFor(sizeBytes: number, vramBytes: number, ramBytes: number): Fit {
   const needs = sizeBytes + 1.5 * GB;
   if (vramBytes > 0 && needs <= vramBytes * 0.95) return { tone: "success", label: t().fitsGpu };

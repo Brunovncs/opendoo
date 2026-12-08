@@ -3,7 +3,6 @@ import type { AgentId } from "./agents";
 
 export type ExecMode = "external" | "local" | "openrouter" | "byok";
 export type ByokProvider = "anthropic" | "openai" | "google";
-/** Quem atende um modelo na nuvem: o OpenRouter (pelo login) ou o provedor da chave da pessoa. */
 export type CloudProvider = ByokProvider | "openrouter";
 export type LocalRuntimeId = "lmstudio" | "ollama";
 
@@ -43,7 +42,7 @@ const t = texts({
   },
 });
 
-/** O primeiro é o padrão: a IA da conta que a pessoa já tem. Os textos são getters, no idioma de cada leitura. */
+/** O primeiro é o padrão. Textos em getters, no idioma de cada leitura. */
 export const modes: ModeInfo[] = [
   {
     id: "external",

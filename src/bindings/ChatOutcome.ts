@@ -2,17 +2,4 @@
 import type { FailCause } from "./FailCause";
 import type { ToolCall } from "./ToolCall";
 
-export type ChatOutcome = { content: string, reasoning: string, toolCalls: Array<ToolCall>, finishReason: string | null, promptTokens: number | null, completionTokens: number | null, reasoningTokens: number | null, 
-/**
- * Tempo até o primeiro token, em milissegundos.
- */
-ttftMs: number | null, elapsedMs: number, cancelled: boolean, 
-/**
- * Custo do pedido em dólares, quando o provedor informa (o OpenRouter manda em `usage.cost`).
- */
-costUsd: number | null, 
-/**
- * A resposta não chegou inteira: cortada no limite de tokens (`cutOff`), barrada pela moderação (`moderation`)
- * ou com a conexão fechada no meio (`interrupted`).
- */
-cause?: FailCause, };
+export type ChatOutcome = { content: string, reasoning: string, toolCalls: Array<ToolCall>, finishReason: string | null, promptTokens: number | null, completionTokens: number | null, reasoningTokens: number | null, ttftMs: number | null, elapsedMs: number, cancelled: boolean, costUsd: number | null, cause?: FailCause, };

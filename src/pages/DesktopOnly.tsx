@@ -18,10 +18,6 @@ const t = texts({
   },
 });
 
-/**
- * O OpenDoo roda as ações no computador da pessoa (agentes, IA local, MCPs, cofre de senhas): no navegador nada disso
- * existe, e em vez de fingir a tela diz onde abrir.
- */
 export function DesktopOnly() {
   const s = t();
   return (

@@ -10,10 +10,6 @@ const tableDivider = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 const startsBlock = (line: string) =>
   bullet.test(line) || numbered.test(line) || heading.test(line) || fence.test(line) || rule.test(line) || quote.test(line) || tableRow.test(line);
 
-/**
- * Um bloco do Markdown: `start` é a linha onde ele começa (a chave estável enquanto o texto cresce no streaming) e
- * `source`, as linhas que ele ocupou. O resto sai dessas linhas: mesmo `kind` e mesmo `source`, mesmo desenho.
- */
 export type MarkdownBlock = { start: number; source: string } & (
   | { kind: "preview"; code: string }
   | { kind: "code"; code: string }
@@ -27,13 +23,11 @@ export type MarkdownBlock = { start: number; source: string } & (
 
 type Body = MarkdownBlock extends infer B ? (B extends unknown ? Omit<B, "start" | "source"> : never) : never;
 
-/** Separa o texto em blocos, sem desenhar nada: quem desenha (Markdown.tsx) memoriza cada um pela linha de começo. */
 export function splitBlocks(text: string): MarkdownBlock[] {
   const lines = text.replace(/\r/g, "").split("\n");
   const out: MarkdownBlock[] = [];
   let i = 0;
   const push = (start: number, body: Body) => out.push({ start, source: lines.slice(start, i).join("\n"), ...body } as MarkdownBlock);
-  // Fora do texto vale como linha vazia: os laços abaixo já param em `lines.length`.
   const at = (n: number) => lines[n] ?? "";
   while (i < lines.length) {
     const line = at(i);
@@ -49,7 +43,6 @@ export function splitBlocks(text: string): MarkdownBlock[] {
       while (i < lines.length && !at(i).trim().startsWith(mark)) code.push(at(i++));
       i++;
       if (isToolPreview(code)) {
-        // A prévia em inglês que uma ferramenta devolveu, copiada pelo modelo: fica guardada, junto com as seguintes.
         const previews = [dedent(code).join("\n")];
         let next = i;
         while (next < lines.length && !at(next).trim()) next++;
@@ -67,7 +60,7 @@ export function splitBlocks(text: string): MarkdownBlock[] {
         push(start, { kind: "preview", code: previews.join("\n\n") });
         continue;
       }
-      // Durante o streaming a cerca ainda não fechou: o bloco aparece mesmo assim, sem as crases.
+      // Durante o streaming a cerca ainda não fechou: o bloco aparece mesmo assim.
       push(start, { kind: "code", code: dedent(code).join("\n") });
       continue;
     }
@@ -135,5 +128,4 @@ function cells(line: string): string[] {
     .map(c => c.trim());
 }
 
-/** A prévia que uma ferramenta devolve em inglês ("agenticdisk will make these changes: ..."), com comandos dentro. */
 const isToolPreview = (code: string[]) => /will make these changes|nothing else is touched/i.test(code.join("\n"));

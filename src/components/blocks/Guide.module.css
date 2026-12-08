@@ -1,4 +1,3 @@
-/* Blocos de usar: o cartão é o dos outros blocos (Card, em Blocks.tsx). */
 .caption {
   color: var(--text-muted);
   font-size: var(--text-xs);
@@ -9,7 +8,6 @@
   font-size: var(--text-xs);
 }
 
-/* Passos */
 .steps {
   display: grid;
   margin: 0;
@@ -83,14 +81,12 @@
   gap: var(--space-2);
 }
 
-/* Próxima ação: um cartão de NextCard.tsx para cada uma. */
 .next {
   display: grid;
   gap: var(--space-3);
   max-width: var(--conv-card-max);
 }
 
-/* Arquivos encontrados */
 .found {
   display: grid;
   margin: 0;

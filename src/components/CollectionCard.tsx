@@ -32,10 +32,8 @@ const t = texts({
   },
 });
 
-/** Só o que existe no catálogo conta: um id que saiu do OpenDoo não aparece, não é instalado e não entra no total. */
 const collectionActions = (collection: Collection) => collection.actionIds.map(id => actionById.get(id)).filter((a): a is Action => a !== undefined);
 
-/** Adiciona as ações da coleção que faltam; com todas já adicionadas, fica desligado e diz isso. */
 export function AddCollectionButton({ collection, variant = "primary", size }: { collection: Collection; variant?: "primary" | "secondary"; size?: "sm" }) {
   const installedById = useStoreSelector(s => s.installed);
   const items = collectionActions(collection);

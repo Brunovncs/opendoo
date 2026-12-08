@@ -32,10 +32,6 @@ const t = texts({
   },
 });
 
-/**
- * As novidades de uma ou mais versões. Abre sozinha uma vez depois de atualizar (`from` é a versão anterior) e também
- * pela barra de atualização, antes de baixar. Com mais de uma versão, cada uma ganha o seu título.
- */
 export function WhatsNew({
   open,
   onOpenChange,
@@ -49,7 +45,6 @@ export function WhatsNew({
   version: string;
   from?: string;
   releases: Release[];
-  /** O botão principal, para as novidades de uma versão que ainda não foi instalada ("Atualizar"). */
   action?: { label: string; onClick: () => void };
 }) {
   const s = t();

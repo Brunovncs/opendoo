@@ -21,7 +21,6 @@
   user-select: none;
 }
 
-/* O programa por trás da marca, num ladrilho pequeno no canto de baixo. */
 .program {
   position: absolute;
   right: calc(var(--size, 44px) * -0.14);
@@ -42,7 +41,6 @@
   height: 72%;
 }
 
-/* Halo na cor da marca. Fica atrás do ladrilho e respira devagar enquanto o agente está conectado. */
 .logo::before {
   position: absolute;
   z-index: -1;
@@ -59,7 +57,6 @@
   animation: breathe 3.2s var(--ease-standard) infinite;
 }
 
-/* Trabalhando: um anel gira em volta do ladrilho. */
 .logo[data-busy="true"]::after {
   position: absolute;
   inset: -3px;

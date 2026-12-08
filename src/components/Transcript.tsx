@@ -133,7 +133,7 @@ const t = texts({
   },
 });
 
-/** O sufixo de um passo recusado, em qualquer idioma: a execução pode ter sido gravada em outro. */
+/** Em qualquer idioma: a execução pode ter sido gravada em outro. */
 const notAllowedSuffixes = ["(não permitido)", "(not allowed)", "(no permitido)"];
 
 export function Transcript({ run }: { run: Run }) {
@@ -156,7 +156,6 @@ export function Transcript({ run }: { run: Run }) {
 
 type StepMessage = Extract<RunMessage, { kind: "step" }>;
 
-/** Buscas seguidas de um agente viram um grupo só ("Pesquisou na web 10 vezes"); uma busca sozinha fica como passo. */
 function grouped(messages: RunMessage[]): (RunMessage | [StepMessage, ...StepMessage[]])[] {
   const out: (RunMessage | [StepMessage, ...StepMessage[]])[] = [];
   for (const m of messages) {
@@ -168,14 +167,9 @@ function grouped(messages: RunMessage[]): (RunMessage | [StepMessage, ...StepMes
   return out;
 }
 
-/**
- * Passos internos do OpenDoo que não dizem nada à pessoa: conferir a lista de MCPs e a recusa que obriga o modelo a
- * explicar antes de mudar algo (execuções antigas ainda guardam essa recusa como passo).
- */
 const internal = (m: RunMessage) =>
   (m.kind === "step" && m.tool?.source === "opendoo" && (m.tool.name === "mcp_list_installed" || m.label.startsWith("Pedi para explicar"))) || isInternalStep(m);
 
-/** O começo de uma narração de passo: "Vou...", "Agora vou...", "Deixa eu...", "Primeiro, vou...", "Now let me...", "Ahora voy a...". */
 const narrationStart =
   /^(?:(?:agora|primeiro|antes|depois|em seguida|então|certo|ok|beleza|perfeito|ótimo|now|first|next|then|okay|alright|great|ahora|primero|luego|después|entonces|bien|vale|perfecto|genial)[,!.]?\s+)?(?:vou|irei|deixa eu|deixe-me|deixe eu|vamos|estou indo|let me|let's|i'll|i will|i'm going to|voy a|déjame)\b/i;
 
@@ -184,17 +178,12 @@ const isNarration = (text: string) => {
   return line.length < 180 && !line.includes("\n") && narrationStart.test(line);
 };
 
-/**
- * Some também a frase curta que o modelo escreve logo antes de chamar uma ferramenta ("Agora vou montar o plano:"):
- * o passo já aparece na tela, e modelos locais narram mesmo com a instrução de não narrar. Só some o que tem cara de
- * narração; uma resposta curta de verdade ("Não achei nenhum duplicado") fica, e a última mensagem sempre fica.
- */
+/** Modelos locais narram mesmo instruídos a não narrar; a última mensagem sempre fica. */
 function shown(messages: RunMessage[]): RunMessage[] {
   const kept = messages.filter(m => !internal(m));
   return kept.filter((m, i) => !(m.kind === "agent" && !m.streaming && i < kept.length - 1 && kept[i + 1]?.kind === "step" && isNarration(m.text)));
 }
 
-/** Memorizada: durante o streaming só a última mensagem muda, e as anteriores (Markdown, blocos) não renderizam de novo. */
 const MessageView = memo(function MessageView({ message, runId }: { message: RunMessage; runId: string }) {
   switch (message.kind) {
     case "prompt":
@@ -221,7 +210,7 @@ const MessageView = memo(function MessageView({ message, runId }: { message: Run
     case "input":
       return <InputMessageView message={message} runId={runId} />;
     case "visual":
-      // Mensagens antigas, de antes dos blocos ficarem no passo: só os de ler; um de usar precisa do passo que o montou.
+      // Mensagens antigas: só os blocos de ler; um de usar precisa do passo que o montou.
       return isUseVisual(message.visual) ? null : <VisualView visual={message.visual} />;
     case "suggestions":
       return <SuggestionsView actionIds={message.actionIds} />;
@@ -239,10 +228,6 @@ const MessageView = memo(function MessageView({ message, runId }: { message: Run
   }
 });
 
-/**
- * Um erro com a ação que resolve (só no último, com a conversa parada: um botão velho no meio da conversa confunde) e,
- * nos detalhes técnicos, a referência do erro e o diagnóstico para copiar.
- */
 function ErrorView({ message, runId }: { message: Extract<RunMessage, { kind: "error" }>; runId: string }) {
   const last = useStoreSelector(state => {
     const run = state.runs.find(r => r.id === runId);
@@ -287,7 +272,6 @@ function ErrorView({ message, runId }: { message: Extract<RunMessage, { kind: "e
 
 type FixLabel = "retry" | Exclude<ErrorFix, { kind: "retry" }>["label"];
 
-/** Para onde leva o botão de um aviso de limite: conectar uma IA, ou as configurações. */
 const ctaRoute: Record<LimitCta, Route> = { connect: { name: "connect" }, settings: { name: "settings" } };
 
 function PromptView({ text }: { text: string }) {
@@ -303,7 +287,6 @@ function PromptView({ text }: { text: string }) {
   );
 }
 
-/** A pessoa está escrevendo em algum campo: um cartão novo não tira o cursor de lá. */
 function typingElsewhere(): boolean {
   const el = document.activeElement;
   if (!(el instanceof HTMLElement) || el === document.body) return false;
@@ -405,13 +388,10 @@ function ApprovalView({ message, runId }: { message: Extract<RunMessage, { kind:
   );
 }
 
-/**
- * Um item do cartão. "Título curto: efeito [Pede reiniciar]" (o formato pedido ao agente) vira título, efeito numa
- * linha e selos; um item sem esse formato aparece inteiro. Caminhos ("C:\Users") não são cortados nos dois-pontos.
- */
 function approvalItemParts(label: string): { title: string; effect?: string; tags: string[] } {
   const tags: string[] = [];
-  const text = label.replace(/\s*\[([^\]]{2,32})\]/g, (_, tag: string) => {
+  const named = label.replace(/`([^`\n]+)`/g, (_, path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path);
+  const text = named.replace(/\s*\[([^\]]{2,32})\]/g, (_, tag: string) => {
     tags.push(tag.trim());
     return "";
   }).trim();
@@ -423,7 +403,6 @@ function approvalItemParts(label: string): { title: string; effect?: string; tag
 function ApprovalItem({ label, meta }: { label: string; meta?: string }) {
   const parts = approvalItemParts(label);
   const { title, tags } = parts;
-  // Uma descrição longa (para que serve cada ferramenta) fica embaixo do nome, não espremida à direita.
   const below = meta && meta.length > 40 ? meta : undefined;
   const side = below ? undefined : meta;
   const effectText = [parts.effect, below].filter(Boolean).join(" ");
@@ -472,7 +451,7 @@ function ThinkingView({ message }: { message: Extract<RunMessage, { kind: "think
   );
 }
 
-/** Execuções antigas guardaram o título em inglês que o MCP anuncia; o rótulo traduzido do catálogo vale mais. */
+/** Execuções antigas guardaram o título em inglês do MCP; o rótulo do catálogo vale mais. */
 function stepLabel(label: string, tool?: ToolTrace): string {
   if (tool?.source !== "mcp") return label;
   const known = argLabel(tool.name, tool.args) ?? mcps.find(m => m.labels?.[tool.name])?.labels?.[tool.name];
@@ -515,7 +494,6 @@ function StepView({ message, runId }: { message: StepMessage; runId: string }) {
   );
 }
 
-/** Execuções antigas guardaram o erro cru do agente, em inglês; uma busca que falhou "não respondeu". */
 function failureText(detail: string, search: boolean): string {
   if (search && isTechnicalError(detail)) return t().noAnswer;
   return lang() !== "en" && isTechnicalError(detail) ? t().failedPlain : detail;
@@ -550,7 +528,6 @@ function SearchGroup({ steps }: { steps: StepMessage[] }) {
   );
 }
 
-/** A linha do passo abre o pedido e a resposta da ferramenta; abrir não desenha de novo os blocos que vêm embaixo. */
 function ToolStepRow({ message, tool, icon }: { message: StepMessage; tool: ToolTrace; icon: ReactNode }) {
   const { open, buttonProps, panelProps } = useDisclosure();
   const hasArgs = Boolean(tool.args && typeof tool.args === "object" && Object.keys(tool.args).length > 0);

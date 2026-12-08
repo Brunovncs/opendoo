@@ -8,11 +8,6 @@ const order = (i: number) => ({ "--i": i }) as CSSProperties;
 const TOP = parallelPaths(curves.top, 3, 22);
 const BOTTOM = parallelPaths(curves.bottom, 2, 24);
 
-/**
- * As linhas da marca como fundo: três subindo num canto, duas ondulando embaixo. "draw" se desenha uma vez (telas que
- * abrem uma vez), "flow" corre sem parar (esperas), "still" fica parada. A primeira linha é baunilha e as outras
- * grafite; com `tone="quiet"`, todas grafite e bem apagadas, para telas de uso diário.
- */
 export function BrandLines({ motion, tone = "mixed", corner = "left", only, className }: { motion: "draw" | "flow" | "still"; tone?: "mixed" | "quiet"; corner?: "left" | "right"; only?: "top"; className?: string }) {
   return (
     <svg
@@ -28,12 +23,11 @@ export function BrandLines({ motion, tone = "mixed", corner = "left", only, clas
   );
 }
 
-/** O símbolo do OpenDoo, decorativo: o nome vem escrito ao lado. */
+/** Decorativo: o nome vem escrito ao lado. */
 export function BrandMark({ className }: { className?: string }) {
   return <span className={cx(styles.mark, className)} aria-hidden="true" />;
 }
 
-/** "Trabalhando": o texto parado e, embaixo, duas linhas onduladas correndo. Substitui o texto piscando. */
 export function WorkingLine({ label }: { label: string }) {
   return (
     <span className={styles.working}>
@@ -47,7 +41,6 @@ export function WorkingLine({ label }: { label: string }) {
 
 const WAVE = { width: 113, height: 18, period: 36, min: 4, max: 14 };
 
-/** Uma senoide em que cada meia onda (um pico ou um vale) tem a sua altura. */
 function wavePath(heights: number[]): string {
   const mid = WAVE.height / 2;
   const points: string[] = [];
@@ -60,10 +53,6 @@ function wavePath(heights: number[]): string {
 
 const randomWave = () => wavePath(Array.from({ length: Math.ceil(WAVE.width / (WAVE.period / 2)) }, () => WAVE.min + Math.random() * (WAVE.max - WAVE.min)));
 
-/**
- * O agente trabalhando, em cima do campo de texto: uma senoide baunilha fina e curta que se desenha e some. A cada volta
- * os picos e vales ganham alturas novas, sorteadas quando a linha está toda apagada.
- */
 export function LoadingWave({ className }: { className?: string }) {
   const [d, setD] = useState(randomWave);
   return (
@@ -75,7 +64,6 @@ export function LoadingWave({ className }: { className?: string }) {
 
 const KEYS = [14, 13, 12, 11].flatMap((count, row) => Array.from({ length: count }, (_, i) => ({ x: 8 + row * 20 + i * 42, y: 20 + row * 44, signature: row === 1 && i === 11, n: row * 14 + i })));
 
-/** O teclado neutro com uma tecla baunilha, como fundo. A baunilha fica no meio, à direita: é o lado que o recorte mostra. "tap" aperta teclas soltas, como espera; "still" fica parado. */
 export function KeyboardPattern({ mode, className }: { mode: "tap" | "still"; className?: string }) {
   return (
     <svg className={cx(styles.keyboard, className)} viewBox="0 0 600 200" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false">

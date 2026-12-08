@@ -1,18 +1,4 @@
-//! Agentes de IA que a pessoa já tem no computador: Antigravity, Claude Code, Codex, GitHub Copilot, OpenCode e
-//! Cursor.
-//!
-//! O OpenDoo roda o programa oficial, sem modificação, e quem faz o login é o próprio programa, com a conta da
-//! pessoa. O OpenDoo nunca lê, copia ou guarda credenciais: para saber se há login, pergunta ao programa (`claude auth
-//! status`, `codex login status`, ou abrir uma sessão ACP). Também nunca usa o agente como "motor de modelo" dentro de
-//! outro loop: entrega a tarefa inteira e mostra o que o agente faz.
-//!
-//! Três protocolos:
-//! - ACP (Agent Client Protocol, JSON-RPC por stdio): Antigravity (`agy acp`), Copilot, OpenCode e Cursor. Cada
-//!   comando ou mudança que o agente quer fazer chega como pedido de permissão, e vira um cartão de confirmação.
-//! - Claude Code (`claude -p --output-format stream-json`): o que não é só leitura é recusado pelo próprio Claude Code
-//!   e volta como `permission_denied`. O OpenDoo pede a confirmação e retoma a sessão com a permissão dada.
-//! - Codex (`codex exec --json`): roda sempre com o sandbox só de leitura. Mudanças só numa segunda volta, depois da
-//!   confirmação, e só pelas ferramentas de escrita dos MCPs do OpenDoo, que então ficam ligadas.
+//! O OpenDoo nunca lê nem guarda credenciais dos agentes: o login é do próprio CLI.
 
 mod acp;
 pub mod blocklist;
@@ -66,19 +52,12 @@ use self::{
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(600);
 const STATUS_TIMEOUT: Duration = Duration::from_secs(60);
 const VERSION_TIMEOUT: Duration = Duration::from_secs(30);
-/// Uma execução que passa disso sem terminar é encerrada: o agente provavelmente travou.
 const RUN_TIMEOUT: Duration = Duration::from_secs(60 * 60);
-/// Sem nenhum sinal do agente por esse tempo, a execução é parada (`FailCause::Stalled`).
 const STALL_LIMIT: Duration = Duration::from_secs(5 * 60);
-/// O mesmo, com uma ferramenta ainda aberta: um comando longo (instalar, copiar) pode ficar calado por mais tempo.
 const STALL_LIMIT_TOOL: Duration = Duration::from_secs(15 * 60);
-/// Uma ferramenta que falha com a mesma entrada esta quantidade de vezes numa execução para a execução: a IA entrou
-/// num laço.
 const REPEATED_FAILURES: u32 = 4;
-/// Depois do `session/cancel`, o tempo que um agente ACP tem para encerrar a volta sozinho.
 const ACP_CANCEL_GRACE: Duration = Duration::from_secs(4);
-/// Uma execução cancelada que não terminou nesse prazo (ainda abrindo a sessão, por exemplo) é largada, e os
-/// processos dela encerrados. Maior que `ACP_CANCEL_GRACE`, para o agente ACP poder parar sozinho.
+/// Maior que `ACP_CANCEL_GRACE`, para o agente ACP poder parar sozinho.
 const CANCEL_DEADLINE: Duration = Duration::from_secs(6);
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
@@ -94,7 +73,6 @@ pub enum AgentId {
 }
 
 impl AgentId {
-    /// O nome usado em pastas e na interface (o mesmo do JSON).
     pub fn slug(self) -> &'static str {
         match self {
             Self::Antigravity => "antigravity",
@@ -111,16 +89,12 @@ const ALL: [AgentId; 6] = [AgentId::Antigravity, AgentId::ClaudeCode, AgentId::C
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Protocol {
-    /// Agente ACP por stdio; `args` abrem o servidor ACP.
-    Acp {
-        args: &'static [&'static str],
-    },
+    Acp { args: &'static [&'static str] },
     Claude,
     Codex,
 }
 
 impl Protocol {
-    /// O login com uma conta da API, cobrada por uso, no lugar da assinatura. Também pelo próprio CLI.
     fn api_sign_in(self) -> Option<&'static [&'static str]> {
         match self {
             Self::Claude => Some(&["auth", "login", "--console"]),
@@ -131,21 +105,16 @@ impl Protocol {
 
 #[derive(Clone, Copy)]
 enum SignIn {
-    /// Um comando do próprio CLI que abre o navegador e termina quando o login acaba.
     Command(&'static [&'static str]),
-    /// O método `authenticate` do ACP. No Windows o CLI abre o navegador sozinho.
     Acp(&'static str),
-    /// Sem login no OpenDoo: a conta (plano pago ou chave de um provedor) se configura no próprio OpenCode.
     External,
 }
 
 struct Spec {
     protocol: Protocol,
-    /// Nomes do executável, sem extensão.
     commands: &'static [&'static str],
-    /// Desliga a atualização automática: o CLI não deve se trocar no meio de uma execução.
+    /// Sem atualização automática: o CLI não pode se trocar no meio de uma execução.
     env: &'static [(&'static str, &'static str)],
-    /// Pastas de instalação comuns, além do PATH. `~` é a pasta do usuário, `%X%` uma variável de ambiente.
     fallbacks: &'static [&'static str],
     sign_in: SignIn,
 }
@@ -183,8 +152,7 @@ fn spec(id: AgentId) -> Spec {
         AgentId::Opencode => Spec {
             protocol: Protocol::Acp { args: &["acp"] },
             commands: &["opencode"],
-            // Por padrão o OpenCode roda comandos, grava arquivos e abre endereços sem perguntar. Aqui ele pede, e o
-            // pedido vira um cartão de confirmação no OpenDoo. Abrir endereço também: a URL pode levar dados para fora.
+            // Por padrão o OpenCode faz tudo sem perguntar: aqui ele pede, e o pedido vira cartão.
             env: &[("OPENCODE_CONFIG_CONTENT", r#"{"permission":{"edit":"ask","bash":"ask","webfetch":"ask"}}"#), ("OPENCODE_DISABLE_AUTOUPDATE", "1")],
             fallbacks: &[r"~\.opencode\bin\opencode.exe", r"%LOCALAPPDATA%\Microsoft\WinGet\Links\opencode.exe", r"%APPDATA%\npm\opencode.cmd"],
             sign_in: SignIn::External,
@@ -206,17 +174,14 @@ pub struct Found {
     id: AgentId,
     path: Option<String>,
     version: Option<String>,
-    /// A cópia que o OpenDoo instalou (pode atualizar e remover).
     managed: bool,
-    /// O motivo, quando a versão instalada está na lista de bloqueio do OpenDoo (`agent-blocklist.json`).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     blocked: Option<String>,
 }
 
 impl Found {
-    /// Uma linha para o relatório de diagnóstico: o agente, a versão e de onde veio. Sem o caminho, que traz o nome
-    /// da pessoa.
+    /// Sem o caminho, que traz o nome da pessoa.
     pub fn summary(&self) -> String {
         let source = if self.managed { tr!("installed by OpenDoo", "instalado pelo OpenDoo", "instalado por OpenDoo") } else { "PATH" };
         match (&self.path, &self.version) {
@@ -229,7 +194,6 @@ impl Found {
     }
 }
 
-/// Quais agentes estão instalados, sem conferir o login (rápido o bastante para a tela de boas-vindas).
 #[tauri::command]
 pub async fn agents_scan(hub: State<'_, AgentHub>) -> Result<Vec<Found>, String> {
     Ok(scan(&hub).await)
@@ -255,22 +219,17 @@ fn not_installed() -> Failure {
     )
 }
 
-/// Um id de modelo vai como argumento de linha de comando e dentro de `-c model="..."`: só caracteres comuns de id, e
-/// começando com letra ou número (`--algo` viraria uma opção do CLI).
+/// Vai como argumento e em `-c model="..."`: `--algo` viraria uma opção do CLI.
 fn valid_model(model: &str) -> bool {
     model.len() <= 120
         && model.starts_with(|c: char| c.is_ascii_alphanumeric())
         && model.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':' | '/' | '[' | ']' | '@'))
 }
 
-/// O id de sessão do Claude Code e do Codex também vai como argumento (`--resume <id>`, `exec resume <id>`): letras,
-/// números e `-`, nunca no começo. Sem isso, uma "sessão" como `--dangerously-skip-permissions` desligaria as
-/// confirmações.
+/// Vai como argumento: uma "sessão" `--dangerously-skip-permissions` desligaria as confirmações.
 fn valid_session(id: &str) -> bool {
     id.len() <= 128 && id.starts_with(|c: char| c.is_ascii_alphanumeric()) && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
-
-// ---------- Execução ----------
 
 #[derive(Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -279,23 +238,17 @@ pub struct RunRequest {
     run_id: String,
     agent: AgentId,
     prompt: String,
-    /// A sessão do agente a continuar (mensagem de acompanhamento ou volta depois de uma confirmação).
     #[cfg_attr(test, ts(optional = nullable))]
     session: Option<String>,
-    /// MCPs do catálogo do OpenDoo entregues ao agente nesta execução.
     #[serde(default)]
     #[cfg_attr(test, ts(optional = nullable))]
     mcps: Vec<McpSpec>,
-    /// Claude Code: ferramentas liberadas (`--allowedTools`), as de leitura dos MCPs e as que a pessoa permitiu.
     #[serde(default)]
     #[cfg_attr(test, ts(optional = nullable))]
     grant: Vec<String>,
-    /// Codex: a pessoa confirmou as mudanças, e as ferramentas de escrita dos MCPs ficam ligadas. O sandbox dos
-    /// comandos continua só de leitura.
     #[serde(default)]
     #[cfg_attr(test, ts(optional = nullable))]
     elevated: bool,
-    /// O modelo escolhido no OpenDoo. `None`: o padrão do próprio agente.
     #[serde(default)]
     #[cfg_attr(test, ts(optional = nullable))]
     model: Option<String>,
@@ -320,9 +273,6 @@ pub enum AgentEvent {
     Thought {
         text: String,
     },
-    /// Uma ferramenta começou (`running`) ou terminou (`done`/`failed`). O `id` liga as duas. Uma ferramenta de MCP
-    /// que deu certo traz o nome cru (`mcp__agenticdisk__pc_plan`, ou o título do agente ACP) e o resultado: é dele
-    /// que a tela desenha os blocos, como na IA local.
     Tool {
         id: String,
         title: String,
@@ -336,20 +286,16 @@ pub enum AgentEvent {
         #[cfg_attr(test, ts(optional))]
         output: Option<String>,
     },
-    /// O agente pede permissão. A resposta volta por `agent_permission` com o mesmo `request`.
     Permission {
         request: u64,
         title: String,
         kind: ToolKind,
         detail: Option<String>,
     },
-    /// O Claude Code recusou uma ferramenta por falta de permissão.
     Denied {
         tool: String,
         detail: String,
     },
-    /// Quanto da janela de uso do plano já foi usado (Claude: 5 horas e 7 dias), de 0 a 1, e quando cada uma zera
-    /// (milissegundos desde 1970).
     Limits {
         five_hour: Option<f64>,
         seven_day: Option<f64>,
@@ -370,7 +316,6 @@ impl AgentEvent {
         Self::Tool { id, title, kind, status: ToolStatus::Running, detail: None, name: None, output: None }
     }
 
-    /// Terminou bem. `name` e `output` só nas ferramentas de MCP: é delas que a tela desenha os blocos.
     fn tool_done(id: String, title: String, kind: ToolKind, name: Option<String>, output: Option<String>) -> Self {
         Self::Tool { id, title, kind, status: ToolStatus::Done, detail: None, name, output }
     }
@@ -380,7 +325,6 @@ impl AgentEvent {
     }
 }
 
-/// O tipo de ferramenta do ACP (`ToolKind`). Um tipo que o OpenDoo não conhece vira `other`.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
@@ -399,7 +343,6 @@ pub enum ToolKind {
 }
 
 impl ToolKind {
-    /// O `kind` de uma chamada ACP; sem ele, `other`.
     fn of(raw: &Value) -> Self {
         Self::deserialize(raw).unwrap_or(Self::Other)
     }
@@ -414,20 +357,15 @@ pub enum ToolStatus {
     Failed,
 }
 
-/// Uma ferramenta do Claude Code em andamento: o resultado chega depois, só com o id.
 struct PendingTool {
     title: String,
     kind: ToolKind,
-    /// O nome cru (`mcp__agenticdisk__pc_plan`).
     name: String,
-    /// A entrada, para reconhecer a mesma chamada falhando de novo (`FailedSteps`).
     input: Value,
 }
 
-/// Por que uma execução parou antes do fim.
 #[derive(Debug, PartialEq)]
 enum RunError {
-    /// O agente recusou o login guardado: só entrar de novo resolve.
     SignInAgain,
     Failed(Failure),
 }
@@ -455,17 +393,13 @@ impl From<Failure> for RunError {
 #[serde(rename_all = "camelCase")]
 pub struct RunOutcome {
     session: Option<String>,
-    /// O texto final, quando o agente o entrega inteiro no fim (vale se nada veio aos pedaços).
     text: String,
     error: Option<String>,
-    /// O agente recusou o login guardado (sessão vencida, token que não renova): só entrar de novo resolve.
     sign_in_again: bool,
     cancelled: bool,
-    /// Por que a execução falhou, junto do `error`.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     cause: Option<FailCause>,
-    /// A sessão pedida não pôde ser retomada e o agente começou uma nova, sem a conversa anterior.
     session_lost: bool,
     input_tokens: Option<u64>,
     output_tokens: Option<u64>,
@@ -474,7 +408,6 @@ pub struct RunOutcome {
 }
 
 impl RunOutcome {
-    /// Guarda o erro de uma execução que ainda devolve o que já tinha (a sessão, os tokens).
     fn fail(&mut self, error: RunError) {
         match error {
             RunError::SignInAgain => self.sign_in_again = true,
@@ -488,25 +421,19 @@ impl RunOutcome {
     }
 }
 
-/// Uma execução em andamento. Os processos dela pertencem a quem a roda (`run_*`) e morrem quando ele termina.
 struct RunCtl {
-    /// Cancelado por `agent_cancel`, ou pelo próprio OpenDoo (`stop_for`).
     cancel: CancelToken,
     permissions: Mutex<HashMap<u64, oneshot::Sender<bool>>>,
     next_permission: AtomicU64,
     activity: Mutex<Activity>,
-    /// Por que o OpenDoo parou a execução (silêncio, laço). `None` com `cancel` marcado: quem parou foi a pessoa.
+    /// `None` com `cancel` marcado: quem parou foi a pessoa.
     stopped_for: Mutex<Option<Failure>>,
-    /// Os prazos de silêncio: sem ferramenta aberta e com uma (`STALL_LIMIT`, `STALL_LIMIT_TOOL`; menores nos testes).
     stall_limits: (Duration, Duration),
 }
 
-/// O último sinal do agente e o passo em que ele está, para o vigia de silêncio.
 struct Activity {
     last: tokio::time::Instant,
-    /// O título do último passo (ferramenta) que começou ou terminou.
     step: Option<String>,
-    /// As ferramentas que começaram e ainda não terminaram.
     open_tools: HashSet<String>,
 }
 
@@ -522,8 +449,7 @@ impl RunCtl {
         }
     }
 
-    /// Com prazos curtos, para os testes com processos de verdade (o relógio parado do tokio não anda enquanto o
-    /// Windows lê um pipe).
+    /// Prazos curtos: o relógio parado do tokio não anda enquanto o Windows lê um pipe.
     #[cfg(test)]
     fn with_stall_limits(quiet: Duration, tool: Duration) -> Self {
         Self { stall_limits: (quiet, tool), ..Self::new() }
@@ -533,13 +459,10 @@ impl RunCtl {
         self.cancel.is_cancelled()
     }
 
-    /// Termina quando a execução é cancelada (na hora, se já foi).
     async fn cancelled(&self) {
         self.cancel.cancelled().await;
     }
 
-    /// Marca como cancelada, acorda quem espera e recusa os pedidos de permissão pendentes. O processo é encerrado por
-    /// quem roda a execução, depois de dar ao agente a chance de parar sozinho (ACP `session/cancel`).
     fn stop(&self) {
         self.cancel.cancel();
         if let Ok(mut pending) = self.permissions.lock() {
@@ -549,7 +472,6 @@ impl RunCtl {
         }
     }
 
-    /// Para a execução pelo mesmo caminho do cancelamento, mas ela termina com `failure` em vez de "cancelada".
     fn stop_for(&self, failure: Failure) {
         if let Ok(mut reason) = self.stopped_for.lock()
             && reason.is_none()
@@ -564,14 +486,12 @@ impl RunCtl {
         self.stopped_for.lock().ok().and_then(|r| r.clone())
     }
 
-    /// O agente deu sinal (uma linha, uma notificação).
     fn touch(&self) {
         if let Ok(mut a) = self.activity.lock() {
             a.last = tokio::time::Instant::now();
         }
     }
 
-    /// Acompanha as ferramentas que abrem e fecham, para o vigia saber o passo e dar mais tempo a uma aberta.
     fn observe(&self, event: &AgentEvent) {
         let AgentEvent::Tool { id, title, status, .. } = event else { return };
         if let Ok(mut a) = self.activity.lock() {
@@ -584,8 +504,6 @@ impl RunCtl {
         }
     }
 
-    /// Se a execução está parada em `now`: sem sinal além do prazo e sem ninguém esperando a pessoa responder um
-    /// cartão. Devolve o passo em que parou e o prazo que valeu.
     fn stall(&self, now: tokio::time::Instant) -> Option<(Option<String>, Duration)> {
         if self.permissions.lock().is_ok_and(|p| !p.is_empty()) {
             return None;
@@ -595,8 +513,6 @@ impl RunCtl {
         (now.saturating_duration_since(a.last) >= limit).then(|| (a.step.clone(), limit))
     }
 
-    /// O vigia de silêncio: confere de tempos em tempos e, parado, encerra a execução com `FailCause::Stalled`. Não
-    /// termina: quem o roda num `select!` termina pela execução.
     async fn watch(&self) {
         let tick = (self.stall_limits.0 / 4).min(Duration::from_secs(5));
         loop {
@@ -610,7 +526,6 @@ impl RunCtl {
     }
 }
 
-/// A falha de uma execução sem sinal por `limit`.
 fn stalled(step: Option<String>, limit: Duration) -> Failure {
     let minutes = limit.as_secs() / 60;
     let message = match &step {
@@ -628,7 +543,6 @@ fn stalled(step: Option<String>, limit: Duration) -> Failure {
     Failure::new(message, FailCause::Stalled { step })
 }
 
-/// A falha de uma execução em que a IA repetiu o mesmo passo que falhava.
 fn looping(step: String) -> Failure {
     let message = tr!(
         format!("The AI repeated the same step that kept failing (“{step}”) and was stopped."),
@@ -638,8 +552,6 @@ fn looping(step: String) -> Failure {
     Failure::new(message, FailCause::Stalled { step: Some(step) })
 }
 
-/// As ferramentas que falharam numa execução, pelo nome e pela entrada. Na `REPEATED_FAILURES`ª falha igual, guarda o
-/// título do passo: a IA está num laço.
 #[derive(Default)]
 struct FailedSteps {
     counts: HashMap<String, u32>,
@@ -648,7 +560,7 @@ struct FailedSteps {
 
 impl FailedSteps {
     fn note(&mut self, name: &str, input: &Value, title: &str) {
-        // O serde_json guarda as chaves em ordem: a mesma entrada em outra ordem dá o mesmo texto.
+        // O serde_json ordena as chaves: a mesma entrada em outra ordem dá o mesmo texto.
         let count = self.counts.entry(format!("{name}\u{0}{input}")).or_default();
         *count += 1;
         if *count == REPEATED_FAILURES {
@@ -656,7 +568,6 @@ impl FailedSteps {
         }
     }
 
-    /// O passo em laço, uma vez.
     fn take(&mut self) -> Option<String> {
         self.looping.take()
     }
@@ -665,21 +576,18 @@ impl FailedSteps {
 #[derive(Default)]
 pub struct AgentHub {
     runs: Registry<String, Arc<RunCtl>>,
-    /// Os logins em andamento, um por agente.
     sign_ins: Registry<AgentId>,
-    /// A versão de cada executável, pela data do arquivo: o `--version` de um CLI em Node leva segundos.
+    /// Pela data do arquivo: o `--version` de um CLI em Node leva segundos.
     versions: Mutex<HashMap<PathBuf, (SystemTime, String)>>,
 }
 
 impl AgentHub {
-    /// Para todas as execuções e logins (a página recarregou: ninguém mais ouve os eventos deles).
     pub fn stop_all(&self) {
         self.runs.all().iter().for_each(|run| run.stop());
         self.sign_ins.cancel_all();
     }
 
-    /// A versão do agente; guardada enquanto o executável não muda. Um `.cmd` do npm não muda quando o pacote
-    /// atualiza, então esse sempre pergunta.
+    /// Um `.cmd` do npm não muda quando o pacote atualiza, então esse sempre pergunta.
     async fn version(&self, agent: &Located) -> Option<String> {
         let shim = agent.exe.extension().is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
         let modified = if shim { None } else { std::fs::metadata(&agent.exe).and_then(|m| m.modified()).ok() };
@@ -712,7 +620,7 @@ pub async fn agent_run(app: AppHandle, hub: State<'_, AgentHub>, request: RunReq
 }
 
 async fn run(app: &AppHandle, hub: &AgentHub, request: &RunRequest, on_event: &Channel<AgentEvent>) -> Result<RunOutcome, Failure> {
-    // Registrada antes de qualquer espera: um `agent_cancel` que chegue enquanto o resto se prepara não se perde.
+    // Registrada antes de qualquer espera: um `agent_cancel` nesse meio não se perde.
     let ctl = Arc::new(RunCtl::new());
     let (_registered, previous) = hub.runs.replace(request.run_id.clone(), ctl.clone());
     previous.iter().for_each(|p| p.stop());
@@ -775,8 +683,6 @@ async fn run(app: &AppHandle, hub: &AgentHub, request: &RunRequest, on_event: &C
     Ok(outcome)
 }
 
-/// O fim de uma execução: parada pelo OpenDoo (silêncio, laço) vira erro com a causa; cancelada pela pessoa não tem
-/// erro; e o login vencido vira `sign_in_again`.
 fn finish_outcome(outcome: &mut RunOutcome, ctl: &RunCtl) {
     outcome.cancelled = ctl.is_cancelled();
     if outcome.cancelled {
@@ -788,7 +694,7 @@ fn finish_outcome(outcome: &mut RunOutcome, ctl: &RunCtl) {
         outcome.cancelled = false;
         outcome.set_error(failure);
     }
-    // O pedido de login chega tipado (ACP, Claude Code); o texto só decide quando é o erro cru do agente (Codex).
+    // O login chega tipado (ACP, Claude Code); o texto só decide no erro cru do Codex.
     if outcome.sign_in_again || outcome.error.as_deref().is_some_and(needs_sign_in) {
         outcome.error = Some(sign_in_again_message().into());
         outcome.cause = Some(FailCause::Auth);
@@ -796,12 +702,9 @@ fn finish_outcome(outcome: &mut RunOutcome, ctl: &RunCtl) {
     }
 }
 
-/// Intervalo dos lotes de texto mandados à tela.
 const BATCH: Duration = Duration::from_millis(60);
 
-/// Junta os pedaços de texto (e os de raciocínio) por até `BATCH` antes de mandar à tela: o Claude manda um por token,
-/// e cada mensagem do canal custa uma volta do React. Qualquer outro evento manda antes o que estava juntado, para a
-/// ordem não mudar.
+/// O Claude manda um pedaço por token, e cada mensagem do canal custa uma volta do React.
 struct Batcher<F> {
     send: F,
     pending: Mutex<Option<(AgentEvent, Instant)>>,
@@ -839,7 +742,6 @@ impl<F: Fn(AgentEvent)> Batcher<F> {
         out.into_iter().for_each(&self.send);
     }
 
-    /// Manda o que estiver juntado.
     fn flush(&self) {
         let pending = self.pending.lock().ok().and_then(|mut p| p.take());
         if let Some((event, _)) = pending {
@@ -847,7 +749,6 @@ impl<F: Fn(AgentEvent)> Batcher<F> {
         }
     }
 
-    /// Esvazia o lote a cada `BATCH`, para o último pedaço não esperar o próximo evento. Não termina.
     async fn ticker(&self) {
         loop {
             tokio::time::sleep(BATCH).await;
@@ -883,14 +784,12 @@ async fn workspace(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// Um MCP do catálogo como o agente vai rodá-lo. Os de pacote, no Windows, pelo próprio OpenDoo com `--npx` (e não
-/// `cmd /c npx`, que interpretaria `&` e `%` dos caminhos); os embutidos, pelo próprio OpenDoo com `--mcp <grupo>`.
+/// No Windows, `--npx` e não `cmd /c npx`, que interpretaria `&` e `%` dos caminhos.
 struct McpLaunch {
     id: String,
     command: String,
     args: Vec<String>,
     env: Vec<(String, String)>,
-    /// O grupo, nos MCPs embutidos.
     builtin: Option<Group>,
 }
 
@@ -916,17 +815,13 @@ async fn mcp_servers(app: &AppHandle, specs: &[McpSpec]) -> Result<Vec<McpLaunch
     Ok(servers)
 }
 
-/// O stdout de um agente que manda um JSON por linha (Claude Code, `codex exec`).
 trait LineStream {
     fn handle(&mut self, v: &Value, emit: &impl Fn(AgentEvent));
-    /// O passo que a IA repetiu falhando `REPEATED_FAILURES` vezes, uma vez só (`FailedSteps::take`).
     fn looping(&mut self) -> Option<String>;
-    /// O resultado até aqui e se o agente chegou a responder.
     fn into_outcome(self) -> (RunOutcome, bool);
 }
 
-/// Abre o agente, manda a tarefa pelo stdin e lê o stdout linha a linha até o fim ou o cancelamento. A tarefa vai em
-/// paralelo com a leitura: um agente que escreve antes de ler o stdin inteiro travaria com o stdout cheio.
+/// A tarefa vai em paralelo: um agente que escreve antes de ler o stdin travaria com o stdout cheio.
 async fn run_lines(
     cmd: &mut Command,
     name: &str,
@@ -979,8 +874,6 @@ async fn run_lines(
     Ok(outcome)
 }
 
-/// Manda a tarefa pelo stdin, numa tarefa à parte, e o fecha. Se o processo já fechou, o motivo aparece no stderr no
-/// fim da execução.
 fn write_prompt(child: &mut Tree, prompt: &str) {
     if let Some(mut stdin) = child.stdin.take() {
         let prompt = prompt.to_owned();
@@ -990,8 +883,6 @@ fn write_prompt(child: &mut Tree, prompt: &str) {
     }
 }
 
-/// Depois do fim do stdout (ou do cancelamento): cancelada, a árvore é encerrada na hora, sem esperar o agente, que
-/// não sabe que foi cancelado. Devolve como o processo saiu; `None` se não saiu no prazo.
 async fn finish(child: &mut Tree, ctl: &RunCtl) -> Option<std::process::ExitStatus> {
     if ctl.is_cancelled() {
         child.kill();
@@ -999,7 +890,6 @@ async fn finish(child: &mut Tree, ctl: &RunCtl) -> Option<std::process::ExitStat
     tokio::time::timeout(Duration::from_secs(5), child.wait()).await.ok()?.ok()
 }
 
-/// A causa que o texto de erro de um agente deixa ver (os CLIs escrevem em inglês). `None`: nenhuma reconhecida.
 fn text_cause(text: &str) -> Option<FailCause> {
     let low = text.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| low.contains(w));
@@ -1024,9 +914,7 @@ fn text_cause(text: &str) -> Option<FailCause> {
     })
 }
 
-/// O erro diz que o login guardado não vale mais. O `codex login status` continua dizendo "Logged in" com um token
-/// que o servidor já recusa ("failed to refresh token: 401 Unauthorized"), então só a execução descobre. Vale também
-/// para as frases que o OpenDoo já traduziu (Claude, agentes ACP).
+/// O `codex login status` diz "Logged in" com um token já recusado: só a execução descobre.
 fn needs_sign_in(error: &str) -> bool {
     let low = error.to_lowercase();
     [
@@ -1058,7 +946,6 @@ fn sign_in_again_message() -> &'static str {
     )
 }
 
-/// Apaga o arquivo quando sai de escopo.
 struct TempFile(PathBuf);
 
 impl Drop for TempFile {
@@ -1067,9 +954,6 @@ impl Drop for TempFile {
     }
 }
 
-// ---------- Texto ----------
-
-/// As últimas linhas do stderr, numa frase só.
 fn tail_summary(stderr: &StderrTail) -> Option<String> {
     let lines = stderr.reason(3);
     (!lines.is_empty()).then(|| clip(&lines.join(" "), 400))
@@ -1105,7 +989,6 @@ fn mcp_output(text: String) -> Option<String> {
     (!text.is_empty() && text.len() <= crate::limits::MAX_MCP_OUTPUT).then(|| text.to_owned())
 }
 
-/// O resultado de uma chamada ACP: o `rawOutput` do agente ou, sem ele, o texto dos blocos de conteúdo.
 fn acp_output(u: &Value) -> String {
     let raw = text_of(&u["rawOutput"]);
     if !raw.trim().is_empty() {
@@ -1114,7 +997,6 @@ fn acp_output(u: &Value) -> String {
     u["content"].as_array().into_iter().flatten().filter_map(|c| c.pointer("/content/text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n")
 }
 
-/// O resultado de um `mcp_tool_call` do Codex: o texto dos blocos de conteúdo, ou o resultado inteiro.
 fn codex_output(item: &Value) -> String {
     let content = &item["result"]["content"];
     if content.is_array() { text_of(content) } else { text_of(&item["result"]) }
@@ -1157,12 +1039,10 @@ mod tests {
         ]
     }
 
-    /// Os eventos de ferramenta que terminaram, como JSON, para conferir `name` e `output`.
     pub(super) fn finished(events: &std::sync::Mutex<Vec<AgentEvent>>) -> Vec<Value> {
         events.lock().unwrap().iter().map(|e| serde_json::to_value(e).unwrap()).filter(|e| e["type"] == "tool" && e["status"] != "running").collect()
     }
 
-    /// Os pedaços de texto vão juntos; outro evento manda antes o que estava juntado, e a ordem não muda.
     #[test]
     fn text_is_batched_in_order() {
         let sent = std::sync::Mutex::new(Vec::new());
@@ -1185,7 +1065,6 @@ mod tests {
         assert_eq!(sent[2]["kind"], "read");
     }
 
-    /// O login pelo `authenticate` do ACP só existe em agente ACP; o login com conta da API, só no Claude Code.
     #[test]
     fn sign_in_matches_protocol() {
         for id in ALL {
@@ -1197,7 +1076,6 @@ mod tests {
         }
     }
 
-    /// Um tipo de ferramenta desconhecido vira `other`; os do ACP passam como vieram.
     #[test]
     fn tool_kinds() {
         assert_eq!(ToolKind::of(&json!("switch_mode")), ToolKind::SwitchMode);
@@ -1206,7 +1084,6 @@ mod tests {
         assert_eq!(serde_json::to_value(ToolKind::SwitchMode).unwrap(), "switch_mode");
     }
 
-    /// Os campos das variantes saem em camelCase, como o TS lê (antes `five_hour` chegava cru e a tela via `undefined`).
     #[test]
     fn event_fields_are_camel_case() {
         let limits =
@@ -1235,8 +1112,7 @@ mod tests {
         }
     }
 
-    /// Roda um pedido de verdade em cada agente instalado, recusando toda permissão:
-    /// `cargo test --lib real_agent_runs -- --ignored --nocapture`. Usa a cota do plano de cada um.
+    /// Gasta a cota do plano: `cargo test --lib real_agent_runs -- --ignored --nocapture`.
     #[tokio::test]
     #[ignore]
     async fn real_agent_runs() {
@@ -1263,7 +1139,6 @@ mod tests {
                 model: std::env::var("OPENDOO_MODEL").ok(),
             };
             let denier = ctl.clone();
-            // O que a pessoa lê: o texto chega em pedaços; `RunOutcome::text` só vem preenchido em alguns protocolos.
             let streamed = Arc::new(Mutex::new(String::new()));
             let shown = streamed.clone();
             let emit = move |e: AgentEvent| {
@@ -1304,8 +1179,7 @@ mod tests {
         }
     }
 
-    /// Cancela uma tarefa longa assim que o agente começa a responder e confere que ele para rápido e não deixa
-    /// processos para trás: `cargo test --lib real_agent_cancel -- --ignored --nocapture`.
+    /// Agentes reais: `cargo test --lib real_agent_cancel -- --ignored --nocapture`.
     #[tokio::test]
     #[ignore]
     async fn real_agent_cancel() {
@@ -1350,7 +1224,6 @@ mod tests {
             let stopped_at = Arc::new(Mutex::new(None::<std::time::Instant>));
             let stamp = stopped_at.clone();
             tokio::spawn(async move {
-                // Sem resposta em 90 s, cancela assim mesmo: o que importa é parar.
                 let _ = tokio::time::timeout(Duration::from_secs(90), first_rx).await;
                 tokio::time::sleep(Duration::from_secs(2)).await;
                 *stamp.lock().unwrap() = Some(std::time::Instant::now());
@@ -1379,7 +1252,7 @@ mod tests {
         assert!(failures.is_empty(), "{failures:?}");
     }
 
-    /// Mostra o que este computador tem: `cargo test --lib real_agents -- --ignored --nocapture`.
+    /// Agentes reais: `cargo test --lib real_agents -- --ignored --nocapture`.
     #[tokio::test]
     #[ignore]
     async fn real_agents() {
@@ -1398,7 +1271,6 @@ mod tests {
         }
     }
 
-    /// O que vem do webview e vira argumento do CLI nunca pode virar uma opção.
     #[test]
     fn arguments_cannot_become_options() {
         assert!(valid_session("0199a3f2-7c1e-7d40-9a51-3b2f6c8e1d00"));
@@ -1412,8 +1284,6 @@ mod tests {
         AgentEvent::Tool { id: id.into(), title: title.into(), kind: ToolKind::Other, status, detail: None, name: None, output: None }
     }
 
-    /// O vigia: 5 minutos sem sinal param a execução; com uma ferramenta aberta, 15; esperando a pessoa responder um
-    /// cartão, nunca. O relógio é o do teste.
     #[tokio::test(start_paused = true)]
     async fn silence_stops_the_run() {
         let ctl = RunCtl::new();
@@ -1432,7 +1302,6 @@ mod tests {
         assert_eq!(ctl.stall(at(Duration::from_secs(24 * 3600))), None);
         ctl.permissions.lock().unwrap().clear();
 
-        // O vigia de verdade, com o relógio andando sozinho: para com `stalled` e o passo.
         tokio::select! {
             () = ctl.watch() => unreachable!(),
             () = ctl.cancelled() => {}
@@ -1445,7 +1314,6 @@ mod tests {
         assert_eq!(outcome.cause, failure.cause.into());
     }
 
-    /// Cancelada pela pessoa: sem erro nem causa, mesmo que o agente tenha mandado um erro ao parar.
     #[test]
     fn cancelled_runs_have_no_error() {
         let ctl = RunCtl::new();
@@ -1454,7 +1322,6 @@ mod tests {
         outcome.set_error(Failure::new("parou", FailCause::Interrupted));
         finish_outcome(&mut outcome, &ctl);
         assert!(outcome.cancelled && outcome.error.is_none() && outcome.cause.is_none());
-        // O primeiro motivo vale: depois do cancelamento, o vigia não troca "cancelada" por erro.
         ctl.stop_for(looping("x".into()));
         assert!(ctl.stopped_for().is_none());
     }

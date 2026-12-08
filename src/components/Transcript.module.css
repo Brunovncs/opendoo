@@ -51,7 +51,6 @@
   line-height: 1.5;
 }
 
-/* O ícone fica numa coluna própria: o que quebra para a linha de baixo (comando, tempo) alinha com o texto. */
 .step {
   position: relative;
   display: flex;
@@ -132,13 +131,11 @@
   font-weight: 500;
 }
 
-/* A seta (Chevron.tsx) gira sozinha; aqui só a cor, que clareia junto com a linha no hover. */
 .chevron {
   flex: none;
   color: var(--text-muted);
 }
 
-/* O cartão da conversa (layout/convCard.module.css), com a borda de destaque enquanto espera. */
 .approval {
   --conv-card-border: var(--border-strong);
   display: grid;
@@ -318,7 +315,6 @@
   cursor: pointer;
 }
 
-/* As linhas que abrem detalhes (passo, raciocínio, instruções) clareiam ao passar o mouse, como os outros links discretos. */
 @media (hover: hover) and (pointer: fine) {
   .toolStep > .step:hover,
   .thinkingToggle:hover,
@@ -431,7 +427,7 @@
   color: var(--text-muted);
 }
 
-/* No fim: vale por cima das animações declaradas acima (o cursor do streaming, o giro do spinner). */
+/* No fim: vale por cima das animações declaradas acima. */
 @media (prefers-reduced-motion: reduce) {
   .item {
     animation: none;

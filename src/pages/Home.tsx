@@ -107,13 +107,10 @@ const t = texts({
   },
 });
 
-/** Até quantos itens de uma confirmação cabem no cartão. Com mais, só dá para permitir abrindo a conversa. */
 const MAX_ITEMS = 3;
 
-/** A conversa que parou esperando a pessoa ou, sem nenhuma, a que está rodando. */
 const resumeOf = (runs: Run[]) => runs.find(r => r.status === "waiting") ?? runs.find(r => r.status === "running");
 
-/** As teclas 1 a 9 rodam as ações do acesso rápido, na ordem, quando ninguém está digitando. */
 function useNumberKeys(quick: Action[], run: (id: string) => void) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -143,7 +140,6 @@ export function Home() {
   const s = t();
   const examples = [s.example1, s.example2, s.example3];
 
-  // Estável entre os trechos de uma execução ao vivo (que renderizam a home de novo): o atalho das teclas não é refeito.
   const quick = useMemo(() => favorites.map(id => actionById.get(id)).filter((a): a is Action => Boolean(a && installedById[a.id]?.enabled)), [favorites, installedById]);
   useNumberKeys(quick, runAction);
 
@@ -248,7 +244,6 @@ export function Home() {
   );
 }
 
-/** As últimas conversas, fora a do cartão de continuar. Assina só o resumo delas, não as mensagens. */
 function RecentRuns() {
   const s = t();
   const { now } = useClock();
@@ -291,11 +286,6 @@ function RecentRuns() {
   );
 }
 
-/**
- * A conversa que parou esperando a pessoa (ou, sem nenhuma, a que está rodando). Uma confirmação curta pode ser
- * permitida dali mesmo, com a lista inteira à vista; uma longa, ou um pedido de informação, abre a conversa. Só este
- * cartão assina a conversa inteira: os trechos do streaming não desenham a home de novo.
- */
 function ResumeCard() {
   const run = useStoreSelector(state => resumeOf(state.runs));
   const s = t();

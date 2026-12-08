@@ -126,6 +126,35 @@ describe("arrumar Downloads", () => {
   });
 });
 
+describe("duplicados", () => {
+  const found = {
+    espaco_desperdicado_mb: 4,
+    grupos: [
+      {
+        tamanho_mb: 2,
+        arquivos: ["~\\Videos\\a.mp4", "~\\Downloads\\a.mp4", "~\\Desktop\\a (1).mp4"],
+        manter: "~\\Videos\\a.mp4",
+        sobras: ["~\\Downloads\\a.mp4", "~\\Desktop\\a (1).mp4"],
+      },
+    ],
+  };
+
+  it("oferece só as sobras, desmarcadas, e cada bloco diz qual cópia fica", () => {
+    const choice = of(mcpVisuals("file-scout", "files_duplicates", found), "choice") as ChoiceVisual;
+    expect(choice).toMatchObject({ source: "files", kind: "recycle", layout: "tiles" });
+    const items = choice.groups.flatMap(g => g.items);
+    expect(items.map(i => [i.id, i.checked, i.meta])).toEqual([
+      ["~\\Downloads\\a.mp4", false, "~\\Downloads\\a.mp4"],
+      ["~\\Desktop\\a (1).mp4", false, "~\\Desktop\\a (1).mp4"],
+    ]);
+    expect(items.every(i => i.stays === items[0]?.stays && (i.stays ?? "").startsWith("Fica a de "))).toBe(true);
+  });
+
+  it("sem sobras, nada para marcar", () => {
+    expect(of(mcpVisuals("file-scout", "files_duplicates", { grupos: [], parcial: true }), "choice")).toBeUndefined();
+  });
+});
+
 describe("backup", () => {
   const plan = {
     pastas: [

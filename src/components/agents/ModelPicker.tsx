@@ -13,10 +13,6 @@ const t = texts({
   es: { default: "Modelo predeterminado", label: (agent: string, model: string) => `Modelo de ${agent}: ${model}` },
 });
 
-/**
- * O modelo do agente, escolhido no próprio chat. Sem `value`, o agente usa o padrão dele. A lista vem do agente; um
- * modelo escolhido antes que ele não liste mais continua na lista, para a escolha não sumir sem aviso.
- */
 export function ModelPicker({ agent, value, onChange, disabled = false }: { agent: AgentId; value?: string; onChange: (model: string) => void; disabled?: boolean }) {
   const info = agentById.get(agent);
   const known = useAgentModels(agent);

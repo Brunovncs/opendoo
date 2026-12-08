@@ -28,12 +28,11 @@ const initialLocal: LocalConfig = {
 
 const initialExternal: AgentConnection = { agent: "codex", connected: false, account: null, plan: null };
 
-/** O mês corrente ("2026-12"), para zerar o gasto do teto do OpenRouter na virada. */
 export const currentMonth = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
 const initialOpenRouter: OpenRouterConfig = { connected: false, last4: null, model: null, monthlyCap: null, spent: { month: currentMonth(), usd: 0 } };
 
-/** Quem abre o app pela primeira vez já tem na biblioteca ações que rodam sem instalar nada (sem Node.js), e as três primeiras nos favoritos. */
+/** Ações que rodam sem instalar nada (sem Node.js); as três primeiras vão aos favoritos. */
 const starter = ["analisar-pc", "liberar-espaco", "diagnosticar-internet", "conferir-link", "senha-vazada", "contas-casa"];
 
 export const initialState: AppState = {
@@ -63,43 +62,27 @@ export type StoreAction =
   | { type: "removeCategory"; id: string }
   | { type: "toggleInCategory"; categoryId: string; actionId: string }
   | { type: "startRun"; run: Run }
-  /** Abre um pedido à pessoa numa execução ao vivo: a mensagem entra e a execução passa a esperar, de uma vez. */
   | { type: "ask"; runId: string; message: ApprovalMessage | InputMessage }
   | { type: "resolveApproval"; runId: string; approved: boolean }
   | { type: "resolveInput"; runId: string; cancelled?: boolean; shown?: string; outcome?: { tone: Tone; text: string } }
-  /** Soma ao que a pessoa já liberou na conversa. Nada é tirado: só um "não" no próximo cartão. */
   | { type: "trustRun"; runId: string; trust: RunTrust }
   | { type: "cancelRun"; runId: string }
   | { type: "runAppend"; runId: string; message: RunMessage }
   | { type: "runMessage"; runId: string; messageId: string; event: MessageEvent }
-  /** `ask` e `answer` não entram aqui: precisam da mensagem e da resposta, e têm ações próprias. */
   | { type: "runEvent"; runId: string; event: Exclude<RunEvent, "ask" | "answer"> }
-  /** O que um motor grava durante a execução. `history` vale nos motores `local` e `cloud`, e `agent` no `agent`. */
   | { type: "runPatch"; runId: string; patch: RunPatch }
-  /**
-   * Uma mensagem de acompanhamento, de uma vez: a mensagem entra, a execução retoma, a nota do que o OpenDoo fez fora
-   * da IA sai e, nos motores com histórico, `told` (a mensagem com a nota) entra no histórico.
-   */
-  /** `message: null`: o texto já aparece na conversa (escrito no lugar de um cartão) e só vai para a IA. */
   | { type: "followUp"; runId: string; message: RunMessage | null; told: string }
   | { type: "mcpInstalled"; id: string }
   | { type: "updateLocal"; local: Partial<LocalConfig> }
   | { type: "removeMcp"; id: string }
   | { type: "clearHistory" }
   | { type: "updateSettings"; settings: Partial<Settings> }
-  /** Muda os dados de um jeito de rodar, sem trocar o modo ativo. */
   | { type: "updateConnection"; connection: ConnectionPatch }
-  /** Passa a usar um jeito de rodar, se ele estiver pronto depois de aplicar `connection`. */
   | { type: "activateMode"; mode: ExecMode; connection?: ConnectionPatch }
-  /** Esquece a conta ou a chave de um jeito de rodar. Se ele era o ativo, fica sem modo. */
   | { type: "disconnectMode"; mode: "openrouter" | "byok" }
-  /** O custo que o OpenRouter informou numa resposta, somado ao gasto do mês. */
   | { type: "addSpend"; usd: number }
-  /** O gasto estimado de uma resposta com a chave de API própria (preço público do OpenRouter, lido em `basis`). */
   | { type: "addEstimate"; usd: number; basis: number }
-  /** O modelo de um agente (escolhido pela pessoa ou sugerido pelo OpenDoo ao conectar). */
   | { type: "setAgentModel"; agent: AgentId; model: string }
-  /** Sai da tela de configuração sem conectar nada ("Agora não"). */
   | { type: "finishSetup" }
   | { type: "reset" };
 
@@ -112,7 +95,6 @@ function updateRun(state: AppState, runId: string, change: (run: Run) => Run): A
   return { ...state, runs: state.runs.map(run => (run.id === runId ? change(run) : run)) };
 }
 
-/** Aplica um evento do ciclo de vida. Fora da tabela de `runMachine.ts`, nada muda. */
 function applyEvent(run: Run, event: Exclude<RunEvent, "ask" | "answer">): Run {
   const status = nextStatus(run.status, event);
   if (!status) return run;
@@ -150,21 +132,19 @@ function followUp(run: Run, message: RunMessage | null, told: string): Run {
   return next.engine === "local" || next.engine === "cloud" ? { ...next, history: [...next.history, { role: "user", content: told }] } : next;
 }
 
-/** A mensagem do pedido e a espera entram juntas: não existe pedido aberto sem execução esperando, nem o contrário. */
+/** Pedido e espera entram juntos: não existe um sem o outro. */
 function ask(run: Run, message: ApprovalMessage | InputMessage, wait: RunWait): Run {
   const status = nextStatus(run.status, "ask");
   if (!status) return run;
   return { ...run, status, wait, messages: [...run.messages, message] };
 }
 
-/** Fecha o pedido aberto; quem segue é o runner, que estava esperando a resposta. */
 function answered(run: Run, wait: RunWait, event: MessageEvent): Run {
   const status = nextStatus(run.status, "answer");
   if (!status) return run;
   return { ...run, status, wait: undefined, messages: patchMessage(run.messages, wait.messageId, event) };
 }
 
-/** Os itens aprovados de uma conversa longa não crescem sem fim: ficam os mais recentes. */
 const MAX_TRUSTED_ITEMS = 500;
 
 const union = (a: string[] = [], b: string[] = []) => [...new Set([...a, ...b])];
@@ -180,7 +160,6 @@ function mergeTrust(current: RunTrust = {}, added: RunTrust): RunTrust {
 function activate(state: AppState, mode: ExecMode, patch: ConnectionPatch = {}): AppState {
   const connection = { ...state.connection, ...patch };
   if (!isReady(connection, mode)) return { ...state, connection };
-  // A primeira ativação também encerra as boas-vindas. Fica separado de `mode` para desconectar não voltar ao começo.
   return { ...state, onboarded: true, connection: { ...connection, mode } };
 }
 
@@ -242,7 +221,7 @@ export function reducer(state: AppState, action: StoreAction): AppState {
       return { ...state, runs: [action.run, ...state.runs].slice(0, 50) };
     case "ask":
       return updateRun(state, action.runId, run => ask(run, action.message, { kind: action.message.kind, messageId: action.message.id }));
-    // Cada resposta só vale para o tipo de pedido que está aberto: responder um texto não destrava uma confirmação.
+    // Cada resposta só destrava o tipo de pedido que está aberto.
     case "resolveApproval":
       return updateRun(state, action.runId, run => {
         const wait = run.wait;
@@ -306,22 +285,17 @@ export function reducer(state: AppState, action: StoreAction): AppState {
   }
 }
 
-/**
- * O que a leitura do salvo encontrou. `damaged` existe quando algo salvo não pôde ser aproveitado (JSON quebrado, um
- * campo com o formato errado): quem grava guarda `raw` numa cópia antes de escrever por cima. `raw` nulo quer dizer
- * que nem a leitura funcionou, e então nada deve ser gravado por cima.
- */
+/** `damaged.raw` vai para uma cópia antes de gravar por cima; `raw` nulo: não gravar. */
 export interface Loaded {
   state: AppState;
   damaged: { raw: string | null; fields: string[] } | null;
-  /** O salvo veio de um OpenDoo mais novo (o número do formato dele): o app abre com o que leu e não grava por cima. */
+  /** Salvo de um OpenDoo mais novo: abre com o que leu e não grava por cima. */
   newer?: number;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isString = (value: unknown): value is string => typeof value === "string";
 
-/** Falha de formato num campo salvo: o campo volta ao padrão, e os outros continuam valendo. */
 class Damaged extends Error {}
 
 function expectArray(value: unknown): unknown[] {
@@ -338,10 +312,6 @@ const themes = new Set<unknown>(["light", "dark"]);
 const accents = new Set<unknown>(["neutral", "violet", "blue", "green", "coral"]);
 const runStatuses = new Set<unknown>(["running", "waiting", "done", "cancelled", "interrupted", "blocked", "failed"]);
 
-/**
- * Lê o salvo campo a campo: um campo corrompido volta ao padrão sem levar junto os favoritos, as coleções e o
- * histórico. Itens ruins dentro de uma lista (uma conversa, uma categoria) saem sozinhos.
- */
 export function load(): Loaded {
   let raw: string | null;
   try {
@@ -362,13 +332,10 @@ export function load(): Loaded {
   const newer = upgraded.newer;
 
   const fields: string[] = [];
-  // O formato de agora: a ordem das conversas aqui, cada uma na sua chave (storage.ts).
   const brokenRuns: Record<string, string> = {};
-  /** O texto de cada conversa lida da sua chave: uma que não passar na leitura vai assim para a cópia de segurança. */
   const fromKeys: Record<string, string> = {};
   if (saved.runs === undefined && Array.isArray(saved.runIds)) saved = { ...saved, runs: readRuns(saved.runIds, brokenRuns, fromKeys) };
-  // Conversas gravadas na sua chave que o índice não lista: uma versão anterior (que não conhece as chaves) gravou por
-  // cima. Voltam, senão a próxima gravação as apagaria.
+  // Conversas na sua chave que o índice não lista (uma versão anterior gravou por cima) voltam.
   if (Array.isArray(saved.runs)) {
     const listed = new Set(saved.runs.flatMap(r => (isRecord(r) && isString(r.id) ? [r.id] : [])));
     const orphans = readRuns(savedRunIds(localStorage).filter(id => !listed.has(id)), brokenRuns, fromKeys);
@@ -385,7 +352,6 @@ export function load(): Loaded {
       return fallback;
     }
   };
-  /** Um item ruim dentro de um campo: sai, e o campo fica marcado para a cópia de segurança. */
   const keep = <T,>(name: keyof AppState, items: unknown[], read: (value: unknown) => T | null, valid: (value: unknown) => boolean): T[] =>
     items.flatMap(item => {
       if (!valid(item)) {
@@ -426,7 +392,6 @@ export function load(): Loaded {
   };
 
   const handled = new Set<string>(["installed", "favorites", "customCategories", "installedMcps", "settings", "onboarded", "connection", "runs", "schema"]);
-  // Campos que este código não conhece um a um (novos no estado) vêm do salvo se tiverem o mesmo tipo do padrão.
   const others = Object.fromEntries(
     Object.entries(initialState).flatMap(([key, fallback]) => (!handled.has(key) && key in saved && typeof saved[key] === typeof fallback && Array.isArray(saved[key]) === Array.isArray(fallback) ? [[key, saved[key]]] : [])),
   );
@@ -436,7 +401,7 @@ export function load(): Loaded {
     ...others,
     installed,
     favorites: field("favorites", initialState.favorites, value => expectArray(value).filter(isString).filter(id => id in installed)),
-    // A categoria de exemplo das versões de demonstração sai; as criadas pela pessoa ficam.
+    // A categoria de exemplo das versões de demonstração sai.
     customCategories: field("customCategories", [], value =>
       keep(
         "customCategories",
@@ -452,7 +417,7 @@ export function load(): Loaded {
     settings,
     onboarded: field("onboarded", Boolean(connection.mode), value => (typeof value === "boolean" ? value : Boolean(connection.mode))),
     connection,
-    // O app fechou no meio: as execuções vivas viram "interrompidas" e tudo o que estava aberto é fechado.
+    // O app fechou no meio: as execuções vivas viram "interrompidas".
     runs: field("runs", [], value =>
       keep(
         "runs",
@@ -465,20 +430,18 @@ export function load(): Loaded {
       ),
     ),
   };
-  // Uma conversa que é JSON mas não passou na leitura sairia do armazenamento na próxima gravação: vai junto.
+  // Uma conversa que não passou na leitura sumiria na próxima gravação: vai para a cópia.
   if (fields.includes("runs")) {
     const kept = new Set(state.runs.map(r => r.id));
     const offered = Array.isArray(saved.runs) ? saved.runs.flatMap(r => (isRecord(r) && isString(r.id) ? [r.id] : [])) : [];
     for (const id of offered) if (!kept.has(id) && fromKeys[id] !== undefined) brokenRuns[id] = fromKeys[id];
   }
-  // A cópia de segurança leva também as conversas que não deu para ler, como estavam.
   const backup = Object.keys(brokenRuns).length ? JSON.stringify({ principal: raw, conversas: brokenRuns }) : raw;
   return { state, damaged: fields.length ? { raw: backup, fields } : null, ...(newer ? { newer } : {}) };
 }
 
 const startedAt = (run: unknown) => (isRecord(run) && typeof run.startedAt === "number" ? run.startedAt : 0);
 
-/** As conversas do índice. Uma que não é JSON fica em `broken`; uma que sumiu (gravação interrompida) fica de fora. */
 function readRuns(ids: unknown[], broken: Record<string, string>, texts: Record<string, string>): unknown[] {
   return ids.filter(isString).flatMap(id => {
     const text = localStorage.getItem(runKey(id));
@@ -496,11 +459,7 @@ function readRuns(ids: unknown[], broken: Record<string, string>, texts: Record<
 
 type SavedRun = Omit<Run, "engine"> & { engine?: string; queue?: unknown; history?: ChatMessage[]; agent?: AgentRunState; pending?: unknown; provider?: unknown; model?: unknown };
 
-/**
- * Execuções salvas sem os dados de um motor de verdade eram demonstrações (o antigo motor `sim`) e saem do
- * histórico. As outras perdem os campos que só a demonstração usava. Uma barrada antes de começar era gravada como
- * `local` sem histórico e agora não tem motor (`none`).
- */
+/** Execuções sem motor de verdade eram demonstrações (o antigo `sim`) e saem. */
 function migrateRun(saved: SavedRun): Run | null {
   const { pending: _pending, queue: _queue, trust: _trust, engine, history, agent, provider, model, ...base } = saved;
   const run = { ...base, wait: undefined, messages: base.messages.filter(m => (m.kind as string) !== "result").map(migrateMessage) };
@@ -520,11 +479,7 @@ function migrateMessage(message: RunMessage): RunMessage {
   return { ...message, tool: { ...tool, args, ...(tool.visuals ? { visuals: tool.visuals.map(v => migrateVisual(v, tool.mcpId)) } : {}) } };
 }
 
-/**
- * Blocos de escolha gravados até a 0.5.5 diziam `mcpId` ("agenticdisk" ou sempre "file-scout") e `plan` (o id do
- * plano ou o nome da ferramenta). Passam a dizer a origem: o plano do agenticdisk, ou o tipo e o MCP de arquivos que
- * respondeu ao passo (`stepMcp`), para aplicar e desfazer pelo mesmo MCP estreito.
- */
+/** Blocos de escolha até a 0.5.5 diziam `mcpId` e `plan`; passam a dizer a origem. */
 export function migrateVisual(visual: Visual, stepMcp?: string): Visual {
   if (visual.type !== "choice" || "source" in visual) return visual;
   const { mcpId, plan, ...body } = visual as unknown as ChoiceBody & { mcpId?: string; plan?: string };
@@ -543,12 +498,7 @@ type SavedConnection = Omit<Partial<Connection>, "mode" | "openrouter" | "byok">
   byok?: (Partial<NonNullable<Connection["byok"]>> & { spent?: unknown }) | null;
 };
 
-/**
- * Versões antigas tinham o modo "Meu plano do ChatGPT" (simulado), que virou o Codex com o login do ChatGPT, o
- * "Agente do OpenDoo" com planos (saiu: fica sem modo, e a tela de configuração aparece), e guardavam o agente externo
- * como `{ agent, detected }`. O OpenRouter e a chave de API eram de demonstração (saldo inventado, chave não
- * guardada): sem `model`, voltam a desconectados, e quem os usava fica sem modo até conectar de verdade.
- */
+/** Modos antigos (ChatGPT simulado, demonstrações sem `model`) migram ou ficam sem modo. */
 function migrateConnection(saved: SavedConnection | undefined): Connection {
   const { chatgpt: _chatgpt, plan: _plan, billing: _billing, runsUsed: _runsUsed, openrouter: savedOpenRouter, byok: savedByok, ...rest } = saved ?? {};
   if (rest.external !== undefined && !isRecord(rest.external)) throw new Damaged();

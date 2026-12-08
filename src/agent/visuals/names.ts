@@ -116,10 +116,6 @@ const t = texts({
 
 type Key = keyof ReturnType<typeof t>;
 
-/**
- * Nomes de processo e de entradas de inicialização ("msedgewebview2", "RtkAudUService") viram o nome que a pessoa
- * reconhece. Nomes de produto ficam iguais em todo idioma; os que descrevem algo têm tradução (chave de `t`).
- */
 const programNames: Record<string, string | { text: Key }> = {
   msedgewebview2: "Microsoft Edge WebView2",
   msedge: "Microsoft Edge",
@@ -170,7 +166,6 @@ export const programName = (raw: string) => {
   return name ? named(name) : clean;
 };
 
-/** Apps que vêm com o Windows, pelo nome amigável que o agenticdisk manda entre parênteses. */
 const appNames: [RegExp, string | { text: Key }][] = [
   [/clipchamp/i, { text: "clipchamp" }],
   [/^xbox app/i, { text: "xboxApp" }],
@@ -196,10 +191,7 @@ export const appName = (raw: string) => {
   return name ? named(name) : raw;
 };
 
-/**
- * O que cada classe de consentimento do agenticdisk custa, para o pedido de confirmação. `cache` (volta sozinho) não
- * precisa de aviso.
- */
+/** `cache` (volta sozinho) não precisa de aviso. */
 const consentNotes: Record<string, Key> = {
   setting: "consentSetting",
   project: "consentProject",
@@ -214,10 +206,7 @@ export const consentNote = (consent: string): string => {
   return key ? t()[key] : "";
 };
 
-/**
- * As pastas do usuário no nome do Windows no idioma do app. No disco elas se chamam sempre em inglês; o files_scan do
- * OpenDoo chama a pasta temporária de "Temporários (TEMP)" (no idioma em que o Rust estiver), reconhecida pelo "(TEMP)".
- */
+/** No disco as pastas se chamam sempre em inglês; a temporária é reconhecida pelo "(TEMP)". */
 const folderNames: Record<string, Key> = { Documents: "documents", Downloads: "downloads", Desktop: "desktop", Pictures: "pictures", Videos: "videos", Music: "music" };
 
 export const folderName = (name: string): string => {

@@ -11,10 +11,6 @@ const t = texts({
   es: { copy: "Copiar instrucciones", less: "Mostrar menos", all: "Mostrar todo" },
 });
 
-/**
- * O texto que um botão entrega ao agente. Quebra as linhas (é prosa, não código) e, com `maxLines`, um prompt longo
- * começa recolhido. `id` serve a quem abre o bloco por um botão (`aria-controls`).
- */
 export function PromptBlock({ text, maxLines, id: blockId }: { text: string; maxLines?: number; id?: string }) {
   const { open: expanded, buttonProps, panelProps } = useDisclosure();
   const collapsible = maxLines !== undefined && text.split("\n").length > maxLines;

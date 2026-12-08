@@ -1,10 +1,6 @@
 import type { ExecMode } from "@/data/connections";
 import type { Connection, LocalConfig } from "./types";
 
-/**
- * A única definição de "este jeito de rodar está pronto". O reducer usa para ativar um modo, o gate para deixar
- * uma execução começar e as telas para mostrar o estado.
- */
 export function isReady(c: Connection, mode: ExecMode): boolean {
   switch (mode) {
     case "openrouter":
@@ -19,11 +15,7 @@ export function isReady(c: Connection, mode: ExecMode): boolean {
   }
 }
 
-/**
- * O estado do modo ativo. "needsSetup" existe de propósito: trocar de agente externo ou de programa de IA local
- * deixa o modo ativo enquanto a pessoa termina de configurar, e as execuções ficam barradas até lá. Já desconectar
- * a conta ou a chave ativa deixa sem modo (`disconnectMode` no reducer).
- */
+/** "needsSetup" é de propósito: trocar de agente ou programa local deixa o modo ativo, mas barrado. */
 export type ModeStatus = "none" | "ready" | "needsSetup";
 
 export function modeStatus(c: Connection): ModeStatus {
@@ -31,10 +23,6 @@ export function modeStatus(c: Connection): ModeStatus {
   return isReady(c, c.mode) ? "ready" : "needsSetup";
 }
 
-/**
- * Aplica uma mudança na configuração da IA local mantendo o que depende dela: outro programa ou endereço esquece
- * o modelo escolhido, e o teste de ferramentas só vale para o modelo em que foi feito.
- */
 export function patchLocal(local: LocalConfig, change: Partial<LocalConfig>): LocalConfig {
   const next = { ...local, ...change };
   if (next.runtime !== local.runtime || next.baseUrl !== local.baseUrl) {

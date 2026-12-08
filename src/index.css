@@ -2,7 +2,6 @@
   --font-geist: "Geist";
   --font-inter: "Inter";
   --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
-  /* A largura dos cartões da conversa: confirmações, pedidos e blocos. */
   --conv-card-max: 600px;
   color-scheme: light;
 }
@@ -48,8 +47,7 @@ a {
   color: inherit;
 }
 
-/* O hover entra rápido e sai no ritmo normal: com o ponteiro em cima, um controle (e o que está dentro dele) usa durações
-   curtas; ao sair, as durações voltam e a volta é suave. Só controles: no body ou numa página, valeria para tudo. */
+/* O hover entra rápido e sai no ritmo normal. Só controles: no body valeria para tudo. */
 @media (hover: hover) and (pointer: fine) {
   :where(a, button, summary, label, input, textarea, select, [role="button"], [role="tab"], [role="option"], [role="radio"], [role="checkbox"], [role="switch"], [role^="menuitem"]):hover {
     --duration-instant: 40ms;
@@ -58,8 +56,6 @@ a {
   }
 }
 
-/* O tom de um item vira uma cor só; cada desenho escolhe se ela pinta o texto, o fundo ou a borda. Sem tom, cada um
-   fica no seu neutro. */
 [data-tone="success"] {
   --tone: var(--success);
 }
@@ -80,7 +76,6 @@ a {
   --tone: var(--surface-muted);
 }
 
-/* Só para o leitor de tela. */
 .sr-only {
   position: absolute;
   width: 1px;

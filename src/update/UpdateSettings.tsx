@@ -92,7 +92,6 @@ function statusLine(state: UpdateState, version: string | null): string {
   }
 }
 
-/** Seção "Atualizações" das configurações. */
 export function UpdateSettings() {
   const checkUpdates = useStoreSelector(s => s.settings.checkUpdates);
   const dispatch = useDispatch();

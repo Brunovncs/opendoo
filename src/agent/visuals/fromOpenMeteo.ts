@@ -23,10 +23,6 @@ const t = texts({
   },
 });
 
-/**
- * Previsão do Open-Meteo em blocos. O servidor repassa o JSON da API (`daily.time`, `temperature_2m_max`...); se o
- * formato não bater, nada é desenhado e a resposta do modelo segue sozinha.
- */
 export function openMeteoVisuals(name: string, result: unknown): Visual[] {
   if (name !== "weather_forecast") return [];
   const daily = findDaily(result, 0);
@@ -36,12 +32,11 @@ export function openMeteoVisuals(name: string, result: unknown): Visual[] {
   const min = nums(daily.temperature_2m_min);
   if (!max.some(Number.isFinite) || max.length !== min.length) return [];
   const rain = nums(daily.precipitation_probability_max ?? daily.precipitation_probability_mean);
-  // Sem a chance de chuva, vale o volume previsto (o modelo nem sempre pede as duas coisas).
   const mm = nums(daily.precipitation_sum ?? daily.rain_sum);
   const codes = nums(daily.weather_code ?? daily.weathercode);
   const hasRain = rain.some(Number.isFinite);
   const hasMm = mm.some(Number.isFinite);
-  // Um dia sem máxima ou mínima (o Open-Meteo manda `null` no fim da janela) fica de fora em vez de virar "NaN°".
+  // O Open-Meteo manda `null` no fim da janela: o dia fica de fora em vez de virar "NaN°".
   const days = time
     .slice(0, 7)
     .map((iso, i) => ({ label: dayLabel(iso, i), max: max[i], min: min[i], rain: hasRain ? finite(rain[i]) : undefined, rainMm: !hasRain && hasMm ? finite(mm[i]) : undefined, sky: sky(finite(codes[i])) }))
@@ -64,7 +59,7 @@ function findDaily(v: unknown, depth: number): Record<string, unknown> | null {
   return null;
 }
 
-/** Mantém a posição de cada dia: um valor ausente vira NaN no lugar dele, sem puxar os dias seguintes. */
+/** Um valor ausente vira NaN no lugar dele, sem puxar os dias seguintes. */
 const nums = (v: unknown): number[] => (Array.isArray(v) ? v.map(x => (typeof x === "number" ? x : x === null || x === undefined || x === "" ? Number.NaN : Number(x))) : []);
 
 const finite = (x: number | undefined) => (x !== undefined && Number.isFinite(x) ? x : undefined);
@@ -78,7 +73,7 @@ function dayLabel(iso: string, i: number): string {
   return `${capitalize(week)}, ${d.getDate()}`;
 }
 
-/** Códigos de tempo da OMM, como o Open-Meteo devolve. */
+/** Códigos de tempo da OMM. */
 function sky(code: number | undefined): Sky {
   if (code === undefined) return "partly";
   if (code === 0) return "sun";

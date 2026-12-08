@@ -88,15 +88,9 @@ const t = texts({
   },
 });
 
-/**
- * O erro que vai para a tela, em linguagem de leigo e no idioma do app. O Rust já traduz boa parte
- * (src-tauri/src/cloud.rs, `http_error`), mas o que vem cru do programa de IA, do Node ou da rede chega em inglês e
- * com código. Mensagem que o Rust já traduziu passa como veio; o resto fica legível, sem pilha nem JSON.
- */
 export function friendlyError(raw: unknown): string {
   const s = t();
   const failure = failureOf(raw);
-  // A causa que o Rust classificou vale mais que o texto; o texto cru (CLI, MCP, Node) ainda passa pelas regras abaixo.
   const byCause = failure.cause ? causeText(failure.cause) : null;
   if (byCause) return byCause;
   const text = failure.message.trim();
@@ -108,7 +102,6 @@ export function friendlyError(raw: unknown): string {
   )
     return s.node;
   if (!text) return s.empty;
-  // O que o Rust já traduziu traz o nome do programa ou do provedor; fica como está, sem a sigla técnica.
   if (looksPortuguese(text) || looksSpanish(text)) return plainMcp(text);
 
   if (/econnrefused|connection refused|actively refused/i.test(text)) return s.refused;
@@ -117,19 +110,16 @@ export function friendlyError(raw: unknown): string {
   if (/\b429\b|rate.?limit|too many requests/i.test(text)) return s.rate;
   if (/timed? ?out|timeout/i.test(text)) return s.timeout;
   if (/enotfound|getaddrinfo|dns|network is unreachable|enetunreach|offline|no internet|failed to fetch|error sending request/i.test(text)) return s.offline;
-  // Em inglês, uma frase pronta (o Rust traduzido) não distingue do erro cru pelo idioma: vale a forma de frase.
+  // Em inglês, o texto já traduzido pelo Rust não se distingue pelo idioma: vale a forma de frase.
   if (lang() === "en" && looksLikeSentence(text)) return plainMcp(text);
   return legible(text, s.wrong);
 }
 
-/** O pedido não coube no contexto do modelo. O runner tenta de novo com o histórico resumido antes de desistir. */
 export function isContextError(raw: unknown): boolean {
   const failure = failureOf(raw);
   return failure.cause?.kind === "contextTooLong" || contextOverflow(failure.message.toLowerCase());
 }
 
-/** A hora em que um limite volta, no relógio da pessoa ("14:30"). */
-/** A frase de cada causa. `unknown` não tem: aí vale o texto. */
 function causeText(cause: FailCause): string | null {
   const s = t();
   switch (cause.kind) {
@@ -176,13 +166,11 @@ function causeText(cause: FailCause): string | null {
   }
 }
 
-/** Onde a execução rodou, para escolher a ação certa depois de um erro. */
 export type FixTarget = { engine: "local" } | { engine: "cloud"; provider: CloudProvider } | { engine: "agent" };
 
 const NODE_URL = "https://nodejs.org/en/download";
 const OPENROUTER_CREDITS = "https://openrouter.ai/settings/credits";
 
-/** A ação de cada causa, com botões e rotas que já existem. Sem ação boa, nenhum botão. */
 export function fixFor(kind: FailKind | undefined, target: FixTarget): ErrorFix | null {
   switch (kind) {
     case "auth":
@@ -216,7 +204,6 @@ export function fixFor(kind: FailKind | undefined, target: FixTarget): ErrorFix 
   }
 }
 
-/** LM Studio, llama.cpp, Ollama e os provedores avisam o contexto cheio cada um de um jeito. */
 function contextOverflow(low: string): boolean {
   return (
     /context (length|window|size)|maximum context|n_ctx|exceeds? the context|context overflow|prompt is too long|tokens to keep|reduce the length of the messages/.test(low) ||
@@ -228,13 +215,10 @@ const looksPortuguese = (text: string) => /[ãõçáéíóúâêô]|\b(não|voc�
 
 const looksSpanish = (text: string) => /[ñ¿¡]|\b(no pude|intenta|inténtalo|revisa|conexión|falló)\b/i.test(text);
 
-/** Uma linha só, com maiúscula no começo e pontuação no fim, sem JSON nem prefixo de biblioteca ("Error: "). */
 const looksLikeSentence = (text: string) => /^[A-Z][^\n{}]*[.!?)]$/.test(text) && !/^[\w:]+:\s/.test(text);
 
-/** "Este MCP" das mensagens do Rust vira o nome que a pessoa conhece. */
 const plainMcp = (text: string) => text.replace(/\bEste MCP\b/g, lang() === "es" ? "Esta herramienta" : "Esta ferramenta").replace(/\bThis MCP\b/g, "This tool");
 
-/** Tira o que não ajuda a pessoa (JSON, pilha, prefixos de biblioteca) e deixa uma frase curta. */
 function legible(text: string, prefix: string): string {
   const firstLine = text.split(/\r?\n/).find(line => line.trim() && !/^\s*at\s/.test(line)) ?? text;
   const clean = firstLine

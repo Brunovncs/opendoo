@@ -1,4 +1,3 @@
-/* Pedido: o cartão da conversa (layout/convCard.module.css), igual à confirmação: borda de destaque enquanto espera. */
 .input {
   --conv-card-border: var(--border-strong);
   display: grid;

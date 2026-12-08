@@ -71,10 +71,7 @@ function currentAgent(connection: Connection) {
   return { id, model: connection.external.models?.[id] };
 }
 
-/**
- * O motor de uma execução nova, pelo modo de agora: o agente instalado, a IA local ou um modelo na nuvem. `gate`
- * já conferiu que o modo está pronto, então o modelo da nuvem existe.
- */
+/** `gate` já conferiu que o modo está pronto, então o modelo da nuvem existe. */
 function engineFor(connection: Connection, first: RunMessage, history: () => ChatMessage[], agentFirst: RunMessage): Body {
   switch (connection.mode) {
     case "openrouter":
@@ -88,7 +85,6 @@ function engineFor(connection: Connection, first: RunMessage, history: () => Cha
   }
 }
 
-/** Começa uma execução com o modo de agora. Se o modo não estiver pronto, a execução fica barrada com o motivo. */
 function start(base: Pick<Run, "actionId" | "title" | "from">, build: (connection: Connection) => Body, turn: AgentTurn) {
   const { get, dispatch } = store();
   const { connection } = get();
@@ -97,7 +93,6 @@ function start(base: Pick<Run, "actionId" | "title" | "from">, build: (connectio
   const check = gate(connection);
   const startedAt = Date.now();
   if (!check.ok) {
-    // Sem motor pronto, a execução barrada guarda só a mensagem do limite e não tem motor.
     dispatch({
       type: "startRun",
       run: { ...base, id, startedAt, status: "blocked", engine: "none", via, costNote: t().notStarted, messages: [{ id: uid("limit"), kind: "limit", ...check.limit }] },
@@ -105,7 +100,7 @@ function start(base: Pick<Run, "actionId" | "title" | "from">, build: (connectio
   } else {
     const body = build(connection);
     dispatch({ type: "startRun", run: { ...base, id, startedAt, status: "running", via, costNote: "", ...body } });
-    // Uma leitura velha mostrava o plano do agente esgotado: não barra (ele pode ter voltado), mas avisa.
+    // Leitura velha do plano esgotado: não barra (ele pode ter voltado), mas avisa.
     const warning = body.engine === "agent" ? planWarning(connection) : null;
     if (warning) dispatch({ type: "runAppend", runId: id, message: { id: uid("step"), kind: "step", label: warning, status: "done" } });
     if (body.engine === "agent") void driveAgentRun(id, turn);
@@ -114,13 +109,12 @@ function start(base: Pick<Run, "actionId" | "title" | "from">, build: (connectio
   navigate({ name: "run", id });
 }
 
-/** `from`: a conversa cujo cartão de próximo passo começou esta. */
 function runAction(actionId: string, from?: string) {
   const action = actionById.get(actionId);
   if (!action) return;
   start(
     { actionId, title: action.name, ...(from ? { from } : {}) },
-    connection => engineFor(connection, promptMessage(buildPrompt(action)), () => actionHistory(action), promptMessage(agentPrompt(action, mcpsOf(action)))),
+    connection => engineFor(connection, promptMessage(buildPrompt(action, { setup: false })), () => actionHistory(action), promptMessage(agentPrompt(action, mcpsOf(action)))),
     { kind: "action" },
   );
 }
@@ -135,16 +129,13 @@ function askAgent(text: string) {
 
 const unavailable = (title: string, detail: string): Gate => ({ ok: false, limit: { title, detail, cta: "connect", ctaLabel: t().seeOptions } });
 
-/**
- * Quem responde uma mensagem nova é a IA em que a conversa começou, não a escolhida agora: é ela que é conferida, e o
- * aviso diz qual falta. `null`: a conversa usa uma chave de API de outro provedor, e falta ver no cofre se ela ainda está lá.
- */
+/** Confere a IA em que a conversa começou. `null`: falta ver no cofre se a chave ainda está lá. */
 function engineGate(connection: Connection, run: Run): Gate | null {
   switch (run.engine) {
     case "agent": {
       if (!agentById.has(run.agent.id)) return unavailable(t().agentGone, t().agentGoneDetail);
       const name = agentName(run.agent.id);
-      // A última conferência só vale para a IA escolhida agora. Outra é conferida pelo próprio programa ao rodar, e um erro aparece na conversa.
+      // A última conferência só vale para a IA escolhida agora; outra o próprio programa confere.
       if (connection.external.agent === run.agent.id && !connection.external.connected) {
         return unavailable(t().agentOff(name), t().agentOffDetail(name));
       }
@@ -155,7 +146,6 @@ function engineGate(connection: Connection, run: Run): Gate | null {
     case "cloud":
       if (run.provider === "openrouter") {
         if (!connection.openrouter.connected) return unavailable(t().openrouterOff, t().openrouterOffDetail);
-        // O modelo é o da conversa; o teto do mês vale do mesmo jeito.
         return gate({ ...connection, mode: "openrouter", openrouter: { ...connection.openrouter, model: { id: run.model, name: run.model } } });
       }
       return connection.byok?.provider === run.provider ? { ok: true } : null;
@@ -174,13 +164,10 @@ async function keyGate(provider: ByokProvider): Promise<Gate> {
   return unavailable(t().keyGone(label), t().keyGoneDetail(label));
 }
 
-/** Conversas esperando a resposta do cofre: um segundo envio no meio não vira duas mensagens. */
+/** Um segundo envio enquanto o cofre responde não vira duas mensagens. */
 const checking = new Set<string>();
 
-/**
- * Uma mensagem nova na conversa. Com a IA trabalhando, ela não se perde: com um cartão de confirmação aberto, responde
- * no lugar dele (o cartão fica como não permitido); senão espera na fila e vai quando a resposta terminar.
- */
+/** Com a IA trabalhando, a mensagem não se perde: responde no lugar do cartão ou espera na fila. */
 function sendFollowUp(runId: string, text: string) {
   const run = store().get().runs.find(r => r.id === runId);
   if (!run) return;
@@ -193,7 +180,6 @@ function sendFollowUp(runId: string, text: string) {
   resume(runId, text, text);
 }
 
-/** `shown`: o que aparece na conversa como mensagem da pessoa; `null` quando o texto já está nela. */
 function resume(runId: string, text: string, shown: string | null) {
   const { runs, connection } = store().get();
   const run = runs.find(r => r.id === runId);
@@ -210,11 +196,7 @@ function resume(runId: string, text: string, shown: string | null) {
     .finally(() => checking.delete(runId));
 }
 
-/**
- * A resposta terminou com mensagens esperando: vão todas juntas, numa mensagem só (as da fila aparecem como a
- * mensagem da pessoa; as escritas no lugar de um cartão já estão na conversa). Cancelada, a fila é descartada: a
- * pessoa parou a conversa.
- */
+/** Cancelada, a fila é descartada: a pessoa parou a conversa. */
 function flushQueues() {
   for (const runId of queuedRuns()) {
     const run = store().get().runs.find(r => r.id === runId);
@@ -240,7 +222,6 @@ function continueRun(runId: string, text: string, shown: string | null, check: G
     dispatch({ type: "runAppend", runId, message: { id: uid("limit"), kind: "limit", ...check.limit } });
     return;
   }
-  // O que o OpenDoo fez fora da IA (uma escolha aplicada no bloco) vai junto, e só desta vez.
   const told = run.note ? `${run.note}${PARAGRAPH}${text}` : text;
   dispatch({ type: "followUp", runId, message, told });
   if (run.engine === "agent") void driveAgentRun(runId, { kind: "text", text: chatPrompt(told) });
@@ -248,18 +229,12 @@ function continueRun(runId: string, text: string, shown: string | null, check: G
 }
 
 
-/** "Tentar de novo" num erro: a conversa continua com um pedido só para a IA, sem mensagem nova na tela. */
 function retryRun(runId: string) {
   resume(runId, t().retryTold, null);
 }
 
-/** Os mesmos comandos fora do React (testes, módulos sem tela). */
 export const commands = { runAction, askAgent, sendFollowUp, retryRun };
 
-/**
- * Operações de alto nível usadas pelas telas. Leem o estado na hora do clique, então não assinam o store: quem só
- * usa os comandos não renderiza de novo a cada mudança.
- */
 export function useCommands() {
   return commands;
 }

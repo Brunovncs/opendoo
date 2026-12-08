@@ -31,7 +31,6 @@ const t = texts({
   },
 });
 
-/** Resumo do modo de execução atual e do quanto já foi usado. */
 export function UsageCard() {
   const c = useStoreSelector(s => s.connection);
   if (!c.mode) return null;

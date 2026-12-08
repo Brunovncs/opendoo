@@ -3,10 +3,7 @@ import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import tooltip from "@/components/arc/tooltip/tooltip.module.css";
 import styles from "./Hint.module.css";
 
-/**
- * A dica do Arc, com o visual dele, mas que aparece quase na hora: o Tooltip do Arc espera 250 ms e não deixa mudar.
- * Para rótulos curtos, como os ícones da barra lateral recolhida.
- */
+/** O Tooltip do Arc espera 250 ms e não deixa mudar. */
 export function Hint({ content, side = "top", children }: { content: string; side?: "top" | "bottom" | "left" | "right"; children: ReactElement }) {
   return (
     <TooltipPrimitive.Provider delayDuration={60} skipDelayDuration={300}>

@@ -1,6 +1,4 @@
-/* A tecla neutra: o que se aperta tem a forma do ícone do app, de pé sobre a borda de baixo e afundando ao
-   apertar. Texto, listas e cartões que só levam a outra tela continuam planos. A tecla baunilha é o botão `key`.
-   A borda de baixo é uma sombra sólida, não uma borda grossa: a sombra acompanha os cantos redondos, a borda afina neles. */
+/* A borda de baixo é uma sombra sólida: acompanha os cantos redondos, a borda afinaria neles. */
 .key {
   position: relative;
   border: 1px solid var(--key-rim);

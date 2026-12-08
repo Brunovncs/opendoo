@@ -41,7 +41,7 @@ const t = texts({
   },
 });
 
-/** Orçamento em caracteres: o fim da conversa pesa mais que o começo. */
+/** Em caracteres: o fim da conversa pesa mais que o começo. */
 const RECENT = 24_000;
 const OLDER = 4_000;
 
@@ -74,11 +74,6 @@ function line(m: RunMessage): string | null {
   }
 }
 
-/**
- * O que a conversa já teve, compacto, para um agente que perdeu a sessão (`RunOutcome.sessionLost`): os textos, os
- * passos e os cartões respondidos. Fica o fim (até 24 mil caracteres) e um pouco do começo (até 4 mil), com a marca do
- * que ficou de fora no meio.
- */
 export function handoffTranscript(messages: RunMessage[], recent = RECENT, older = OLDER): string {
   const lines = messages.map(line).filter((l): l is string => l !== null);
   const tail: string[] = [];
@@ -102,7 +97,6 @@ export function handoffTranscript(messages: RunMessage[], recent = RECENT, older
   return [...head, ...(left ? [t().omitted(left)] : []), ...tail].join("\n");
 }
 
-/** A transcrição cercada e marcada como dado, antes da mensagem nova. */
 export function withHandoff(messages: RunMessage[], prompt: string): string {
   const transcript = handoffTranscript(messages);
   if (!transcript) return prompt;

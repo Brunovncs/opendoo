@@ -247,12 +247,11 @@ const t = texts({
   },
 });
 
-/** Modelos de conversa: os de embedding também aparecem na lista do programa, mas não rodam ações. */
+/** Os de embedding também aparecem na lista do programa, mas não rodam ações. */
 const isChat = (m: LocalModel) => m.kind === "llm" || m.kind === "vlm";
 
 const formatContext = (n: number) => t().thousands(Math.round(n / 1024).toLocaleString(locale()));
 
-/** Só a configuração local: assinar o estado inteiro desenharia a tela de novo a cada trecho de uma execução. */
 function useLocal() {
   const local = useStoreSelector(s => s.connection.local);
   const dispatch = useDispatch();
@@ -260,18 +259,15 @@ function useLocal() {
   return { dispatch, local, update };
 }
 
-/** Configuração do modo IA local. O básico fica à mostra; o resto, em "Mostrar opções avançadas". */
 export function LocalSetup({ onDone }: { onDone?: () => void }) {
   const { local, update } = useLocal();
   const { active, activate } = useActivateMode("local", onDone);
   const runtime = localById.get(local.runtime) ?? localRuntimes[0];
   const { state: found, refresh } = useLocalProbe(local.runtime, local.baseUrl);
   const hw = useHardware();
-  // Carregar, descarregar e testar passam pela fila do app inteiro (localRuntime.ts), a mesma das execuções.
   const op = useRuntimeOp();
   const advanced = useDisclosure();
 
-  // Um erro antigo não fica esperando a pessoa voltar para esta tela.
   useEffect(() => dismissRuntimeError, []);
 
   const models = found.status === "ok" ? found.probe.models.filter(isChat) : [];
@@ -537,7 +533,6 @@ function Recommended({ downloaded, vram, ram, baseUrl, onFinished }: { downloade
   );
 }
 
-/** O download de um modelo, como máquina de estados: só um estado por vez e transições num lugar só. */
 type DownloadState =
   | { status: "idle"; error?: string }
   | { status: "starting" }
@@ -571,7 +566,6 @@ function RecommendedRow({ model, vram, ram, baseUrl, onFinished }: { model: Reco
   const fit = vram ? fitFor(model.sizeGb * 1e9, vram, ram) : null;
   const jobId = state.status === "downloading" || state.status === "paused" ? state.jobId : null;
 
-  // Um único laço de consulta por download. Para quando a linha sai da tela, quando termina ou falha.
   useEffect(() => {
     if (!jobId) return;
     let stopped = false;
@@ -594,7 +588,6 @@ function RecommendedRow({ model, vram, ram, baseUrl, onFinished }: { model: Reco
     };
   }, [jobId, baseUrl]);
 
-  // Avisa a lista uma vez só, na passagem para "baixado".
   const done = state.status === "done";
   const notified = useRef(false);
   useEffect(() => {
@@ -661,7 +654,6 @@ function RecommendedRow({ model, vram, ram, baseUrl, onFinished }: { model: Reco
   );
 }
 
-/** Como o modelo se comporta. Fica nas opções avançadas. */
 function LocalBehavior() {
   const { local, update } = useLocal();
   const s = t();
@@ -710,10 +702,9 @@ function LocalBehavior() {
   );
 }
 
-/** O resultado vive aqui só até trocar de modelo: o componente recebe `key` com o id do modelo. */
+/** Recebe `key` com o id do modelo: o resultado não passa para outro. */
 function ToolTest({ op, onRun }: { op: RuntimeOp; onRun: () => void }) {
   const { local } = useLocal();
-  // O reducer já descarta o resultado quando o modelo muda (patchLocal), então o que está aqui é do modelo atual.
   const check = local.toolCheck;
   const busy = op.status === "busy";
   const testing = busy && op.kind === "test";
@@ -743,7 +734,7 @@ function ToolTest({ op, onRun }: { op: RuntimeOp; onRun: () => void }) {
   );
 }
 
-/** Recebe `key` com o runtime: trocar de programa recomeça o rascunho em vez de salvar o endereço do anterior. */
+/** Recebe `key` com o runtime: trocar de programa recomeça o rascunho. */
 function AdvancedAddress({ value, defaultUrl, onSave }: { value: string; defaultUrl: string; onSave: (url: string) => void }) {
   const [draft, setDraft] = useState(value);
   const save = () => {

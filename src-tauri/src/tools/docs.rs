@@ -1,5 +1,3 @@
-//! Documentos: listar os da pessoa e ler o texto de PDF, Word (.docx), Excel (.xlsx), CSV, OFX e texto puro.
-
 use std::{
     collections::HashMap,
     io::{Cursor, Read},
@@ -17,17 +15,13 @@ use super::{
 
 const LIST_CAP: usize = 300;
 const TEXT_CAP: usize = 40_000;
-/// Os limites do próprio Excel (XFD1048576). Uma referência além disso (`ZZZZZZZZZZZ1`) só existe em arquivo feito
-/// para derrubar quem lê: reservar a linha inteira pediria terabytes.
+/// Os limites do Excel (XFD1048576): além disso é arquivo feito para derrubar quem lê.
 pub(super) const MAX_COLUMNS: usize = 16_384;
 const MAX_ROWS: usize = 1_048_576;
-/// Células lidas no total de um .xlsx, somando todas as planilhas.
 const MAX_CELLS: usize = 2_000_000;
-/// CSV e OFX são lidos inteiros para as somas, até este tamanho.
 const TABLE_READ_CAP: u64 = 50 * 1024 * 1024;
 const PDF_PAGES: usize = 300;
 const PDF_BUDGET: Duration = Duration::from_secs(25);
-/// Só o que `read` sabe ler.
 const LISTED: &[&str] = &["pdf", "docx", "xlsx", "csv", "ofx", "txt", "md"];
 const PLAIN: &[&str] = &["txt", "md", "csv", "tsv", "ofx", "json", "xml", "log"];
 
@@ -103,6 +97,7 @@ pub fn read(args: &Value) -> Result<Value, String> {
     }
     let max_rows = args["max_linhas"].as_u64().map(|n| n.clamp(1, 5000) as usize);
     let sheet = args["planilha"].as_str().map(str::trim).filter(|s| !s.is_empty());
+    let categories = totals::categories(args);
     let kind = extension(&path);
     let cap = if kind == "pdf" { 60 } else { 100 } * 1024 * 1024;
     if meta.len() > cap {
@@ -125,7 +120,8 @@ pub fn read(args: &Value) -> Result<Value, String> {
             let (text, encoding) = decode_text(&bytes);
             extra.insert("codificacao".into(), json!(encoding));
             if table {
-                let found = if k == "ofx" || text.contains("<STMTTRN>") { totals::ofx_totals(&text) } else { totals::csv_totals(&text) };
+                let found =
+                    if k == "ofx" || text.contains("<STMTTRN>") { totals::ofx_totals(&text, &categories) } else { totals::csv_totals(&text, &categories) };
                 totals = found.map(|mut t| {
                     t["parcial"] = json!(meta.len() > cap);
                     t
@@ -138,7 +134,7 @@ pub fn read(args: &Value) -> Result<Value, String> {
         }
         "docx" => docx_text(&std::fs::read(&path).map_err(|e| e.to_string())?)?,
         "xlsx" | "xlsm" => {
-            let book = xlsx_read(&std::fs::read(&path).map_err(|e| e.to_string())?, sheet, max_rows.unwrap_or(200))?;
+            let book = xlsx_read(&std::fs::read(&path).map_err(|e| e.to_string())?, sheet, max_rows.unwrap_or(200), &categories)?;
             extra.insert("planilhas".into(), json!(book.sheets));
             extra.insert("linhas_lidas".into(), json!(book.rows));
             if book.cut {
@@ -237,7 +233,6 @@ pub fn read(args: &Value) -> Result<Value, String> {
     }
     if let Value::Object(map) = &mut out {
         map.extend(extra);
-        // O corte do texto e o aviso do formato valem juntos: um não apaga o outro.
         let cut = truncated.then(|| {
             tr!(
                 format!("Text cut at the first {TEXT_CAP} characters of {chars}."),
@@ -253,8 +248,7 @@ pub fn read(args: &Value) -> Result<Value, String> {
     Ok(out)
 }
 
-/// O texto de um arquivo em UTF-8 (com ou sem BOM), UTF-16 com BOM, ou Windows-1252, que é como o Excel e os
-/// bancos brasileiros costumam salvar CSV e OFX.
+/// Windows-1252 é como o Excel e os bancos brasileiros costumam salvar CSV e OFX.
 pub fn decode_text(bytes: &[u8]) -> (String, &'static str) {
     if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
         return (String::from_utf8_lossy(rest).into_owned(), "UTF-8");
@@ -271,7 +265,6 @@ pub fn decode_text(bytes: &[u8]) -> (String, &'static str) {
     }
     match std::str::from_utf8(bytes) {
         Ok(text) => (text.to_owned(), "UTF-8"),
-        // Cortado no meio de um caractere (lemos só o começo do arquivo): continua sendo UTF-8.
         Err(e) if e.error_len().is_none() => (String::from_utf8_lossy(&bytes[..e.valid_up_to()]).into_owned(), "UTF-8"),
         Err(_) => (bytes.iter().map(|&b| cp1252(b)).collect(), "Windows-1252"),
     }
@@ -292,13 +285,10 @@ struct PdfText {
     text: String,
     pages: usize,
     read: usize,
-    /// Por que a leitura parou antes do fim, se parou.
     stop: Option<String>,
 }
 
-/// O texto de um PDF, página por página, com teto de páginas, de texto e de tempo. A leitura roda numa thread à
-/// parte: leitores de PDF caem ou entram em laço com arquivos estranhos, e um PDF ruim não pode derrubar nem travar
-/// o MCP. Se passar do prazo, a thread é abandonada (não dá para matá-la) e a ferramenta responde mesmo assim.
+/// Numa thread à parte: leitores de PDF caem ou travam; passado o prazo, a thread é abandonada.
 fn pdf_text(bytes: Vec<u8>) -> Result<PdfText, String> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -399,8 +389,6 @@ fn unreadable_pdf(e: &dyn std::fmt::Display) -> String {
     tr!(format!("Couldn't read this PDF: {e}"), format!("Não consegui ler este PDF: {e}"), format!("No pude leer este PDF: {e}"))
 }
 
-// ---------- XML mínimo para .docx e .xlsx ----------
-
 #[derive(Debug, PartialEq)]
 enum Tok<'a> {
     Open { name: &'a str, attrs: &'a str, empty: bool },
@@ -408,8 +396,6 @@ enum Tok<'a> {
     Text(&'a str),
 }
 
-/// Percorre um XML em pedaços: tags e texto entre elas. Comentários, instruções e DOCTYPE ficam de fora; CDATA vira
-/// texto. Basta para os arquivos que o Office grava, que não têm nada exótico.
 struct Xml<'a> {
     rest: &'a str,
 }
@@ -465,7 +451,6 @@ fn xml(text: &str) -> Xml<'_> {
     Xml { rest: text }
 }
 
-/// O valor de um atributo (`r:id="rId1"`), já sem as entidades.
 fn attr(attrs: &str, key: &str) -> Option<String> {
     let mut rest = attrs;
     while let Some(eq) = rest.find('=') {
@@ -527,12 +512,10 @@ fn unescape(text: &str) -> String {
     out
 }
 
-/// O nome sem o prefixo do namespace (`w:p` → `p`).
 fn local(name: &str) -> &str {
     name.rsplit(':').next().unwrap_or(name)
 }
 
-/// Um arquivo de dentro do .docx/.xlsx (que são zips), com teto de tamanho contra zip-bomba.
 fn zip_entry(archive: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str) -> Option<String> {
     let entry = archive.by_name(name).ok()?;
     let mut text = String::new();
@@ -551,7 +534,6 @@ fn open_zip(bytes: &[u8]) -> Result<zip::ZipArchive<Cursor<&[u8]>>, String> {
     })
 }
 
-/// O texto de um .docx: um parágrafo por linha; nas tabelas, células separadas por tabulação.
 pub fn docx_text(bytes: &[u8]) -> Result<String, String> {
     let mut archive = open_zip(bytes)?;
     let doc = zip_entry(&mut archive, "word/document.xml").ok_or(tr!(
@@ -604,13 +586,11 @@ pub struct Book {
     pub text: String,
     pub rows: usize,
     pub cut: bool,
-    /// Passou do teto de células ou dos limites do Excel: o resto não foi lido.
     pub too_big: bool,
-    /// As somas de cada planilha que tem colunas numéricas (ver totals.rs).
     pub tables: Vec<Value>,
 }
 
-/// "BC12" → coluna 54 (contando do zero). `None` fora dos limites do Excel (até XFD, linha até 1048576).
+/// "BC12" → coluna 54 (contando do zero).
 fn column(cell_ref: &str) -> Option<usize> {
     let letters: String = cell_ref.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
     if letters.is_empty() || letters.len() > 3 {
@@ -656,18 +636,13 @@ fn shared_strings(xml_text: &str) -> Vec<String> {
     out
 }
 
-/// Uma planilha lida: as primeiras linhas, para o texto, e as somas de todas.
 struct Sheet {
     rows: Vec<Vec<String>>,
-    /// Há mais linhas que as mostradas.
     more: bool,
-    /// Parou por passar do teto de células ou dos limites do Excel.
     too_big: bool,
     table: totals::Table,
 }
 
-/// As linhas de uma planilha, cada uma como colunas (vazias onde não há célula). Guarda só as `max_rows`
-/// primeiras, mas passa todas pelas somas. `cells_left` é o que sobra do teto de células do arquivo inteiro.
 fn sheet_rows(xml_text: &str, shared: &[String], max_rows: usize, cells_left: &mut usize) -> Sheet {
     let mut out = Sheet { rows: vec![], more: false, too_big: false, table: totals::Table::default() };
     let mut row: Vec<String> = vec![];
@@ -694,7 +669,6 @@ fn sheet_rows(xml_text: &str, shared: &[String], max_rows: usize, cells_left: &m
                         return out;
                     }
                     *cells_left -= 1;
-                    // Uma referência inválida (`ZZZZZZZZZZZ1`) fica de fora em vez de virar uma linha gigante.
                     let col = match attr(attrs, "r") {
                         Some(r) => column(&r),
                         None => Some(row.len()).filter(|c| *c < MAX_COLUMNS),
@@ -752,8 +726,7 @@ fn sheet_rows(xml_text: &str, shared: &[String], max_rows: usize, cells_left: &m
     out
 }
 
-/// As planilhas de um .xlsx em texto separado por tabulação. Sem `only`, todas (até o teto de texto).
-pub fn xlsx_read(bytes: &[u8], only: Option<&str>, max_rows: usize) -> Result<Book, String> {
+pub fn xlsx_read(bytes: &[u8], only: Option<&str>, max_rows: usize, categories: &[totals::Category]) -> Result<Book, String> {
     let mut archive = open_zip(bytes)?;
     let shared = zip_entry(&mut archive, "xl/sharedStrings.xml").map(|x| shared_strings(&x)).unwrap_or_default();
     let workbook = zip_entry(&mut archive, "xl/workbook.xml").ok_or(tr!(
@@ -802,7 +775,6 @@ pub fn xlsx_read(bytes: &[u8], only: Option<&str>, max_rows: usize) -> Result<Bo
     let mut too_big = false;
     let mut tables = vec![];
     let mut cells_left = MAX_CELLS;
-    // Todas as planilhas passam pelas somas; o texto para quando passa do teto.
     for (name, path) in chosen {
         if too_big {
             break;
@@ -810,7 +782,7 @@ pub fn xlsx_read(bytes: &[u8], only: Option<&str>, max_rows: usize) -> Result<Bo
         let Some(data) = zip_entry(&mut archive, path) else { continue };
         let sheet = sheet_rows(&data, &shared, max_rows, &mut cells_left);
         too_big |= sheet.too_big;
-        tables.extend(sheet.table.to_json(Some(name.as_str())));
+        tables.extend(sheet.table.to_json(Some(name.as_str()), categories));
         if text.len() > TEXT_CAP {
             cut = true;
             continue;
@@ -885,16 +857,15 @@ mod tests {
             ("xl/worksheets/sheet1.xml", sheet1),
             ("xl/worksheets/sheet2.xml", sheet2),
         ]);
-        let book = xlsx_read(&bytes, None, 100).unwrap();
+        let book = xlsx_read(&bytes, None, 100, &[]).unwrap();
         assert_eq!(book.sheets, ["Gastos", "Resumo"]);
         assert_eq!(book.text, "## Sheet: Gastos\nConta\tValor (R$)\nÁgua\t\t89.9\nPago?\tTRUE\n\n## Sheet: Resumo\n\t42");
         assert_eq!(book.rows, 4);
-        let one = xlsx_read(&bytes, Some("resumo"), 100).unwrap();
+        let one = xlsx_read(&bytes, Some("resumo"), 100, &[]).unwrap();
         assert_eq!(one.text, "## Sheet: Resumo\n\t42");
-        let cut = xlsx_read(&bytes, Some("Gastos"), 2).unwrap();
+        let cut = xlsx_read(&bytes, Some("Gastos"), 2, &[]).unwrap();
         assert!(cut.cut && cut.rows == 2);
-        assert!(xlsx_read(&bytes, Some("Nada"), 10).unwrap_err().contains("Gastos, Resumo"));
-        // As somas cobrem as linhas que o texto não mostrou.
+        assert!(xlsx_read(&bytes, Some("Nada"), 10, &[]).unwrap_err().contains("Gastos, Resumo"));
         assert_eq!(cut.tables[0]["colunas"][0]["soma"], 89.9, "{:?}", cut.tables);
     }
 
@@ -906,12 +877,10 @@ mod tests {
         assert_eq!(column("A1048577"), None);
         assert_eq!(column("A0"), None);
         assert_eq!(column("B"), Some(1));
-        // Uma referência absurda não reserva memória nem derruba nada: a célula fica de fora.
         let evil = r#"<worksheet><sheetData><row r="1"><c r="ZZZZZZZZZZZ1"><v>1</v></c><c r="B1"><v>2</v></c></row></sheetData></worksheet>"#;
         let mut cells = MAX_CELLS;
         let sheet = sheet_rows(evil, &[], 10, &mut cells);
         assert_eq!(sheet.rows, [vec![String::new(), "2".into()]]);
-        // O teto de células para a leitura e avisa.
         let many = format!(
             "<worksheet><sheetData>{}</sheetData></worksheet>",
             (1..=50).map(|r| format!(r#"<row r="{r}"><c r="A{r}"><v>{r}</v></c></row>"#)).collect::<String>()
@@ -931,7 +900,6 @@ mod tests {
         let (text, enc) = decode_text("\u{FEFF}Descrição".as_bytes());
         assert_eq!((text.as_str(), enc), ("Descrição", "UTF-8"));
         assert_eq!(decode_text(&[0xFF, 0xFE, b'o', 0, b'i', 0]).0, "oi");
-        // UTF-8 cortado no meio do "ç".
         let cut = &"ação".as_bytes()[..2];
         assert_eq!(decode_text(cut).1, "UTF-8");
         assert_eq!(decode_text(b"\x80 \x93ok\x94").0, "€ “ok”");

@@ -1,20 +1,12 @@
-/**
- * Esquemas JSON das ferramentas de MCPs de fora (npm e comunidade): o que o modelo recebe e o que ele manda de volta.
- * Os embutidos do OpenDoo fazem o mesmo no Rust (opendoo_mcp.rs).
- */
+// Os MCPs embutidos fazem o mesmo no Rust (opendoo_mcp.rs).
 
 type Schema = Record<string, unknown>;
 
 const isRecord = (value: unknown): value is Schema => typeof value === "object" && value !== null && !Array.isArray(value);
 
-// ---------- Argumentos no tipo do esquema ----------
-
 const NUMBER_TEXT = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 
-/**
- * Modelos pequenos mandam `"5"`, `"false"` ou `"[...]"` onde o esquema pede número, booleano ou lista. Um texto vira
- * o tipo pedido só quando a propriedade não aceita texto e ele é exatamente daquele tipo; o resto passa como veio.
- */
+/** Modelos pequenos mandam `"5"` ou `"false"` onde o esquema pede número ou booleano. */
 export function coerceArgs(args: Record<string, unknown>, schema: unknown): Record<string, unknown> {
   if (!isRecord(schema)) return args;
   const typed = typedValue(args, schema);
@@ -55,7 +47,7 @@ const propertySchema = (schema: Schema, key: string) =>
     return [];
   });
 
-/** Os tipos que a propriedade aceita; `null` quando o esquema não diz (aí nada é convertido). */
+/** `null`: o esquema não diz, e nada é convertido. */
 function acceptedTypes(schema: Schema): Set<string> | null {
   const union = unionOf(schema);
   if (schema.type === undefined && !union.length) return null;
@@ -88,8 +80,6 @@ function typedText(text: string, types: Set<string> | null): unknown {
   return text;
 }
 
-// ---------- Esquema que o modelo recebe ----------
-
 const DATA_KEYS = new Set(["const", "default", "enum", "examples"]);
 const SCHEMA_MAPS = new Set(["properties", "patternProperties", "$defs", "definitions", "dependentSchemas"]);
 const MAX_DEPTH = 64;
@@ -112,7 +102,6 @@ function pointerTarget(root: unknown, ref: string): Schema | undefined {
   return isRecord(node) ? node : undefined;
 }
 
-/** O esquema se refere a si mesmo (um `$ref` que volta para quem o contém): não dá para expandir nem mandar ao modelo. */
 export function hasSchemaLoop(schema: unknown): boolean {
   const open = new Set<string>();
   const checked = new Set<string>();
@@ -142,11 +131,7 @@ export function hasSchemaLoop(schema: unknown): boolean {
   return loops(schema, 0);
 }
 
-/**
- * O esquema de um MCP de fora no formato que os modelos aceitam: `$ref` locais expandidos (e `$defs`/`definitions`
- * fora), `anyOf` aninhados achatados, ramos repetidos tirados e um `anyOf` de um ramo só juntado ao resto. Quem tem
- * `$ref` recursivo não passa por aqui: confira antes com `hasSchemaLoop`.
- */
+/** Quem tem `$ref` recursivo não passa por aqui: confira antes com `hasSchemaLoop`. */
 export function normalizeSchema(schema: Schema): Schema {
   const out = normalize(schema, schema, 0);
   return isRecord(out) ? out : schema;

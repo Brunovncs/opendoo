@@ -26,10 +26,6 @@ const t = texts({
   },
 });
 
-/**
- * Um erro ao desenhar qualquer tela deixaria a janela inteira em branco. Aqui ele vira uma tela com saída: recarregar
- * ou voltar ao início. Trocar de página (o endereço muda) também tenta de novo, porque o erro pode ser só daquela tela.
- */
 export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
 

@@ -1,17 +1,7 @@
 import type { Tone } from "@/data/types";
 import type { RunMessage, StepStatus, ToolTrace } from "./types";
 
-/**
- * O ciclo de vida de cada mensagem da conversa que tem um. Só uma mensagem aberta muda, e só para a frente:
- *
- *   step      running --stepDone--> done        running --stepFailed--> error   running --close--> (conforme o fim)
- *   thinking  running --thinkingText--> running  running --thinkingDone--> done
- *   agent     streaming --agentText--> streaming  streaming --agentDone--> parado
- *   approval  pending --approvalAnswered--> approved | denied
- *   input     pending --inputAnswered--> done    pending --inputCancelled--> cancelled
- *
- * `close` encerra o que estiver aberto, qualquer que seja o tipo. Evento que não serve para a mensagem é ignorado.
- */
+/** Só uma mensagem aberta muda, e só para a frente. */
 export type MessageEvent =
   | { type: "stepDone"; label?: string; detail?: string; tool?: ToolTrace }
   | { type: "stepFailed"; detail?: string; tool?: ToolTrace }
@@ -65,7 +55,6 @@ export function patchMessage(messages: RunMessage[], messageId: string, event: M
   return messages.map(m => (m.id === messageId ? applyMessageEvent(m, event) : m));
 }
 
-/** Fecha tudo o que estava em andamento na conversa quando a execução para: nada fica girando nem piscando. */
 export function closeOpenMessages(messages: RunMessage[], stepOutcome: Exclude<StepStatus, "running">): RunMessage[] {
   return messages.map(m => applyMessageEvent(m, { type: "close", stepOutcome }));
 }

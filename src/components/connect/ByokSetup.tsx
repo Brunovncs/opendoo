@@ -56,14 +56,12 @@ const t = texts({
   },
 });
 
-/** A chave de API da pessoa num provedor: conferida e guardada no cofre do Windows, depois o modelo. */
 export function ByokSetup({ onDone }: { onDone?: () => void }) {
   const saved = useStoreSelector(s => s.connection.byok);
   const dispatch = useDispatch();
   const { active, activate } = useActivateMode("byok", onDone);
   const [provider, setProvider] = useState<ByokProvider>(saved?.provider ?? "anthropic");
   const [key, setKey] = useState("");
-  // Ou a pessoa está digitando (talvez com a chave recusada), ou a chave está sendo conferida com o provedor.
   const [form, setForm] = useState<{ status: "editing"; error?: string } | { status: "checking" }>({ status: "editing" });
   const expected = byokProviders.find(p => p.value === provider)!;
   const error = form.status === "editing" ? form.error : undefined;

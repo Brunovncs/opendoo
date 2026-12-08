@@ -59,14 +59,9 @@ const t = texts({
 
 const percent = (s: Extract<UpdateState, { status: "downloading" }>) => (s.total ? Math.min(100, Math.round((s.received / s.total) * 100)) : null);
 
-/** Avisos escondidos nesta sessão, por estado e versão: "disponível" escondido volta quando ficar pronta para reiniciar. */
+/** Escondidos nesta sessão; "disponível" escondido volta quando ficar pronta para reiniciar. */
 const hidden = new Set<string>();
 
-/**
- * A barra de atualização, no topo da janela. Aparece só quando há algo a fazer: uma versão nova, o download (o fundo
- * enche com o progresso), reiniciar para usar, ou tentar de novo. Também abre as novidades: as da versão nova antes de
- * atualizar e, uma vez, as da versão instalada logo depois de atualizar.
- */
 export function UpdateBar() {
   const state = useUpdateState();
   const { version, updatedFrom, unfinished } = useAppVersion();
@@ -170,7 +165,7 @@ export function UpdateBar() {
     }
   }
 
-  // A atualização de antes fechou o app e ele voltou na mesma versão: com nada mais a mostrar, avisa e leva ao instalador.
+  // A atualização de antes fechou o app e ele voltou na mesma versão: leva ao instalador.
   if (!bar && unfinished) {
     bar = (
       <div className={styles.bar} data-error role="status">

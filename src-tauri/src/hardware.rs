@@ -1,6 +1,4 @@
-//! O que este computador aguenta, para recomendar modelos locais.
-//!
-//! A memória de vídeo vem do DXGI: o WMI (`AdapterRAM`) é um campo de 32 bits e mostra 4 GB numa placa de 12 GB.
+//! VRAM pelo DXGI: o `AdapterRAM` do WMI tem 32 bits e mostra 4 GB numa placa de 12 GB.
 
 use serde::Serialize;
 use sysinfo::System;
@@ -29,7 +27,6 @@ pub struct Hardware {
     pub gpus: Vec<Gpu>,
 }
 
-/// As placas de vídeo de verdade (sem o renderizador por software), da que tem mais memória para a que tem menos.
 #[cfg(windows)]
 pub fn gpus() -> Vec<Gpu> {
     use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1};
@@ -57,7 +54,6 @@ pub fn gpus() -> Vec<Gpu> {
     out
 }
 
-/// (nome, versão do driver) de cada placa de vídeo, da classe "Display" do registro: barato e sem WMI.
 #[cfg(windows)]
 fn video_drivers() -> Vec<(String, String)> {
     use winreg::{RegKey, enums::*};
@@ -74,7 +70,6 @@ fn video_drivers() -> Vec<(String, String)> {
         .collect()
 }
 
-/// As placas de vídeo de verdade (sem o renderizador por software), da que tem mais memória para a que tem menos.
 #[cfg(not(windows))]
 pub fn gpus() -> Vec<Gpu> {
     vec![]

@@ -1,8 +1,4 @@
-//! O Claude Code no modo `-p --output-format stream-json`.
-
 use super::*;
-
-// ---------- Claude Code ----------
 
 pub(super) async fn run_claude(
     agent: &Located,
@@ -12,13 +8,12 @@ pub(super) async fn run_claude(
     ctl: &RunCtl,
     emit: &impl Fn(AgentEvent),
 ) -> Result<RunOutcome, RunError> {
-    // `_config` é apagado quando a execução acaba de qualquer jeito (erro, cancelamento, prazo): tem as variáveis dos MCPs.
+    // `_config` tem as variáveis dos MCPs: é apagado quando a execução acaba.
     let (mut cmd, _config) = claude_command(agent, req, workspace, servers).await?;
     let stream = ClaudeStream::new(RunOutcome { session: req.session.clone(), ..Default::default() });
     run_lines(&mut cmd, "Claude Code", &req.prompt, stream, ctl, emit).await
 }
 
-/// O `claude -p` desta execução e, com MCPs, o arquivo de configuração deles (apagado quando sai de escopo).
 async fn claude_command(agent: &Located, req: &RunRequest, workspace: &Path, servers: &[McpLaunch]) -> Result<(Command, Option<TempFile>), String> {
     let mut cmd = agent.command();
     cmd.args(["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "default"]);
@@ -52,13 +47,11 @@ async fn claude_command(agent: &Located, req: &RunRequest, workspace: &Path, ser
     Ok((cmd, config))
 }
 
-/// O que o stream-json do Claude Code já disse nesta execução.
 pub(super) struct ClaudeStream {
     outcome: RunOutcome,
     announced: bool,
     tools: HashMap<String, PendingTool>,
     failures: FailedSteps,
-    /// Quando o limite do plano que recusou a execução zera (ms desde 1970), do `rate_limit_event` "rejected".
     limited_until: Option<i64>,
 }
 
@@ -77,7 +70,7 @@ impl LineStream for ClaudeStream {
             self.outcome.session = Some(id.to_owned());
             emit(AgentEvent::Session { id: id.to_owned() });
         }
-        // Mensagens de subagentes ficam de fora: a conversa mostra só o agente principal.
+        // Subagentes ficam de fora.
         if !v["parent_tool_use_id"].is_null() {
             return;
         }
@@ -195,7 +188,6 @@ impl ClaudeStream {
     }
 }
 
-/// Por que a resposta parou no meio, pelo `stop_reason` do fim. `None`: terminou normalmente.
 fn stop_cause(reason: Option<&str>) -> Option<FailCause> {
     match reason? {
         "max_tokens" | "model_context_window_exceeded" => Some(FailCause::CutOff),
@@ -204,7 +196,7 @@ fn stop_cause(reason: Option<&str>) -> Option<FailCause> {
     }
 }
 
-/// O instante de um `resetsAt` do Claude Code em ms desde 1970: chega em segundos (ou já em ms, nas versões novas).
+/// Chega em segundos, ou já em ms nas versões novas.
 fn reset_ms(v: &Value) -> Option<i64> {
     let n = v.as_f64().filter(|n| n.is_finite() && *n > 0.0)?;
     Some(if n > 100_000_000_000.0 { n as i64 } else { (n * 1000.0) as i64 })
@@ -240,7 +232,6 @@ fn claude_error(code: &str, limited_until: Option<i64>) -> Failure {
     Failure::new(message, cause)
 }
 
-/// O título e o tipo de uma ferramenta do Claude Code, no formato do ACP.
 fn claude_tool(name: &str, input: &Value) -> (String, ToolKind) {
     let field = |k: &str| input[k].as_str().map(str::to_owned);
     let kind = match name {
@@ -268,8 +259,7 @@ fn claude_tool(name: &str, input: &Value) -> (String, ToolKind) {
     (clip(&title.unwrap_or(fallback), 140), kind)
 }
 
-/// Regras do `--allowedTools`: `Write`, `PowerShell` ou `mcp__servidor__ferramenta`. Nada de espaços ou aspas, e
-/// começando com letra ou número (`--algo` viraria uma opção do CLI).
+/// Começando com letra ou número: `--algo` viraria uma opção do CLI.
 pub(super) fn valid_tool_rule(rule: &str) -> bool {
     rule.len() <= 120 && rule.starts_with(|c: char| c.is_ascii_alphanumeric()) && rule.chars().all(|c| c.is_ascii_alphanumeric() || "_-".contains(c))
 }
@@ -279,7 +269,6 @@ mod tests {
     use super::*;
     use crate::agents::tests::finished;
 
-    /// O login recusado chega tipado: o Claude Code manda `authentication_failed`, o ACP responde -32000.
     #[test]
     fn sign_in_again_is_typed() {
         let mut claude = ClaudeStream::new(RunOutcome::default());
@@ -327,11 +316,9 @@ mod tests {
         let done = finished(&events);
         assert_eq!(done[0]["name"], "mcp__agenticdisk__pc_plan");
         assert_eq!(done[0]["output"], "{\"plan\":\"space-1\"}");
-        // O que não é MCP (um arquivo lido) nunca sai com o conteúdo.
         assert!(done[1].get("output").is_none() && done[1].get("name").is_none());
     }
 
-    /// O limite do plano chega com a hora em que zera; a recusa por limite leva essa hora na causa.
     #[test]
     fn limits_carry_the_reset() {
         let events = std::sync::Mutex::new(Vec::new());
@@ -362,7 +349,6 @@ mod tests {
         assert_eq!((claude.outcome.error.as_deref(), claude.outcome.cause.clone()), (None, Some(FailCause::CutOff)));
     }
 
-    /// A mesma ferramenta, com a mesma entrada (em outra ordem), falhando 4 vezes: a IA está em laço.
     #[test]
     fn repeated_failures_are_a_loop() {
         let mut claude = ClaudeStream::new(RunOutcome::default());

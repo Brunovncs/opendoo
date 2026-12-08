@@ -5,10 +5,6 @@ import { installLine } from "@/lib/catalogFormat";
 import rows from "./layout/rows.module.css";
 import { TechDetails } from "./TechDetails";
 
-/**
- * Uma ferramenta (MCP) numa lista: o ícone, o nome, a descrição e, nos detalhes técnicos, o comando que a instala.
- * `title` troca a linha do nome (com quem publica, o selo de verificada); `trailing` vem por último, à direita.
- */
 export function McpRow({ mcp, title, trailing }: { mcp: Mcp; title?: ReactNode; trailing?: ReactNode }) {
   return (
     <div className={rows.row}>

@@ -3,10 +3,7 @@ import { mcps } from "@/data/catalog";
 import type { ReadVisual, Tone, Visual } from "@/data/types";
 import type { Run, RunMessage, ToolTrace } from "@/state/types";
 
-/**
- * Os blocos de um passo: refeitos do resultado guardado (acompanham melhorias no desenho) ou os salvos. Um resultado
- * grande é guardado cortado, vira texto e não rende nada de novo: aí valem os blocos montados do resultado inteiro.
- */
+/** Um resultado grande é guardado cortado e não rende blocos: aí valem os salvos. */
 export function stepVisuals(tool: ToolTrace) {
   // Execuções de antes de `mcpId` só tinham MCPs do npm com resultado guardado.
   const owner = tool.mcpId ?? mcps.find(m => m.runtime.kind === "npm" && m.tools.includes(tool.name))?.id;
@@ -17,7 +14,6 @@ export function stepVisuals(tool: ToolTrace) {
   return tool.visuals ?? [];
 }
 
-/** Todos os blocos que uma conversa mostrou, na ordem: os dos passos que terminaram e os que a IA montou. */
 function runVisuals(messages: RunMessage[]): Visual[] {
   return messages.flatMap(m => (m.kind === "visual" ? [m.visual] : m.kind === "step" && m.tool && m.status === "done" ? stepVisuals(m.tool) : []));
 }
@@ -26,10 +22,6 @@ type Verdict = Extract<ReadVisual, { type: "verdict" }>;
 
 const severity: Partial<Record<Tone, number>> = { danger: 3, warning: 2 };
 
-/**
- * O que uma conversa concluiu: o veredito mais grave que ela mostrou (ou a primeira frase da última
- * resposta, se não mostrou nenhum) e quantos passos ficaram para marcar lá.
- */
 export function runOutcome(run: Run): { verdict?: Pick<Verdict, "tone" | "title" | "detail">; steps: number } {
   const visuals = runVisuals(run.messages);
   const verdicts = visuals.filter((v): v is Verdict => v.type === "verdict");
@@ -42,7 +34,6 @@ export function runOutcome(run: Run): { verdict?: Pick<Verdict, "tone" | "title"
   return line ? { verdict: { tone: "neutral", title: line, detail: "" }, steps: count } : { steps: count };
 }
 
-/** A primeira frase de uma resposta em Markdown, sem a marcação. */
 function firstLine(text: string): string {
   const plain = text
     .replace(/[#*_`>]+/g, "")

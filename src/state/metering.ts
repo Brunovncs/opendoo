@@ -107,7 +107,6 @@ const t = texts({
   },
 });
 
-/** Quem executa, em uma frase curta. */
 export function describeVia(c: Connection): string {
   switch (c.mode) {
     case "openrouter":
@@ -123,7 +122,6 @@ export function describeVia(c: Connection): string {
   }
 }
 
-/** Nome curto do modo, para a barra lateral. */
 export function shortVia(c: Connection): string {
   switch (c.mode) {
     case "openrouter":
@@ -139,7 +137,6 @@ export function shortVia(c: Connection): string {
   }
 }
 
-/** Resumo do uso atual, para a barra lateral e as configurações. */
 export function usageSummary(c: Connection): string {
   switch (c.mode) {
     case "openrouter":
@@ -155,7 +152,6 @@ export function usageSummary(c: Connection): string {
   }
 }
 
-/** O uso do plano que o agente informou na última execução. Só o Claude Code informa, por enquanto. */
 function limitsSummary(c: Connection): string {
   const limits = c.external.limits;
   if (!limits || (limits.fiveHour === null && limits.sevenDay === null)) return "";
@@ -167,21 +163,15 @@ function limitsSummary(c: Connection): string {
 
 const formatPercent = (n: number) => `${n.toLocaleString(locale(), { maximumFractionDigits: 1 })}%`;
 
-/** O gasto estimado do mês com a chave própria (preço público do OpenRouter); vazio sem estimativa. */
 function byokEstimate(c: Connection): string {
   const estimate = c.byok?.estimate;
   return estimate && estimate.month === currentMonth() && estimate.usd > 0 ? t().estimated(formatUsd(estimate.usd)) : "";
 }
 
-/** O gasto do mês no OpenRouter, somado do custo que ele informa em cada resposta. Zera na virada do mês. */
 export function monthSpend(c: Connection): number {
   return c.openrouter.spent.month === currentMonth() ? c.openrouter.spent.usd : 0;
 }
 
-/**
- * Confere se a execução pode começar no modo escolhido. Não há estimativa: o custo de verdade só se sabe depois de
- * cada resposta, e o teto do OpenRouter barra a próxima execução quando o gasto do mês chega nele.
- */
 export function gate(c: Connection): Gate {
   if (!c.mode || !isReady(c, c.mode)) return notConnected();
   const cap = c.openrouter.monthlyCap;
@@ -198,13 +188,9 @@ export function gate(c: Connection): Gate {
 
 const now = () => Date.now();
 
-/** Leitura do uso com menos de 10 minutos: confiável para barrar. Mais velha, só avisa (o plano pode ter voltado). */
+/** Leitura com menos de 10 minutos barra; mais velha só avisa (o plano pode ter voltado). */
 const FRESH_MS = 10 * 60 * 1000;
 
-/**
- * O plano do agente escolhido estava esgotado na última leitura (uso de 100% numa janela que ainda não zerou). `fresh`:
- * a leitura é recente o bastante para barrar a execução; senão, a conversa só ganha um aviso.
- */
 export function planFull(c: Connection, at: number): { resetsAt: number; fresh: boolean } | null {
   const limits = c.external.limits;
   if (!limits || (limits.agent && limits.agent !== c.external.agent)) return null;
@@ -217,7 +203,6 @@ export function planFull(c: Connection, at: number): { resetsAt: number; fresh: 
   return { resetsAt: Math.max(...resets), fresh: at - limits.at < FRESH_MS };
 }
 
-/** O aviso de uma leitura velha que mostrava o plano esgotado, para a conversa. */
 export function planWarning(c: Connection): string | null {
   const plan = c.mode === "external" ? planFull(c, now()) : null;
   return plan && !plan.fresh ? t().planMaybeFull(agentName(c.external.agent), clockTime(plan.resetsAt)) : null;
@@ -231,10 +216,7 @@ function blocked(title: string, detail: string, cta: Limit["cta"], ctaLabel: str
   return { ok: false, limit: { title, detail, cta, ctaLabel } };
 }
 
-/**
- * O teto do OpenRouter conferido no meio de uma execução, depois de cada resposta: `gate` só barra a próxima, e uma
- * execução longa podia passar do teto sem parar. Devolve o aviso quando o gasto do mês chegou no teto.
- */
+/** `gate` só barra a próxima execução: uma longa podia passar do teto sem parar. */
 export function capReachedDuringRun(c: Connection): Limit | null {
   const cap = c.openrouter.monthlyCap;
   if (cap === null || monthSpend(c) < cap) return null;

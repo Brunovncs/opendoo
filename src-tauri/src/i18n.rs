@@ -1,9 +1,3 @@
-//! O idioma dos textos que saem do Rust: erros, avisos e resultados que a pessoa vê. O app avisa o idioma ao abrir e
-//! ao trocar (`set_language`); os MCPs embutidos (`opendoo --mcp`) recebem `--lang <código>` de quem os abre. O padrão
-//! é o inglês, como no app.
-//!
-//! Os textos ficam no lugar onde são usados, nos três idiomas: `tr!("Not found", "Não encontrado", "No encontrado")`.
-
 use std::sync::atomic::{AtomicU8, Ordering};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -23,7 +17,6 @@ pub fn lang() -> Lang {
     }
 }
 
-/// O código do app ("en", "pt-BR", "es"); outro qualquer vira inglês.
 pub fn set(code: &str) {
     LANG.store(parse(code), Ordering::Relaxed);
 }
@@ -36,7 +29,6 @@ fn parse(code: &str) -> u8 {
     }
 }
 
-/// O código do idioma de agora, para passar adiante (`--lang` dos MCPs embutidos).
 pub fn code() -> &'static str {
     match lang() {
         Lang::En => "en",
@@ -45,7 +37,7 @@ pub fn code() -> &'static str {
     }
 }
 
-/// O texto do idioma de agora. Os três braços têm de ser do mesmo tipo: `&str` com `&str`, `String` com `String`.
+/// Os três braços têm de ser do mesmo tipo: `&str` com `&str`, `String` com `String`.
 #[macro_export]
 macro_rules! tr {
     ($en:expr, $pt:expr, $es:expr $(,)?) => {
@@ -62,8 +54,6 @@ pub fn set_language(lang: String) {
     set(&lang);
 }
 
-/// O idioma escolhido no instalador (`Language` em HKLM\Software\OpenDoo\OpenDoo, ou no HKCU numa instalação por
-/// usuário). `None` fora do Windows ou sem instalador, como no `tauri dev`.
 #[tauri::command]
 pub fn installer_language() -> Option<String> {
     #[cfg(windows)]

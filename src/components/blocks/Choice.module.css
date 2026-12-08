@@ -1,9 +1,7 @@
-/* Bloco de escolha: o cartão da conversa (layout/convCard.module.css), com a borda de destaque das confirmações
-   enquanto espera. */
 .choice {
   --conv-card-border: var(--accent);
   display: grid;
-  /* Sem o minmax, um nome sem espaços ("Filme.2016.2160p.x265.mkv") alarga a coluna e o bloco vaza do cartão. */
+  /* Sem o minmax, um nome sem espaços alarga a coluna e o bloco vaza do cartão. */
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
 }
@@ -46,7 +44,6 @@
   background: var(--surface-muted);
 }
 
-/* A cor de cada grupo (`--tone`, de index.css): a mesma na barra, no ponto do título e nos blocos marcados. */
 .barPart,
 .dot {
   background: var(--tone, var(--text-muted));
@@ -105,7 +102,6 @@
   color: var(--foreground);
 }
 
-/* Blocos: cada item cresce com o espaço que ocupa. */
 .tiles {
   display: flex;
   flex-wrap: wrap;
@@ -142,7 +138,6 @@
   cursor: default;
 }
 
-/* Marcado, o bloco ganha a cor do grupo; o grupo neutro marca com o destaque. */
 .tile[data-on] {
   border-color: color-mix(in srgb, var(--tone, var(--accent)) 60%, transparent);
   background: color-mix(in srgb, var(--tone, var(--accent)) 14%, var(--surface));
@@ -161,7 +156,6 @@
   max-width: 100%;
 }
 
-/* Nomes longos de arquivo quebram em qualquer ponto e param na segunda linha; o caminho inteiro fica na dica. */
 .tileLabel {
   display: -webkit-box;
   overflow: hidden;
@@ -181,6 +175,16 @@
   white-space: nowrap;
 }
 
+.tileStays {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
 .tileSize {
   display: flex;
   align-items: center;
@@ -190,7 +194,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Lista: uma linha por item, para o que precisa de explicação. */
 .rows {
   display: grid;
   margin: 0;
@@ -208,7 +211,6 @@
   cursor: pointer;
 }
 
-/* Depois de aplicado, a linha não reage ao mouse: não há mais o que marcar. */
 .row:has(:disabled) {
   cursor: default;
 }

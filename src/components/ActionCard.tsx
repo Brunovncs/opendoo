@@ -15,7 +15,6 @@ const t = texts({
   es: { verified: "Verificado", added: "Agregada", add: "Agregar" },
 });
 
-/** Card de uma ação na loja. Memorizado: as grades da loja e da home renderizam de novo a cada trecho de uma execução ao vivo. */
 export const ActionCard = memo(function ActionCard({ action }: { action: Action }) {
   const isInstalled = useStoreSelector(s => Boolean(s.installed[action.id]));
   const s = t();

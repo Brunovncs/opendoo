@@ -2,21 +2,11 @@ import { uid } from "@/lib/uid";
 import { append, update } from "./control";
 import { splitThink, ThinkSplitter } from "./thinkSplitter";
 
-/**
- * O que uma volta escreve na conversa enquanto o modelo ou o agente transmite, nos dois motores:
- *
- *   nada --texto--> balão aberto --raciocínio ou pause()--> balão fechado
- *   nada --raciocínio--> raciocínio aberto --texto, ferramenta ou pause()--> raciocínio fechado
- *
- * Cada pedaço vai direto para o store, sem timer: o Rust já agrupa os eventos a cada 60 ms (o chat em local.rs e os
- * agentes em src-tauri/src/agents/).
- */
+/** Sem timer: o Rust já agrupa os eventos a cada 60 ms. */
 export class TranscriptWriter {
-  /** Tudo o que a volta escreveu, inclusive o que não aparece no balão (um `<think>` do começo). */
   written = "";
   private raw = "";
   private bubble: string | null = null;
-  /** Algum balão de texto já apareceu nesta volta. */
   private opened = false;
   private thinking: { id: string; text: string; at: number } | null = null;
   private readonly runId: string;
@@ -24,10 +14,6 @@ export class TranscriptWriter {
   private readonly showThought: boolean;
   private readonly trimThinking: boolean;
 
-  /**
-   * `think`: o texto pode começar com um `<think>` (a IA local), que vira raciocínio, mostrado só com `showThought`.
-   * `trimThinking`: o raciocínio aparece sem espaços nas pontas (os agentes mandam quebras de linha soltas).
-   */
   constructor(runId: string, { think = false, showThought = true, trimThinking = false }: { think?: boolean; showThought?: boolean; trimThinking?: boolean } = {}) {
     this.runId = runId;
     this.splitter = think ? new ThinkSplitter() : null;
@@ -35,7 +21,6 @@ export class TranscriptWriter {
     this.trimThinking = trimThinking;
   }
 
-  /** O balão do texto está aberto. */
   get answering(): boolean {
     return this.bubble !== null;
   }
@@ -85,21 +70,16 @@ export class TranscriptWriter {
     this.bubble = null;
   }
 
-  /** Antes de um passo ou de um pedido de confirmação: o texto e o raciocínio até ali ficam fechados na tela. */
   pause() {
     this.closeThinking();
     this.closeBubble();
   }
 
-  /** Troca o texto do balão aberto pelo que o motor devolveu no fim (a transmissão pode ter perdido um pedaço). */
+  /** A transmissão pode ter perdido um pedaço: vale o texto final do motor. */
   replace(final: string) {
     if (this.bubble) update(this.runId, this.bubble, { type: "agentText", text: this.answerOf(final) || this.raw });
   }
 
-  /**
-   * Fim da volta: tudo fecha, e `final` aparece sozinho quando nenhum balão apareceu (nada transmitido, ou a resposta
-   * acabou dentro de um `<think>` e o que veio vira a resposta).
-   */
   finish(final = "") {
     this.pause();
     const shown = this.answerOf(final);

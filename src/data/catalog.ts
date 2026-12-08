@@ -12,10 +12,7 @@ export const categories: Category[] = [
   { id: "compras", name: "Compras" },
 ];
 
-/**
- * As ferramentas de leitura do servidor oficial de arquivos na versão fixada (as que ele marca com readOnlyHint).
- * Todo MCP com ferramenta de escrita declara `readOnly`: sem a lista, a oferta inteira vira permissão nos agentes.
- */
+/** Todo MCP com ferramenta de escrita declara `readOnly`: sem a lista, a oferta inteira vira permissão. */
 const filesystemReadOnly = [
   "list_allowed_directories",
   "list_directory",
@@ -44,7 +41,6 @@ const findCity =
   'Ache o lugar com geocoding usando só o nome da cidade, sem estado nem país (ex.: name "Campinas", language "pt", count 10, e countryCode "BR" se for no Brasil). Se eu disse o estado, escolha o resultado cujo admin1 é esse estado (SP é São Paulo, MG é Minas Gerais); se houver mais de uma cidade com o nome e eu não disse o estado, pergunte qual é.';
 
 export const mcps: Mcp[] = [
-  // Ferramentas do próprio OpenDoo, servidas como MCP pelo app (`opendoo --mcp <grupo>`): nada para baixar.
   {
     id: "pc-doctor",
     name: "Diagnóstico do PC",
@@ -67,15 +63,16 @@ export const mcps: Mcp[] = [
     verified: true,
     description:
       "Confere os adaptadores de rede, o sinal e a faixa do Wi-Fi, o tempo de resposta até a internet, o DNS (o serviço que traduz o nome dos sites) e a velocidade. Não muda nenhuma configuração.",
-    tools: ["net_adapters", "net_wifi", "net_ping", "net_dns", "net_speedtest"],
+    tools: ["net_adapters", "net_wifi", "net_ping", "net_dns", "net_speedtest", "net_checkup"],
     runtime: { kind: "builtin", group: "net" },
-    readOnly: ["net_adapters", "net_wifi", "net_ping", "net_dns", "net_speedtest"],
+    readOnly: ["net_adapters", "net_wifi", "net_ping", "net_dns", "net_speedtest", "net_checkup"],
     labels: {
       net_adapters: "Conferindo os adaptadores de rede",
       net_wifi: "Lendo o sinal e a faixa do Wi-Fi",
       net_ping: "Testando a conexão com a internet",
       net_dns: "Testando a tradução do nome dos sites (DNS)",
       net_speedtest: "Medindo a velocidade",
+      net_checkup: "Testando a conexão do computador até a internet",
     },
   },
   {
@@ -106,11 +103,11 @@ export const mcps: Mcp[] = [
     publisher: "OpenDoo",
     verified: true,
     description:
-      "Lista e lê PDFs, documentos do Word, planilhas Excel e CSV, extratos do banco no formato OFX (o arquivo de extrato que o site do banco oferece para baixar) e textos em Documentos, Área de Trabalho e Downloads. Em extratos e planilhas, soma os valores de todas as linhas. Só lê.",
-    tools: ["doc_list", "doc_read"],
+      "Lista e lê PDFs, documentos do Word, planilhas Excel e CSV, extratos do banco no formato OFX (o arquivo de extrato que o site do banco oferece para baixar) e textos em Documentos, Área de Trabalho e Downloads. Em extratos e planilhas, soma os valores de todas as linhas, e confere os números de boletos. Só lê.",
+    tools: ["doc_list", "doc_read", "boleto_check"],
     runtime: { kind: "builtin", group: "docs" },
-    readOnly: ["doc_list", "doc_read"],
-    labels: { doc_list: "Procurando documentos", doc_read: "Lendo o documento" },
+    readOnly: ["doc_list", "doc_read", "boleto_check"],
+    labels: { doc_list: "Procurando documentos", doc_read: "Lendo o documento", boleto_check: "Conferindo os números do boleto" },
   },
   {
     id: "printer-fix",
@@ -193,7 +190,7 @@ export const mcps: Mcp[] = [
     readOnly: ["show_steps"],
     labels: { show_steps: "Mostrando os passos" },
   },
-  // MCPs públicos que o app desktop roda com o npx. Versões fixas: só a versão revisada é instalada.
+  // Versões fixas: só a versão revisada é instalada.
   {
     id: "agenticdisk",
     name: "agenticdisk",
@@ -202,7 +199,7 @@ export const mcps: Mcp[] = [
     description:
       "Diagnóstico e limpeza do Windows: disco, inicialização, privacidade, travamentos e segurança. Só muda algo com o seu sim. Configurações dá para desfazer; caches e arquivos temporários limpos são apagados de vez, sem passar pela Lixeira.",
     tools: ["pc_goals", "pc_overview", "pc_plan", "pc_preview", "pc_apply", "pc_undo", "pc_inspect", "pc_disk", "pc_explain", "pc_history", "pc_clean_preview", "pc_rules"],
-    // O agenticdisk informa readOnlyHint; a lista vale para os agentes instalados (Claude Code libera só estas sem perguntar).
+    // A lista vale para os agentes instalados (Claude Code libera só estas sem perguntar).
     readOnly: ["pc_goals", "pc_overview", "pc_plan", "pc_preview", "pc_inspect", "pc_disk", "pc_explain", "pc_history", "pc_clean_preview", "pc_rules"],
     runtime: { kind: "npm", package: "agenticdisk@0.1.1", node: 18, args: ["mcp"], env: { AGENTICDISK_HOME: "{data}" } },
     labels: {
@@ -285,14 +282,13 @@ export const mcps: Mcp[] = [
     verified: false,
     description: "Previsão do tempo, chuva, qualidade do ar e busca de cidades pelo Open-Meteo, sem cadastro.",
     tools: ["geocoding", "weather_forecast", "air_quality"],
-    // O servidor anuncia 17 ferramentas, a maioria um modelo de previsão específico. As ações usam estas três.
+    // O servidor anuncia 17 ferramentas; as ações usam estas três.
     runtime: { kind: "npm", package: "open-meteo-mcp-server@2.5.6", node: 22, offer: ["geocoding", "weather_forecast", "air_quality"] },
     readOnly: ["geocoding", "weather_forecast", "air_quality"],
     labels: { geocoding: "Procurando o lugar", weather_forecast: "Consultando a previsão", air_quality: "Consultando a qualidade do ar e o sol" },
   },
 ];
 
-/** A caixa de senha da ação "Ver se minhas senhas vazaram", aberta pela ferramenta password_check. */
 export const passwordField: InputField = {
   kind: "secret",
   title: "Qual senha você quer conferir?",
@@ -316,9 +312,8 @@ export const actions: Action[] = [
     mcps: ["agenticdisk"],
     steps: [
       "Monte o plano de espaço no disco (objetivo space).",
-      "Explique o que dá para liberar, em GB, separando o que é seguro do que precisa da minha decisão. Faça as perguntas que o plano trouxer.",
-      "Se o plano trouxer a Lixeira, a pasta Downloads ou a pasta windows.old (a cópia do Windows anterior, que permite voltar uma atualização), pergunte sobre cada uma separadamente, dizendo o que ela tem e que o que for limpo não volta. Só inclua as que eu aceitar com um sim claro; nunca as inclua por conta própria.",
-      "Só gere a prévia depois que eu escolher os itens. Mostre o texto da prévia exatamente como veio e avise que caches e temporários são apagados de vez, sem passar pela Lixeira. Aplique só depois do meu sim.",
+      "Quando o OpenDoo mostrar o plano num bloco, ele mesmo gera a prévia e aplica o que eu marcar: não liste os itens, não faça as perguntas do plano e não chame pc_preview nem pc_apply.",
+      "Em uma ou duas frases, diga quanto dá para liberar e avise que caches e temporários são apagados de vez, sem passar pela Lixeira.",
     ],
     can: ["Medir pastas e caches do Windows", "Listar as pastas que programas de programação recriam sozinhos", "Apagar de vez os caches e temporários que você confirmar"],
     never: ["Tocar nos seus documentos, fotos, músicas e vídeos", "Esvaziar a Lixeira ou limpar Downloads sem você escolher"],
@@ -337,9 +332,9 @@ export const actions: Action[] = [
     mcps: ["agenticdisk", "pc-doctor"],
     steps: [
       "Use pc_overview para ver a memória, os discos e o que mais pesa agora, e monte o plano de desempenho (objetivo speed).",
-      "Explique os três pontos que mais pesam, do maior para o menor, e o que cada mudança faria. Faça as perguntas que o plano trouxer e deixe que eu escolha; não responda por mim.",
-      "Depois que eu escolher os itens, gere a prévia e mostre o texto dela exatamente como veio.",
-      "Só aplique depois que eu disser sim a essa prévia. No fim, diga o que mudou e que dá para desfazer pela ação Desfazer uma mudança.",
+      "Explique os três pontos que mais pesam, do maior para o menor, em uma frase cada.",
+      "Quando o OpenDoo mostrar o plano num bloco, ele mesmo gera a prévia e aplica o que eu marcar: não liste os itens, não faça as perguntas do plano e não chame pc_preview nem pc_apply.",
+      "No fim, diga que dá para desfazer pela ação Desfazer uma mudança.",
     ],
     can: ["Ver os programas que abrem com o Windows e os serviços", "Medir o uso de disco e de memória", "Desligar o que você confirmar, com prévia"],
     never: [],
@@ -380,7 +375,7 @@ export const actions: Action[] = [
       "Inspecione os drivers com pc_inspect (área drivers, com full ligado para ver versão e data de cada um).",
       "Explique em português simples: os aparelhos com problema e o que o código de erro quer dizer, os drivers que ficaram de programas desinstalados, se a proteção contra drivers vulneráveis está desligada e a idade dos drivers de vídeo, rede, áudio e Bluetooth.",
       "Para o driver de vídeo e qualquer outro com mais de um ano, pesquise a versão mais nova no site oficial do fabricante (NVIDIA, AMD, Intel, Realtek ou o da placa-mãe) e compare com a instalada. Mostre como baixar e instalar pelo site oficial com show_steps e a pergunta \"Deu certo?\". Nunca indique sites ou programas de \"atualizar drivers\".",
-      "Para corrigir algo, monte o plano do agenticdisk (pc_plan com o objetivo stability para aparelhos com problema, ou security para a proteção contra drivers vulneráveis) e ofereça só o que vier nele, com a prévia e a minha confirmação. O que não vier no plano é só conselho.",
+      "Para corrigir algo, monte o plano do agenticdisk (pc_plan com o objetivo stability para aparelhos com problema, ou security para a proteção contra drivers vulneráveis). Quando o OpenDoo mostrar o plano num bloco, ele mesmo gera a prévia e aplica o que eu marcar: não liste os itens, não faça as perguntas do plano e não chame pc_preview nem pc_apply. O que não vier no plano é só conselho.",
     ],
     can: ["Ver os drivers instalados, com versão e data", "Ver os aparelhos com problema", "Pesquisar a versão mais nova no site do fabricante", "Corrigir o que você confirmar, com prévia"],
     never: ["Instalar drivers baixados da internet", "Usar programas de atualizar drivers"],
@@ -791,8 +786,8 @@ export const actions: Action[] = [
     mcps: ["agenticdisk"],
     steps: [
       "Monte o plano de privacidade (objetivo privacy).",
-      "Explique em linguagem simples o que o Windows coleta ou mostra hoje e o que cada mudança do plano desligaria. Diga quando uma mudança tira algum recurso. Faça as perguntas que o plano trouxer.",
-      "Só gere a prévia e aplique depois que eu escolher os itens. Mostre o texto da prévia exatamente como veio e lembre que dá para desfazer.",
+      "Explique em linguagem simples o que o Windows coleta ou mostra hoje e diga quando uma mudança tira algum recurso.",
+      "Quando o OpenDoo mostrar o plano num bloco, ele mesmo gera a prévia e aplica o que eu marcar: não liste os itens, não faça as perguntas do plano e não chame pc_preview nem pc_apply. Lembre que dá para desfazer.",
     ],
     can: ["Ver as configurações de privacidade do Windows", "Mudar o que você confirmar", "Desfazer cada mudança depois"],
     never: [],
@@ -811,9 +806,8 @@ export const actions: Action[] = [
     mcps: ["agenticdisk"],
     steps: [
       "Monte o plano de remoção de programas inúteis (objetivo debloat).",
-      "Liste o que veio instalado e eu provavelmente não uso, e os anúncios do menu Iniciar e da tela de bloqueio. Diga em poucas palavras o que é cada item.",
-      "Pergunte o que eu quero manter. Nunca remova nada que eu não tenha escolhido.",
-      "Só gere a prévia e aplique depois da minha escolha. Mostre o texto da prévia exatamente como veio.",
+      "Quando o OpenDoo mostrar o plano num bloco, ele mesmo gera a prévia e aplica o que eu marcar: não liste os itens, não faça as perguntas do plano e não chame pc_preview nem pc_apply.",
+      "Em uma frase, diga o que o plano achou: programas que vieram instalados e anúncios do menu Iniciar e da tela de bloqueio. Nunca remova nada que eu não tenha marcado.",
     ],
     can: ["Ver os programas instalados", "Ver as configurações de anúncios do Windows", "Remover o que você confirmar"],
     never: [],
@@ -835,7 +829,7 @@ export const actions: Action[] = [
       "Monte o plano de segurança (objetivo security).",
       "Diga primeiro como está o antivírus e se há ameaça ativa ou proteção desligada. Depois liste os pontos fracos, do mais grave ao menos grave, com o risco de cada um em uma frase.",
       "Diga o que foi conferido e o que não deu para conferir. Não afirme que o computador está 100% seguro.",
-      "Só gere a prévia e aplique depois que eu escolher os itens. Mostre o texto da prévia exatamente como veio.",
+      "Quando o OpenDoo mostrar o plano num bloco, ele mesmo gera a prévia e aplica o que eu marcar: não liste os itens, não faça as perguntas do plano e não chame pc_preview nem pc_apply.",
     ],
     can: ["Ver o antivírus, o firewall e as proteções do Windows", "Ver os programas que abrem sozinhos", "Corrigir o que você confirmar"],
     never: [],
@@ -854,8 +848,8 @@ export const actions: Action[] = [
     mcps: ["agenticdisk"],
     steps: [
       "Monte o plano para jogos (objetivo gaming).",
-      "Explique o que atrapalha os jogos hoje, do que mais pesa ao que menos pesa, e o que cada mudança faria. Faça as perguntas que o plano trouxer.",
-      "Não prometa ganho de desempenho em números. Só gere a prévia e aplique depois que eu escolher os itens.",
+      "Explique o que atrapalha os jogos hoje, do que mais pesa ao que menos pesa, sem prometer ganho de desempenho em números.",
+      "Quando o OpenDoo mostrar o plano num bloco, ele mesmo gera a prévia e aplica o que eu marcar: não liste os itens, não faça as perguntas do plano e não chame pc_preview nem pc_apply.",
     ],
     can: ["Ver os programas em segundo plano e o uso de memória", "Ver a versão do driver de vídeo", "Mudar o que você confirmar"],
     never: [],
@@ -986,7 +980,7 @@ export const actions: Action[] = [
       "Use pc_overview para levantar processador, memória, discos e os programas que mais usam memória.",
       "Use pc_startup para ver o que abre com o Windows e pc_stability para checar telas azuis e desligamentos inesperados dos últimos 90 dias e os programas que mais fecharam com erro nos últimos 30.",
       "Explique os três problemas mais importantes em português simples, do mais grave para o menos grave.",
-      "Esta ação não muda nada. Quando um problema tiver ação própria, a tela já mostra o botão dela: diga qual em uma frase. Para liberar espaço, \"Faxina segura no disco\"; para a inicialização, \"Por que meu PC está lento?\"; para travamentos, \"Telas azuis e travamentos\".",
+      "Esta ação não muda nada. Os botões das ações que resolvem cada problema já aparecem na tela: não repita os nomes delas.",
     ],
     can: ["Ver informações do sistema e do hardware", "Ver os programas que abrem com o Windows", "Ler o histórico de erros do Windows"],
     never: ["Mudar qualquer configuração", "Apagar arquivos"],
@@ -1024,9 +1018,8 @@ export const actions: Action[] = [
     verified: true,
     mcps: ["net-probe", "step-guide"],
     steps: [
-      "Use net_adapters para ver qual conexão está em uso.",
-      "Use net_ping e net_dns para testar o roteador, a resposta da internet e o DNS, e net_speedtest para medir a velocidade.",
-      "Diga em uma frase onde está o problema. Se houver algo para eu fazer (reiniciar o roteador, trocar o cabo, ligar para a operadora), mostre os passos com show_steps e a pergunta \"Resolveu?\". Se tudo estiver normal, diga isso.",
+      "Use net_checkup: numa chamada, ele confere a conexão em uso, o Wi-Fi, o roteador, a resposta da internet, o DNS e a velocidade.",
+      'Diga em uma frase onde está o problema. Se houver algo para eu fazer (reiniciar o roteador, trocar o cabo, ligar para a operadora), mostre os passos com show_steps e a pergunta "Resolveu?". Se tudo estiver normal, diga isso.',
     ],
     can: ["Ver os adaptadores de rede", "Testar a conexão e medir a velocidade"],
     never: ["Mudar configurações de rede"],
@@ -1044,11 +1037,10 @@ export const actions: Action[] = [
     verified: true,
     mcps: ["net-probe", "step-guide"],
     steps: [
-      "Use net_wifi para ler a rede em uso: o sinal em %, a faixa (2,4, 5 ou 6 GHz), o canal, o padrão do Wi-Fi e a velocidade da ligação com o roteador. Se o computador não estiver no Wi-Fi, diga isso e use net_adapters para ver a conexão em uso.",
-      "Use net_ping para medir a resposta e net_speedtest para medir a velocidade de download e upload. Se eu disse quanto contrato, passe em contratado_mbps: a tela compara o plano, a ligação do Wi-Fi e o medido.",
-      "Compare a velocidade medida com a que eu contrato, que eu informei. Se eu não souber, diga onde achar (na conta da internet ou no app da operadora) e compare só com a velocidade da ligação com o roteador. Nunca chute a velocidade contratada.",
-      "Explique em linguagem simples: sinal abaixo de uns 50% costuma ser fraco; a faixa de 2,4 GHz alcança mais longe mas é mais lenta, a de 5 GHz é mais rápida perto do roteador; se a ligação com o roteador já é lenta, o problema é o Wi-Fi, e se ela é rápida mas a internet não, o problema tende a ser a operadora.",
-      "Diga a causa mais provável e mostre até três testes simples, em ordem, com show_steps e a pergunta \"Resolveu?\". Não invente dados que as ferramentas não trouxeram.",
+      "Use net_checkup, com a velocidade que eu contrato em contratado_mbps se eu disse: ele lê o Wi-Fi (o sinal em % e se é fraco, a faixa, o canal, o padrão e a velocidade da ligação com o roteador), a resposta da internet e a velocidade, e a tela compara o plano, a ligação do Wi-Fi e o medido. Se o computador não estiver no Wi-Fi, diga isso.",
+      "Se eu não disse quanto contrato, diga onde achar (na conta da internet ou no app da operadora) e compare só com a velocidade da ligação com o roteador. Nunca chute a velocidade contratada.",
+      "Explique em linguagem simples: a faixa de 2,4 GHz alcança mais longe mas é mais lenta, a de 5 GHz é mais rápida perto do roteador; se a ligação com o roteador já é lenta, o problema é o Wi-Fi, e se ela é rápida mas a internet não, o problema tende a ser a operadora.",
+      'Diga a causa mais provável e mostre até três testes simples, em ordem, com show_steps e a pergunta "Resolveu?". Não invente dados que as ferramentas não trouxeram.',
     ],
     can: ["Ver o sinal, a faixa e o canal do Wi-Fi", "Medir a resposta e a velocidade da internet"],
     never: ["Mudar configurações de rede ou do roteador"],
@@ -1076,8 +1068,8 @@ export const actions: Action[] = [
     mcps: ["file-scout"],
     steps: [
       "Use files_duplicates sem o campo pastas: ele já compara Downloads, Área de Trabalho, Documentos, Imagens, Vídeos e Músicas, onde quer que o Windows guarde essas pastas (inclusive no OneDrive). Se eu pedir uma pasta específica, passe o caminho completo (como D:\\Fotos) ou começando com ~\\, nunca só o nome em português, como \"Documentos\".",
-      "Mostre os maiores grupos de cópias e sugira qual manter (a mais antiga, ou a que está numa pasta organizada).",
-      "Use files_to_recycle_bin só com as cópias que eu aprovar, com os caminhos exatamente como files_duplicates mostrou.",
+      "Em cada grupo de cópias, o OpenDoo já escolhe a que fica (a mais antiga fora de Downloads e da Área de Trabalho) e mostra as outras num bloco em que eu marco o que vai para a Lixeira e aperto um botão. Não liste os arquivos, não pergunte quais tirar e não chame files_to_recycle_bin para eles.",
+      "Em uma frase, diga quanto espaço as cópias ocupam e, se houver, que algumas estão só na nuvem e não foram conferidas.",
     ],
     can: ["Comparar os arquivos das pastas Downloads, Área de Trabalho, Documentos, Imagens, Vídeos e Músicas", "Mover para a Lixeira as cópias que você aprovar"],
     never: ["Esvaziar a Lixeira ou excluir arquivos de vez"],
@@ -1116,7 +1108,7 @@ export const actions: Action[] = [
     mcps: ["doc-reader"],
     steps: [
       "Use doc_list para achar a planilha que eu informei e doc_read para ler.",
-      "Resuma o que os dados mostram: colunas, período, totais, tendências e valores fora do normal. Faça as contas a partir dos dados lidos, sem inventar.",
+      "Resuma o que os dados mostram: colunas, período, totais, tendências e valores fora do normal. Os números vêm de totais (somas, mínimos, máximos e as maiores descrições, sobre todas as linhas): não faça contas você mesmo.",
       "Ofereça três perguntas que posso fazer sobre a planilha.",
     ],
     can: ["Ler a planilha que você indicar"],
@@ -1196,8 +1188,8 @@ export const actions: Action[] = [
     mcps: ["doc-reader"],
     steps: [
       "Use doc_list para achar o extrato ou a fatura que eu informei e doc_read para ler.",
-      "Separe os gastos em categorias (mercado, delivery, transporte, assinaturas, contas, outros) e some cada uma a partir dos valores lidos. Para o total geral, use os totais que doc_read calcula sobre todas as linhas, e não a sua soma de cabeça.",
-      "Mostre as três categorias que mais pesam, as assinaturas recorrentes e onde dá para economizar.",
+      "Separe os gastos em categorias (mercado, delivery, transporte, assinaturas, contas, outros): leia as descrições e chame doc_read de novo com categorias, cada uma com as palavras que a reconhecem. O OpenDoo soma cada categoria sobre todas as linhas; nunca some você mesmo. Se sobrar muito em sem_categoria, acrescente as palavras que faltaram e leia mais uma vez.",
+      "Mostre as três categorias que mais pesam, as cobranças recorrentes que doc_read achou e onde dá para economizar.",
     ],
     can: ["Ler o extrato ou a fatura que você indicar"],
     never: ["Acessar a sua conta no banco", "Fazer pagamentos"],
@@ -1418,7 +1410,7 @@ export const actions: Action[] = [
     steps: [
       "Se eu indiquei um arquivo, ache com doc_list e leia com doc_read. Se o PDF não tiver texto (for uma foto), peça para eu digitar a linha digitável, o nome e o CNPJ de quem recebe.",
       "Anote o beneficiário (quem recebe), o CNPJ dele, o banco, o valor, o vencimento e a linha digitável.",
-      "Num boleto de banco (linha digitável de 47 números), os 3 primeiros números são o código do banco (001 Banco do Brasil, 033 Santander, 104 Caixa, 237 Bradesco, 341 Itaú) e os 10 últimos são o valor em centavos. Confira se batem com o banco e o valor escritos no boleto. Boletos que começam com 8 são de contas de consumo e impostos e seguem outra regra: não confira esses números neles.",
+      "Confira a linha digitável com boleto_check, passando também o valor e o vencimento impressos no boleto: ele calcula os dígitos verificadores, o banco, o valor e o vencimento a partir dos números e diz se batem com o impresso. Use o resultado sem refazer as contas. Se um dígito não conferir, peça para eu digitar a linha de novo antes de concluir.",
       'Pesquise o CNPJ do beneficiário com duckduckgo_web_search (o CNPJ entre aspas) e leia com fetch_readable uma página que mostre a quem ele pertence. Diga se o nome bate com a empresa que deveria cobrar e de qual site veio a informação.',
       "Se o boleto tiver links, analise cada um com link_inspect. Não visite os links.",
       "Dê o veredito com uma destas frases: não achei sinais de problema, tem sinais de alerta ou tem cara de golpe. Liste o que conferiu e o que não deu para conferir. Nunca diga que é 100% verdadeiro.",
@@ -1450,10 +1442,10 @@ export const actions: Action[] = [
     mcps: ["net-probe", "web-search", "web-fetch"],
     steps: [
       "Use net_adapters para ver se o computador está no cabo ou no Wi-Fi. Se for Wi-Fi, use net_wifi e avise que o sinal fraco puxa a medição para baixo: o ideal é medir com o computador ligado no roteador por cabo.",
-      "Use net_speedtest três vezes seguidas, com a velocidade contratada em contratado_mbps, e anote o download, o upload e a latência de cada medição, com a hora.",
-      "Confira a regra atual da Anatel sobre velocidade mínima da banda larga fixa: pesquise com duckduckgo_web_search (region \"br-pt\") \"Anatel velocidade mínima banda larga fixa percentual contratado\" e leia com fetch_readable uma página do gov.br/anatel. A regra conhecida é de no mínimo 40% da velocidade contratada a cada medição e 80% na média do mês; use os números que a página confirmar e diga de onde vieram.",
-      "Compare as três medições com a velocidade contratada e com a regra. Diga em uma frase se está dentro ou abaixo. Explique que três medições de agora não são a média do mês, e que a prova mais forte para a Anatel é a medição feita com a ferramenta oficial que o site dela indica.",
-      "Se estiver abaixo, escreva uma reclamação curta, educada e pronta para copiar, com a operadora, o plano, a velocidade contratada, as três medições com data e hora e o pedido de solução. Diga para registrar primeiro com a operadora e anotar o protocolo, e só depois, se não resolver, reclamar na Anatel (site, app Anatel Consumidor ou telefone 1331).",
+      "Use net_speedtest com vezes 3 e a velocidade contratada em contratado_mbps: o resultado traz cada medição, a média e, em comparado_ao_contratado, o % do contratado e a comparação com a regra da Anatel, já calculados. Use esses números; não calcule.",
+      'Confira se a regra continua valendo: pesquise com duckduckgo_web_search (region "br-pt") "Anatel velocidade mínima banda larga fixa percentual contratado" e leia com fetch_readable uma página do gov.br/anatel. O OpenDoo compara com no mínimo 40% da velocidade contratada a cada medição e 80% na média; se a página disser outros números, avise e diga de onde vieram.',
+      "Diga em uma frase se está dentro ou abaixo. Explique que três medições de agora não são a média do mês, e que a prova mais forte para a Anatel é a medição feita com a ferramenta oficial que o site dela indica.",
+      "Se estiver abaixo, escreva uma reclamação curta, educada e pronta para copiar, com a operadora, o plano, a velocidade contratada, as três medições com a data de hoje e o pedido de solução. Diga para registrar primeiro com a operadora e anotar o protocolo, e só depois, se não resolver, reclamar na Anatel (site, app Anatel Consumidor ou telefone 1331).",
     ],
     can: ["Ver a conexão em uso e o sinal do Wi-Fi", "Medir a velocidade da internet", "Pesquisar a regra da Anatel"],
     never: ["Fazer a reclamação em seu nome", "Mudar configurações de rede ou do roteador"],
@@ -1640,8 +1632,8 @@ export const actions: Action[] = [
     mcps: ["doc-reader"],
     steps: [
       "Use doc_list para achar os extratos e faturas que eu informei, ou os mais recentes se eu não disse, e doc_read para ler cada um.",
-      "Ache as cobranças recorrentes: o mesmo nome com valor parecido em mais de um mês, e nomes conhecidos de assinatura (Netflix, Spotify, Amazon Prime, Google One, iCloud, Disney+, Max, academias, aplicativos). Com um extrato só, marque as que parecem assinatura como prováveis.",
-      "Mostre a lista com o nome, o valor, os meses em que apareceu e o total por mês e por ano. Para totais do extrato, use os totais que doc_read calcula sobre todas as linhas.",
+      "Em cada arquivo, as cobranças recorrentes já vêm calculadas em totais.por_descricao.recorrentes: a mesma descrição em mais de um mês, com valor parecido, e o total por mês e por ano. Com um arquivo por mês, a mesma descrição com valor parecido em mais de um arquivo também é recorrente. Marque como prováveis os nomes conhecidos de assinatura (Netflix, Spotify, Amazon Prime, Google One, iCloud, Disney+, Max, academias, aplicativos) que aparecem uma vez só.",
+      "Mostre a lista com o nome, o valor, os meses em que apareceu e o total por mês e por ano, usando os totais que doc_read calculou.",
       "Use só os valores lidos: nunca invente uma cobrança ou um valor. Se um nome não deixar claro o que é, diga isso.",
       "Aponte as que valem uma conferida (repetidas, esquecidas, mais caras) e diga como cancelar em geral: pelo site ou app do serviço, não pelo banco. Não cancele nada.",
     ],
@@ -1762,19 +1754,11 @@ export const mcpById = new Map(mcps.map(m => [m.id, m]));
 export const categoryById = new Map(categories.map(c => [c.id, c]));
 export const collectionById = new Map(collections.map(c => [c.id, c]));
 
-/**
- * As ações que a Loja mostra primeiro, em "Recomendadas": os pedidos mais comuns de quem usa um computador em casa
- * (PC lento, disco cheio, internet, link suspeito, senha, contas). Primeiro as que rodam só com as ferramentas do
- * próprio OpenDoo, sem o Node.js que a maioria das pessoas não tem; as que precisam dele vêm no fim.
- */
+/** Primeiro as que rodam só com o OpenDoo, sem o Node.js que a maioria não tem. */
 const recommendedIds = ["analisar-pc", "liberar-espaco", "diagnosticar-internet", "conferir-link", "senha-vazada", "contas-casa", "golpe", "previsao-tempo"];
 export const recommendedActions: Action[] = recommendedIds.map(id => actionById.get(id)).filter((a): a is Action => Boolean(a));
 
-/**
- * Ordem do marketplace: primeiro o que só o OpenDoo faz no seu computador (disco, Windows, arquivos), depois o que
- * usa serviços com dados próprios (clima, leitura de páginas) e, por último, a busca genérica na internet. Uma ação
- * fica no nível do MCP mais genérico que ela usa.
- */
+/** Uma ação fica no nível do MCP mais genérico que ela usa. */
 const mcpTier: Record<string, number> = {
   agenticdisk: 0,
   "filesystem-documentos": 0,
@@ -1793,7 +1777,7 @@ const mcpTier: Record<string, number> = {
   "web-fetch": 2,
   "web-search": 3,
 };
-// As que rodam só com as ferramentas do OpenDoo vêm antes das que precisam do Node.js, dentro do mesmo nível.
+// Dentro do mesmo nível, as que não precisam do Node.js vêm antes.
 const leading = [
   "analisar-pc",
   "liberar-espaco",
@@ -1811,7 +1795,6 @@ const leading = [
   "organizar-downloads",
 ];
 
-/** Se algum MCP da ação é um pacote do npm, que o app roda com o npx e por isso precisa do Node.js no computador. */
 export function needsNode(action: Action): boolean {
   return action.mcps.some(id => mcpById.get(id)?.runtime.kind === "npm");
 }
@@ -1823,5 +1806,4 @@ export const rankedActions: Action[] = actions
   .sort((x, y) => x.key - y.key)
   .map(x => x.a);
 
-/** Os MCPs de uma ação que existem no catálogo, na ordem dela. */
 export const mcpsOf = (action: Action): Mcp[] => action.mcps.map(id => mcpById.get(id)).filter((m): m is Mcp => Boolean(m));

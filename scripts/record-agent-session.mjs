@@ -1,16 +1,7 @@
-// Grava uma sessão de um agente de verdade como fixture para os testes de ponta a ponta do Rust
-// (src-tauri/tests/fixtures/*.jsonl, repetidos pelo agente falso de src-tauri/src/agents/fakes.rs).
-//
-// ATENÇÃO: roda o agente com a SUA conta e gasta o SEU plano ou créditos. Por isso exige --use-my-plan.
-//
-//   node scripts/record-agent-session.mjs claude <nome> --use-my-plan [--exe claude] [--prompt "..."]
-//   node scripts/record-agent-session.mjs codex  <nome> --use-my-plan [--exe codex]  [--prompt "..."]
-//   node scripts/record-agent-session.mjs acp    <nome> --use-my-plan --exe <agente> [--args "--acp --stdio"] [--prompt "..."]
-//
-// claude e codex: grava as linhas do stdout (stream-json / JSONL). acp: faz initialize, session/new e session/prompt,
-// recusa todo pedido de permissão (nada muda no computador) e grava o que o agente manda depois do prompt, mais a
-// resposta como `{"fake":"prompt_result"}`. Tudo passa por `redact` e depois por `assertRedacted`, que recusa gravar
-// se sobrar a pasta do usuário, o nome dele, o do computador, um e-mail ou algo com cara de chave.
+// Grava uma sessão de agente de verdade como fixture (src-tauri/tests/fixtures/*.jsonl).
+// ATENÇÃO: usa a SUA conta e gasta o SEU plano; por isso exige --use-my-plan.
+//   node scripts/record-agent-session.mjs claude|codex <nome> --use-my-plan [--exe ...] [--prompt "..."]
+//   node scripts/record-agent-session.mjs acp <nome> --use-my-plan --exe <agente> [--args "..."] [--prompt "..."]
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { hostname, homedir, userInfo } from "node:os";
@@ -33,7 +24,6 @@ const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** As formas em que a pasta do usuário aparece num JSON: com `\`, com `\\` (escapada) e com `/`. */
 function homeForms(home) {
   const plain = home.replace(/\//g, "\\");
   return [plain.replace(/\\/g, "\\\\"), plain, plain.replace(/\\/g, "/")];
@@ -52,7 +42,6 @@ export function redact(text, { home = homedir(), user = userInfo().username, hos
   return out;
 }
 
-/** Falha se o texto ainda tiver algo pessoal ou com cara de segredo. */
 export function assertRedacted(text, { home = homedir(), user = userInfo().username, host = hostname() } = {}) {
   const problems = [];
   if (homeForms(home).some((f) => text.toLowerCase().includes(f.toLowerCase()))) problems.push("a pasta do usuário");
@@ -73,7 +62,7 @@ function args(argv) {
 }
 
 function run(exe, argv, input) {
-  // Um `.cmd` do npm só abre pelo shell; um `.exe` vai direto, sem o shell mexer nas aspas dos argumentos.
+  // Um `.cmd` do npm só abre pelo shell; um `.exe` vai direto, sem o shell mexer nas aspas.
   const child = spawn(exe, argv, { stdio: ["pipe", "pipe", "inherit"], shell: process.platform === "win32" && !/\.exe$/i.test(exe) });
   if (input !== undefined) child.stdin.end(input);
   return child;
@@ -144,7 +133,6 @@ async function recordAcp(exe, extra, prompt) {
     prompting = true;
     const result = await request("session/prompt", { sessionId, prompt: [{ type: "text", text: prompt }] });
     recorded.push(JSON.stringify({ fake: "prompt_result", result }));
-    // O agente falso responde com a sessão dele.
     return recorded.map((l) => l.split(sessionId).join("fake-acp-1"));
   } finally {
     child.kill();

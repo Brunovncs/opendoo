@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-// Links relativos e âncoras dos .md do repositório (README, SECURITY, decisões, AGENTS.md...). Lê os arquivos pelo
-// node:fs na hora de rodar: o tsconfig do app não carrega os tipos do Node, daí a interface mínima abaixo.
+// O tsconfig do app não carrega os tipos do Node, daí a interface mínima abaixo.
 interface Fs {
   existsSync(path: string): boolean;
   readFileSync(path: string, encoding: "utf8"): string;
@@ -10,7 +9,6 @@ interface Fs {
 const fs = (await import("node:fs" as string)) as Fs;
 const root = (globalThis as unknown as { process: { cwd(): string } }).process.cwd().replace(/\\/g, "/");
 
-/** Pastas que não são documentação do projeto: geradas, de terceiros ou só locais (docs/privado fica fora do git). */
 const SKIP = new Set(["node_modules", "target", "dist", ".git", "privado", ".dev", ".automation", "gen", "arc"]);
 
 function markdownFiles(dir = ""): string[] {
@@ -21,10 +19,8 @@ function markdownFiles(dir = ""): string[] {
   });
 }
 
-/** O texto fora de blocos de código e de `código`, onde um link não é link. */
 const prose = (text: string) => text.replace(/^(```|~~~)[\s\S]*?^\1/gm, "").replace(/`[^`\n]*`/g, "");
 
-/** As âncoras que o GitHub gera para os títulos, com o sufixo -1, -2 dos repetidos. */
 function anchors(text: string): Set<string> {
   const seen = new Map<string, number>();
   const out = new Set<string>();

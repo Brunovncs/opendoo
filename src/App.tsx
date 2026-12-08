@@ -23,9 +23,7 @@ export function App() {
   useAutoUpdate(checkUpdates);
   useEffect(() => startNotifications(), []);
 
-  // Sem nenhuma opção escolhida, o app abre na configuração. Decidido uma vez ao abrir: uma conta que caiu no meio
-  // do uso aparece na barra lateral, sem tirar a pessoa de onde está.
-  // A tela fica até ela mesma terminar: conectar já marca a configuração como feita, e ela ainda sugere o primeiro uso.
+  // Decidido uma vez ao abrir: uma conta que caiu no meio do uso não tira a pessoa de onde está.
   const [setup, setSetup] = useState(() => noMode || !onboarded);
   if (setup || !onboarded) return <Welcome onDone={() => setSetup(false)} />;
 

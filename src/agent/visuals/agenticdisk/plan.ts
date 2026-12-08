@@ -6,8 +6,6 @@ import { capitalize } from "@/lib/text";
 import { appName } from "../names";
 import { commonText, describe, friendlyName, safety, settingNames, toGb, type Group, type settingText } from "./common";
 
-/** O plano do agenticdisk: o bloco de escolha, os avisos que só a pessoa resolve e o que o pc_apply fez. */
-
 const t = texts({
   en: {
     groupStartup: "Open when Windows starts",
@@ -197,7 +195,6 @@ const choiceText = texts({
   },
 });
 
-/** Os ajustes do Windows ganham um título que diz o que fazer com eles, conforme o objetivo do plano. */
 function groupTitle(goal: string, group: Group): string {
   const x = t();
   if (group === "other") return x.otherSuggestions;
@@ -215,7 +212,6 @@ const undoText = (undo: string) => {
   return /journal/i.test(undo) ? x.canUndo : /reinstall/i.test(undo) ? x.canReinstall : /regenerat/i.test(undo) ? x.comesBack : "";
 };
 
-/** Avisos do plano que só a pessoa resolve, quando dizem algo concreto sobre este PC. */
 function advice(r: Record<string, unknown>): Visual[] {
   const x = t();
   const out: Visual[] = [];
@@ -238,7 +234,6 @@ function advice(r: Record<string, unknown>): Visual[] {
   return out;
 }
 
-/** O disco usado dividido entre o que o plano lista e o resto (arquivos da pessoa, programas, o Windows). */
 function coverage(r: Record<string, unknown>): Visual[] {
   const c = record(r.coverage);
   const listed = toGb(c.listed_here);
@@ -270,7 +265,6 @@ export function plan(r: Record<string, unknown>): Visual[] {
   return out;
 }
 
-/** pc_apply: quanto voltou e o que ficou para trás, contado pelos resultados de cada ação. */
 export function applied(r: Record<string, unknown>): Visual[] {
   if (str(r.status) !== "applied") return [];
   const a = appliedText();
@@ -290,10 +284,6 @@ const personal = new Set(["user_data", "evidence", "project", "software", "rollb
 
 const capital = (text: string) => (text ? capitalize(text) : undefined);
 
-/**
- * O plano como bloco de escolha. Vem marcado só o que é seguro e não pede um consentimento que o agenticdisk reserva à
- * pessoa. Espaço em blocos, pelo tamanho; o resto em lista, agrupado pelo tipo de ajuste.
- */
 function planChoice(r: Record<string, unknown>, actions: Record<string, unknown>[], goal: string): ChoiceVisual | null {
   const id = str(r.plan);
   if (!id || !actions.length) return null;
@@ -369,7 +359,6 @@ const effects: Partial<Record<keyof ReturnType<typeof settingText>, keyof Return
   settingsApp: "effectNothing",
 };
 
-/** O que a pessoa perde ao desligar um ajuste de privacidade, em uma frase curta. */
 function effect(title: string): string {
   const key = settingNames.find(([re]) => re.test(title))?.[1];
   const text = key && effects[key];
@@ -382,9 +371,7 @@ function listGroups(goal: string, actions: Record<string, unknown>[]): ChoiceGro
   const byGroup = new Map<Group, { a: Record<string, unknown>; text: string; what: string; parts: string[] }[]>();
   for (const a of actions) {
     const { label, group } = describe(str(a.title));
-    // O nome sozinho ("Discord") não diz o que vai acontecer com ele.
     const text = group === "startup" ? commonText().stopsAtStartup(label) : group === "apps" || group === "optionalApps" ? commonText().remove(label) : label;
-    // O pacote de apps diz quais são; um ajuste de privacidade, o que a pessoa perde (o que valer para todos vai para a legenda).
     const what = group === "apps" ? bundleApps(str(a.script)) : "";
     const lost = group === "settings" && goal === "privacy" ? effect(str(a.title)) : "";
     byGroup.set(group, [...(byGroup.get(group) ?? []), { a, text, what, parts: [lost, undoText(str(a.undo))].filter(Boolean) }]);
@@ -393,14 +380,11 @@ function listGroups(goal: string, actions: Record<string, unknown>[]): ChoiceGro
     const rows = byGroup.get(group) ?? [];
     const [first] = rows;
     if (!first) return [];
-    // O que vale para todas as linhas ("dá para desfazer") sai das linhas e vai para a legenda do grupo.
     const shared = first.parts.filter(part => rows.every(r => r.parts.includes(part)));
-    // Quase todas desfazíveis: a legenda diz isso uma vez e só a exceção fala.
     const undoable = rows.filter(r => r.parts.includes(x.canUndo)).length;
     const mostly = !shared.includes(x.canUndo) && rows.length >= 3 && undoable * 3 >= rows.length * 2;
     if (mostly) shared.push(x.canUndo);
     const items = rows.map(({ a, text, what, parts }) => {
-      // "Seguro" é o normal: o selo só aparece no que pede cuidado.
       const s = str(a.safety) === "safe" ? undefined : safety(str(a.safety));
       const own = [...(what ? [what] : []), ...(mostly && !parts.includes(x.canUndo) ? [x.noUndo] : []), ...parts.filter(part => !shared.includes(part))];
       return { ...choiceItem(a, text, own), ...(s ? { badge: s.badge, badgeTone: s.tone } : {}) };

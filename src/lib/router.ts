@@ -11,7 +11,7 @@ export type Route =
   | { name: "settings" }
   | { name: "connect" };
 
-/** Um trecho malformado ("%E0") faz `decodeURIComponent` lançar e derrubaria a tela inteira: fica como veio. */
+/** Um trecho malformado ("%E0") faz `decodeURIComponent` lançar: fica como veio. */
 function decode(part: string): string {
   try {
     return decodeURIComponent(part);

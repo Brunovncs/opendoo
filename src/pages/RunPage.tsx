@@ -98,13 +98,12 @@ const t = texts({
   },
 });
 
-/** Como a IA local aparece em `via`, em cada idioma (execuções antigas guardavam "IA local · modelo"). */
+/** Execuções antigas guardavam "IA local · modelo" em `via`. */
 const localLabels = ["IA local", "Local AI"];
 const localPrefix = /^(IA local|Local AI)\s*·\s*/;
 
 export function RunPage({ id }: { id: string }) {
   const run = useStoreSelector(s => s.runs.find(r => r.id === id));
-  // A conversa cujo cartão de próximo passo começou esta: o caminho de volta, enquanto ela estiver no histórico.
   const parent = useStoreSelector(s => (run?.from ? s.runs.find(r => r.id === run.from) : undefined));
   const dispatch = useDispatch();
   const { runAction, sendFollowUp } = useCommands();
@@ -115,11 +114,9 @@ export function RunPage({ id }: { id: string }) {
   const lastText = run?.messages.at(-1)?.kind === "agent" ? (run.messages.at(-1) as { text: string }).text.length : 0;
   const lastKind = run?.messages.at(-1)?.kind;
   const [awayFromEnd, setAwayFromEnd] = useState(false);
-  // A posição de antes da mensagem nova chegar: depois de desenhada, ela mesma afasta a tela do fim.
   const away = useRef(false);
   const s = t();
 
-  // Longe do fim, aparece o botão de voltar para ele.
   useEffect(() => {
     const scroller = scrollerRef?.current;
     if (!scroller) return;
@@ -128,7 +125,6 @@ export function RunPage({ id }: { id: string }) {
       setAwayFromEnd(away.current);
     };
     scroller.addEventListener("scroll", update, { passive: true });
-    // Uma conversa longa aberta pelo histórico começa no topo, sem rolar: confere já no primeiro quadro.
     const first = requestAnimationFrame(update);
     return () => {
       cancelAnimationFrame(first);
@@ -136,20 +132,16 @@ export function RunPage({ id }: { id: string }) {
     };
   }, [id, scrollerRef]);
 
-  // Abre no fim, onde está a última resposta. Espera um quadro: a Shell volta o <main> ao topo a cada troca de página.
+  // Espera um quadro: a Shell volta o <main> ao topo a cada troca de página.
   useEffect(() => {
     const frame = requestAnimationFrame(() => end.current?.scrollIntoView({ block: "end" }));
     return () => cancelAnimationFrame(frame);
   }, [id]);
 
-  // Um passo novo só leva ao fim quem já estava perto dele: quem subiu para ler fica onde está, com o botão de voltar.
-  // O que a própria pessoa enviou sempre leva ao fim.
   useEffect(() => {
     if (count > 1 && (lastKind === "user" || !away.current)) end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [count, lastKind, run?.status]);
 
-  // Durante o streaming, acompanha o texto só se a pessoa estava perto do fim antes do trecho novo: um trecho grande
-  // não a deixa para trás.
   useEffect(() => {
     if (lastText && !away.current) end.current?.scrollIntoView({ block: "end" });
   }, [lastText]);
@@ -215,8 +207,7 @@ export function RunPage({ id }: { id: string }) {
 
       <Transcript run={run} />
 
-      {/* O pedido na conversa já mostra que o agente espera, e a onda em cima do campo mostra que trabalha: esses
-          avisos ficam só para o leitor de tela. */}
+      {/* Os avisos de espera ficam só para o leitor de tela: a conversa e a onda já mostram. */}
       <div ref={end} className={styles.status} aria-live="polite">
         {run.status === "running" && <span className="sr-only">{s.working}</span>}
         {run.status === "waiting" && <span className="sr-only">{run.wait?.kind === "input" ? s.waitingInput : s.waitingApproval}</span>}
@@ -243,7 +234,7 @@ export function RunPage({ id }: { id: string }) {
             run.wait?.kind === "input" ? s.answerAbove : run.status === "waiting" ? s.answerOrWrite : active ? s.waitAi : run.status === "blocked" ? s.notStarted : s.askMore
           }
           allowAttachments={false}
-          // Um cartão de confirmação aceita texto no lugar da resposta (vale como "não permitir"); um campo a preencher, não.
+          // Texto num cartão de confirmação vale como "não permitir"; num campo a preencher, não.
           disabled={run.wait?.kind === "input" || run.status === "blocked"}
           labels={{ send: s.send }}
           onSend={draft => {
@@ -253,7 +244,7 @@ export function RunPage({ id }: { id: string }) {
         />
         <div className={styles.footer}>
           {run.engine === "agent" && (
-            // Vale para as próximas mensagens desta conversa. Fica travado enquanto o agente trabalha: a execução em andamento guarda a própria cópia do estado.
+            // Travado enquanto o agente trabalha: a execução em andamento guarda a própria cópia do estado.
             <ModelPicker
               agent={run.agent.id}
               value={run.agent.model}
@@ -268,10 +259,6 @@ export function RunPage({ id }: { id: string }) {
   );
 }
 
-/**
- * Quem executou, quanto levou e, na nuvem, quanto custou. Na IA local basta o modelo; execuções antigas guardavam
- * "IA local · modelo".
- */
 function metaLine(engine: string, via: string, costNote: string, stats?: RunStats): string[] {
   if (engine === "agent") return [via, duration(stats)].filter(Boolean);
   if (engine === "cloud") return [via, duration(stats), stats?.costUsd ? formatUsd(stats.costUsd) : costNote, memory(stats)].filter(Boolean);
@@ -279,7 +266,6 @@ function metaLine(engine: string, via: string, costNote: string, stats?: RunStat
   return [model, duration(stats), memory(stats)].filter(p => p && !localLabels.includes(p));
 }
 
-/** Quanto da memória do modelo a conversa já ocupa: só aparece da metade para cima, quando começa a importar. */
 function memory(stats?: RunStats): string {
   const used = stats?.contextUsed ?? 0;
   return used >= 0.5 ? t().memory(Math.round(used * 100)) : "";

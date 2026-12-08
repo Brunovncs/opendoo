@@ -1,5 +1,3 @@
-/* Blocos da conversa: o cartão da conversa (layout/convCard.module.css) com a borda neutra. Também é o cartão dos
-   blocos de usar (Guide.tsx). */
 .card {
   display: grid;
   gap: var(--space-4);
@@ -20,7 +18,6 @@
   font-size: var(--text-xs);
 }
 
-/* O tom de cada item (`--tone`) vem da regra global de `data-tone` (index.css). */
 .meterValue,
 .factValue {
   color: var(--tone, currentColor);
@@ -34,7 +31,6 @@
   background: var(--tone, var(--text-muted));
 }
 
-/* Medidores */
 .meters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -79,7 +75,6 @@
   transition: width var(--duration-standard) var(--ease-standard);
 }
 
-/* Divisão do espaço: uma barra empilhada e a legenda com os valores. */
 .stack {
   display: flex;
   gap: 2px;
@@ -154,7 +149,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Lista */
 .rows {
   display: grid;
   margin: 0;
@@ -187,7 +181,6 @@
   white-space: nowrap;
 }
 
-/* Veredito: a cor do estado só na borda e no ícone, o fundo continua neutro. */
 .verdict {
   --conv-card-edge: 3px;
   --conv-card-edge-color: var(--tone, var(--text-muted));
@@ -223,7 +216,6 @@
   }
 }
 
-/* Colunas: contagens no tempo. */
 .bars {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
@@ -271,7 +263,6 @@
   white-space: nowrap;
 }
 
-/* Previsão: um dia por linha, com a faixa de temperatura da semana. */
 .days {
   display: grid;
   margin: 0;
@@ -375,7 +366,6 @@
   }
 }
 
-/* Fatos: um número grande com o rótulo embaixo. */
 .facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
@@ -395,7 +385,6 @@
   background: var(--surface-muted);
 }
 
-/* Um valor longo ganha a linha inteira e quebra em até duas linhas: o nome do modelo não some. */
 .fact[data-wide] {
   grid-column: 1 / -1;
 }
@@ -418,7 +407,6 @@
   font-size: var(--text-xs);
 }
 
-/* Tabela curta */
 .tableWrap {
   overflow-x: auto;
 }
@@ -461,7 +449,6 @@
   white-space: nowrap;
 }
 
-/* Linha do tempo: uma faixa por tipo de evento, uma marca por ocorrência. */
 .timeline {
   display: grid;
   gap: var(--space-3);
@@ -507,7 +494,6 @@
   transform: translateX(-50%);
 }
 
-/* Caminho até a internet */
 .path {
   display: flex;
   flex-wrap: wrap;
@@ -574,7 +560,6 @@
   white-space: nowrap;
 }
 
-/* Escala: barras deitadas na mesma régua. */
 .scale {
   display: grid;
   gap: var(--space-3);

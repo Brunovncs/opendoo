@@ -1,13 +1,9 @@
-//! As pastas da pessoa num lugar só: a pasta do usuário, as pastas pessoais como o Windows as vê e o `~` dos caminhos
-//! mostrados.
-
 use std::path::{Path, PathBuf};
 
 pub fn home() -> PathBuf {
     dirs::home_dir().or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from)).unwrap_or_default()
 }
 
-/// Uma pasta pessoal.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Folder {
     Downloads,
@@ -19,7 +15,6 @@ pub enum Folder {
 }
 
 impl Folder {
-    /// O nome em inglês, como o Windows chama a pasta dentro de `home`.
     pub fn name(self) -> &'static str {
         match self {
             Folder::Downloads => "Downloads",
@@ -32,8 +27,7 @@ impl Folder {
     }
 }
 
-/// A pasta pessoal como o Windows a vê: com o backup do OneDrive ligado, Documentos e Área de Trabalho ficam dentro
-/// da pasta do OneDrive, e `home\Documents` fica vazia.
+/// Com o backup do OneDrive, Documentos e Área de Trabalho ficam dentro da pasta do OneDrive.
 pub fn known(folder: Folder) -> PathBuf {
     let found = match folder {
         Folder::Downloads => dirs::download_dir(),
@@ -46,14 +40,13 @@ pub fn known(folder: Folder) -> PathBuf {
     found.unwrap_or_else(|| home().join(folder.name()))
 }
 
-/// O caminho como as ferramentas mostram: `~` no lugar da pasta do usuário.
 pub fn tidy(path: &Path) -> String {
     tidy_str(&path.display().to_string())
 }
 
 pub fn tidy_str(text: &str) -> String {
     match std::env::var("USERPROFILE") {
-        // `get` e não `[..]`: o começo pode não ser um limite de caractere (nome com acento em outra caixa).
+        // `get` e não `[..]`: o começo pode não ser um limite de caractere.
         Ok(home) if !home.is_empty() && text.get(..home.len()).is_some_and(|start| start.to_lowercase() == home.to_lowercase()) => {
             format!("~{}", &text[home.len()..])
         }

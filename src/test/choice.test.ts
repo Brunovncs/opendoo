@@ -40,7 +40,6 @@ describe("bloco de escolha do plano", () => {
     expect(safe?.items.every(i => i.checked)).toBe(true);
     expect(caution?.items.map(i => i.id)).toEqual(["a1", "a3"]);
     expect(caution?.items.some(i => i.checked)).toBe(false);
-    // Arquivos da pessoa e evidência nunca vêm marcados, mesmo "safe".
     expect(yours?.items.map(i => [i.id, i.checked])).toEqual([["a15", false], ["a18", false]]);
     expect(yours?.info).toEqual([expect.objectContaining({ gb: 10.5 })]);
   });
@@ -113,7 +112,6 @@ describe("bloco de arquivos do files_scan", () => {
     expect(choice).toMatchObject({ source: "files", kind: "recycle", mcpId: "file-scout", layout: "tiles" });
     const [installers, big] = choice.groups;
     expect(installers?.items.map(i => [i.label, i.checked])).toEqual([["jogo-setup.exe", true], ["fotos.zip", false]]);
-    // O instalador que também é um dos maiores arquivos aparece uma vez só.
     expect(big?.items.map(i => i.id)).toEqual(["~\\Videos\\viagem.mp4"]);
     expect(big).toMatchObject({ personal: true, items: [{ checked: false }] });
   });

@@ -1,5 +1,3 @@
-/* Da largura dos botões da barra lateral (248px menos o respiro de var(--space-4) de cada lado, em Shell.module.css),
-   alinhado à esquerda deles: o menu fica dentro da barra. */
 .panel.panel {
   --pad: 14px;
   display: grid;
@@ -15,8 +13,7 @@
     transform var(--duration-considered) var(--ease-enter);
 }
 
-/* Sobe de trás do botão e assenta. Só transform e opacidade: os dois rodam na GPU e não travam a abertura. Transição,
-   como no Popover do Arc, para um fechar no meio da abertura voltar de onde está. */
+/* Transição, como no Popover do Arc: um fechar no meio da abertura volta de onde está. */
 @starting-style {
   .panel.panel[data-state="open"] {
     opacity: 0;
@@ -28,7 +25,7 @@
   transform: translateY(6px) scale(0.98);
 }
 
-/* O conteúdo vem logo atrás, em cascata. Keyframes, e não transição, para o atraso não pegar o hover do link. */
+/* Keyframes, e não transição, para o atraso não pegar o hover do link. */
 .panel > * {
   animation: rise var(--duration-considered) var(--ease-enter) both;
 }
@@ -98,7 +95,6 @@
   }
 }
 
-/* De borda a borda do painel. */
 .rule {
   margin: 0 calc(-1 * var(--pad));
   border: 0;
@@ -201,7 +197,6 @@
   white-space: nowrap;
 }
 
-/* O trilho precisa aparecer com 0% usado: no fundo claro do painel, a superfície neutra sumia. */
 .bar {
   height: 6px;
   overflow: hidden;
@@ -209,7 +204,6 @@
   background: color-mix(in oklab, var(--foreground) 9%, transparent);
 }
 
-/* A barra enche da esquerda ao abrir e acompanha quando o número muda. */
 .bar span {
   display: block;
   height: 100%;
@@ -226,7 +220,6 @@
   }
 }
 
-/* Perto do fim, o número e a barra mudam de cor: é aí que a pessoa precisa saber quando zera. */
 .window[data-high="true"] .bar span {
   background: var(--warning);
 }
@@ -254,7 +247,7 @@
   }
 }
 
-/* O contorno de teclado (foundation.css) fica por dentro: o link quase encosta na borda do painel. */
+/* Contorno de foco por dentro: o link quase encosta na borda do painel. */
 .link {
   --focus-outline-offset: -2px;
   display: flex;

@@ -1,5 +1,13 @@
 # Changelog
 
+## Não lançado
+
+- "Encontrar arquivos duplicados" mostra as cópias em blocos para marcar e diz qual delas fica.
+- "Este boleto é verdadeiro?" confere os números do boleto.
+- "Organizar minhas despesas" e "Assinaturas que estou pagando" trazem o total de cada categoria e as cobranças de todo mês.
+- "A operadora entrega o que eu pago?" mede três vezes e compara com a regra da Anatel.
+- Correções e melhorias de desempenho.
+
 ## 0.6.1
 
 - A barra lateral pode ser recolhida: fica só com a logo e os ícones, e o nome de cada um aparece ao passar o mouse. Abra e recolha pelo botão ao lado do nome, pela logo ou com Ctrl+B. O OpenDoo lembra a sua escolha.

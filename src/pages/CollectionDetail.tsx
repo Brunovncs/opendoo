@@ -52,7 +52,6 @@ export function CollectionDetail({ id }: { id: string }) {
     );
   }
 
-  // Só o que existe no catálogo conta: um id que saiu do OpenDoo não aparece nem entra no total.
   const items = collection.actionIds.map(a => actionById.get(a)).filter(a => a !== undefined);
 
   return (

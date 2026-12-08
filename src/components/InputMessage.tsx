@@ -45,10 +45,7 @@ const t = texts({
 
 type Request = Extract<RunMessage, { kind: "input" }>;
 
-/**
- * Um pedido no meio da execução. A senha vive só no estado deste componente: é conferida aqui (k-anonimato),
- * apagada logo depois, e para fora sai apenas a contagem.
- */
+/** A senha fica só neste estado: conferida aqui (k-anonimato), apagada logo depois; sai só a contagem. */
 export function InputMessage({ message, onAnswer }: { message: Request; onAnswer: (answer: InputAnswer | null) => void }) {
   const { field } = message;
   const secret = field.kind === "secret";
@@ -90,7 +87,6 @@ function PendingInput({ message, onAnswer }: { message: Request; onAnswer: (answ
   const { field } = message;
   const secret = field.kind === "secret";
   const [value, setValue] = useState("");
-  // Ou a pessoa está digitando (talvez depois de uma consulta que falhou), ou a senha está sendo conferida.
   const [entry, setEntry] = useState<{ status: "editing"; error?: string } | { status: "checking" }>({ status: "editing" });
   const busy = entry.status === "checking";
   const error = entry.status === "editing" ? entry.error : undefined;

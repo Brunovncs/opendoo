@@ -45,7 +45,6 @@ const t = texts({
   },
 });
 
-/** Modelos que costumam ir bem nas ações (ferramentas, português, preço), mostrados primeiro quando existem. */
 const preferred = [/claude-sonnet/i, /gpt-5(\.\d+)?-mini/i, /gemini-[\d.]+-flash(?!-lite)/i, /claude-haiku/i, /gpt-5(\.\d+)?$/i, /gemini-[\d.]+-pro/i, /qwen3/i, /deepseek/i];
 const rank = (m: CloudModelInfo) => {
   const i = preferred.findIndex(re => re.test(m.id));
@@ -55,10 +54,7 @@ const rank = (m: CloudModelInfo) => {
 const price = (m: { priceIn?: number | null; priceOut?: number | null }) =>
   m.priceIn != null && m.priceOut != null ? t().perMillion(formatUsd(m.priceIn), formatUsd(m.priceOut)) : "";
 
-/**
- * O modelo da nuvem. Só entram os que aceitam ferramentas: sem elas as ações não funcionam. A lista do OpenRouter
- * tem centenas, então há uma busca; sem busca aparecem primeiro os que costumam ir bem.
- */
+/** Só entram os que aceitam ferramentas: sem elas as ações não funcionam. */
 export function CloudModelPicker({ provider, value, onChange }: { provider: CloudProvider; value: CloudModel | null; onChange: (model: CloudModel) => void }) {
   const list = useAsync(() => cloudModels(provider).then(models => models.filter(m => m.tools).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))), [provider]);
   const [query, setQuery] = useState("");

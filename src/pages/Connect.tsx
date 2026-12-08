@@ -13,7 +13,6 @@ const t = texts({
 });
 
 export function Connect() {
-  // Só a escolha inicial: a tela não precisa renderizar de novo a cada mudança do estado.
   const [mode, setMode] = useState<ExecMode>(() => store().get().connection.mode ?? "external");
   const s = t();
 

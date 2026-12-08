@@ -1,6 +1,3 @@
-//! As travas de caminho que valem para todas as ferramentas (rede, links, pastas privadas) e o caminhador de pastas
-//! que todas usam, para que nenhuma esqueça uma delas.
-
 use std::{
     path::{Component, Path, PathBuf},
     sync::OnceLock,
@@ -9,9 +6,7 @@ use std::{
 
 use super::{canonical, files::is_startup, home, is_private_config, is_within, network_refused, tidy, user_path};
 
-/// Um caminho de rede (`\\servidor\pasta`, `\\?\UNC\...`) ou de dispositivo (`\\.\...`). Abrir um caminho de rede
-/// entrega a identidade do Windows (o hash da senha) a quem controla o servidor, então ele é recusado antes de
-/// qualquer abertura.
+/// Abrir um caminho de rede entrega o hash da senha do Windows ao servidor: recusado antes.
 pub fn is_network(path: &Path) -> bool {
     let lower = path.to_string_lossy().replace('/', "\\").to_lowercase();
     for prefix in [r"\\?\", r"\??\", r"\\.\"] {
@@ -23,8 +18,7 @@ pub fn is_network(path: &Path) -> bool {
     lower.starts_with(r"\\")
 }
 
-/// O caminho passa por um link (symlink ou junção) que leva à rede. Confere lendo só os próprios links, sem abrir
-/// o alvo, ao contrário de `canonicalize`, que abriria.
+/// Lê só os próprios links, sem abrir o alvo (o `canonicalize` abriria).
 pub fn reaches_network(path: &Path) -> bool {
     reaches(path, 0)
 }
@@ -33,7 +27,6 @@ fn reaches(path: &Path, hops: u32) -> bool {
     if is_network(path) {
         return true;
     }
-    // Uma corrente comprida de links é mais provável truque que uso de verdade.
     if hops > 16 {
         return true;
     }
@@ -55,8 +48,7 @@ fn reaches(path: &Path, hops: u32) -> bool {
     false
 }
 
-/// Um atalho (.lnk) ou atalho de internet (.url) que leva a um caminho de rede, pelo alvo, pela pasta de trabalho ou
-/// pelo ícone (o Explorer abre o ícone só de mostrar o atalho). Lê só os bytes do próprio atalho.
+/// Pelo alvo, pasta de trabalho ou ícone: o Explorer abre o ícone só de mostrar o atalho.
 pub fn shortcut_reaches_network(bytes: &[u8]) -> bool {
     // No .lnk, o LinkInfo marca com o bit 2 quando o alvo está num compartilhamento de rede.
     if lnk_info_flags(bytes).is_some_and(|f| f & 0x2 != 0) {
@@ -69,14 +61,13 @@ pub fn shortcut_reaches_network(bytes: &[u8]) -> bool {
     [String::from_utf8_lossy(bytes).into_owned(), utf16(0), utf16(1)].iter().any(|text| mentions_network(&text.to_lowercase()))
 }
 
-/// O texto tem um `\\servidor` ou um `file://servidor`.
 fn mentions_network(lower: &str) -> bool {
     let unc = lower.match_indices(r"\\").any(|(i, _)| lower[i + 2..].chars().next().is_some_and(char::is_alphanumeric));
     let file_host = lower.match_indices("file://").any(|(i, _)| lower[i + 7..].chars().next().is_some_and(|c| c != '/' && !c.is_whitespace()));
     unc || file_host || lower.contains(r"\\?\unc\")
 }
 
-/// Os LinkInfoFlags de um .lnk (MS-SHLLINK): 0 se o atalho não tem LinkInfo, `None` se não é um .lnk.
+/// MS-SHLLINK: 0 se o atalho não tem LinkInfo, `None` se não é um .lnk.
 fn lnk_info_flags(b: &[u8]) -> Option<u32> {
     let u32_at = |at: usize| b.get(at..at + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]));
     if u32_at(0)? != 0x4C {
@@ -93,7 +84,6 @@ fn lnk_info_flags(b: &[u8]) -> Option<u32> {
     u32_at(at + 8)
 }
 
-/// Um nome de pasta ou arquivo onde moram senhas, configurações dos programas ou coisas do sistema.
 pub fn is_private_name(name: &str) -> bool {
     let lower = name.to_lowercase();
     lower.starts_with('.')
@@ -101,7 +91,6 @@ pub fn is_private_name(name: &str) -> bool {
         || matches!(lower.as_str(), "appdata" | "application data" | "local settings" | "system volume information")
 }
 
-/// Marcado como oculto no Windows.
 pub fn is_hidden(meta: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -115,8 +104,6 @@ pub fn is_hidden(meta: &std::fs::Metadata) -> bool {
     }
 }
 
-/// Algum pedaço de `path` abaixo de `base` é privado: AppData, `.ssh`, `$RECYCLE.BIN`, ou marcado como oculto.
-/// `path` já está dentro de `base`.
 pub fn private_below(path: &Path, base: &Path) -> bool {
     let (p, b) = (path.to_string_lossy(), base.to_string_lossy());
     let b = b.trim_end_matches(['\\', '/']);
@@ -131,15 +118,11 @@ pub fn private_below(path: &Path, base: &Path) -> bool {
     false
 }
 
-/// Um link de verdade: symlink ou junção (ponto de montagem). Os arquivos do OneDrive que estão só na nuvem também
-/// são pontos de reanálise, mas com outra marca, e são arquivos normais para quem lista; o Windows separa os dois
-/// pelo bit "name surrogate" da marca, que é o que `is_symlink` confere.
+/// Arquivos só na nuvem também são reanálise; o bit "name surrogate" (`is_symlink`) os separa.
 pub fn is_link(meta: &std::fs::Metadata) -> bool {
     meta.file_type().is_symlink()
 }
 
-/// Um arquivo que está só na nuvem (OneDrive, Dropbox...): o tamanho aparece, mas ler o conteúdo faz o Windows
-/// baixar o arquivo inteiro.
 pub fn is_cloud_only(meta: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -154,7 +137,6 @@ pub fn is_cloud_only(meta: &std::fs::Metadata) -> bool {
     }
 }
 
-/// Um arquivo ou pasta achado pelo caminhador. `depth` 1 é o que está direto numa das pastas de partida.
 pub struct Entry {
     pub path: PathBuf,
     pub meta: std::fs::Metadata,
@@ -163,16 +145,11 @@ pub struct Entry {
 
 #[derive(Default)]
 pub struct WalkEnd {
-    /// O prazo acabou antes de percorrer tudo.
     pub partial: bool,
-    /// Pastas e arquivos privados (AppData, ocultos, `.ssh`...) que ficaram de fora.
     pub private_skipped: u64,
-    /// Links (symlinks e junções) que não foram seguidos.
     pub links_skipped: u64,
 }
 
-/// Percorre as pastas sem seguir links e sem entrar no que é privado. `visit` recebe cada arquivo e cada pasta
-/// (antes de entrar nela); numa pasta, devolver `false` faz o caminhador não entrar.
 pub fn walk_tree(roots: &[PathBuf], deadline: Option<Instant>, mut visit: impl FnMut(&Entry) -> bool) -> WalkEnd {
     let mut end = WalkEnd::default();
     let mut stack: Vec<(PathBuf, usize)> = roots.iter().rev().map(|r| (r.clone(), 0)).collect();
@@ -201,27 +178,18 @@ pub fn walk_tree(roots: &[PathBuf], deadline: Option<Instant>, mut visit: impl F
     end
 }
 
-// ---------- O que cada ferramenta pode tocar ----------
-
-/// Para que um caminho vindo do modelo vai servir. Cada uso tem as suas regras (ver as funções de cada um).
 #[derive(Clone, Copy, Debug)]
 pub enum Access {
-    /// Ler um arquivo ou pasta (`readable`).
     Read,
-    /// Mandar para a Lixeira, mover ou mostrar: um arquivo da pasta do usuário (`home_file`).
     HomeFile,
-    /// A pasta de destino de uma cópia (`copy_destination`).
     CopyDest,
-    /// A pasta de destino de um movimento, criada se faltar (`move_target`).
     MoveDest,
 }
 
-/// O caminho de verdade de `raw`, se ele pode ser usado para `access`; senão, o motivo.
 pub fn check(raw: &str, access: Access) -> Result<PathBuf, String> {
     check_in(raw, access, real_home())
 }
 
-/// Como `check`, com `home` (já resolvida) no lugar da pasta do usuário: os testes usam uma pasta temporária.
 pub fn check_in(raw: &str, access: Access, home: &Path) -> Result<PathBuf, String> {
     match access {
         Access::Read => readable(raw),
@@ -231,14 +199,11 @@ pub fn check_in(raw: &str, access: Access, home: &Path) -> Result<PathBuf, Strin
     }
 }
 
-/// A pasta do usuário como o disco a vê (`canonical`), lida uma vez. Compara com caminhos já resolvidos.
 pub fn real_home() -> &'static Path {
     static HOME: OnceLock<PathBuf> = OnceLock::new();
     HOME.get_or_init(|| canonical(&home()).unwrap_or_else(|_| home()))
 }
 
-/// Pastas do sistema, onde nenhuma ferramenta lê documentos nem grava.
-/// Lidas uma vez: as variáveis do sistema não mudam com o app aberto.
 fn system_dirs() -> &'static [PathBuf] {
     static DIRS: OnceLock<Vec<PathBuf>> = OnceLock::new();
     DIRS.get_or_init(|| {
@@ -251,8 +216,7 @@ fn system_dirs() -> &'static [PathBuf] {
     })
 }
 
-/// Um caminho que veio do modelo, conferido antes de abrir qualquer coisa: absoluto e sem passar pela rede, nem
-/// por um link que leve a ela. Devolve o caminho de verdade (`canonicalize` abre o arquivo, por isso vem depois).
+/// `canonicalize` abre o arquivo, por isso vem depois das travas de rede.
 pub(in crate::tools) fn local_real(raw: &str) -> Result<PathBuf, String> {
     let path = user_path(raw);
     if !path.is_absolute() {
@@ -276,8 +240,6 @@ pub(in crate::tools) fn local_real(raw: &str) -> Result<PathBuf, String> {
     Ok(real)
 }
 
-/// Por que um lugar fica fora do alcance das ferramentas, ou `None` se pode: a pasta do usuário (fora de AppData e
-/// das pastas ocultas) e os outros discos (D:, pen drive), também fora das pastas ocultas e privadas deles.
 pub(in crate::tools) fn forbidden_place(real: &Path) -> Option<String> {
     if system_dirs().iter().any(|d| is_within(real, d)) {
         let shown = tidy(real);
@@ -315,8 +277,6 @@ pub(in crate::tools) fn forbidden_place(real: &Path) -> Option<String> {
     })
 }
 
-/// O caminho de verdade de um arquivo ou pasta que uma ferramenta vai ler (ver `local_real` e `forbidden_place`).
-/// Um atalho (.lnk, .url) que leva à rede também é recusado, conferido pelos bytes do atalho, sem abrir o alvo.
 pub(in crate::tools) fn readable(raw: &str) -> Result<PathBuf, String> {
     let real = local_real(raw)?;
     if let Some(why) = forbidden_place(&real) {
@@ -333,8 +293,6 @@ pub(in crate::tools) fn readable(raw: &str) -> Result<PathBuf, String> {
     Ok(real)
 }
 
-/// Confere se um arquivo pode ir para a Lixeira: existe, é arquivo (não pasta nem atalho de pasta), está dentro da
-/// pasta do usuário e fora de AppData e das pastas ocultas.
 pub(in crate::tools) fn home_file(raw: &str, home: &Path) -> Result<PathBuf, String> {
     let path = user_path(raw);
     if !path.is_absolute() {
@@ -372,12 +330,8 @@ pub(in crate::tools) fn home_file(raw: &str, home: &Path) -> Result<PathBuf, Str
     Ok(real)
 }
 
-/// A pasta de destino de uma cópia, conferida antes de gravar qualquer coisa: existe, é local (nem rede, nem link
-/// para a rede), não é a pasta Inicializar e fica onde as ferramentas podem mexer (fora do sistema, de AppData e
-/// das pastas ocultas e privadas, também em outros discos).
 pub(in crate::tools) fn copy_destination(raw: &str) -> Result<PathBuf, String> {
     let path = user_path(raw);
-    // O mesmo caso do "Não achei" de local_real: caminho completo, local, que não existe.
     let missing = || path.is_absolute() && !is_network(&path) && !reaches_network(&path) && canonical(&path).is_err();
     let dest = local_real(raw).map_err(|e| {
         if missing() {
@@ -417,8 +371,6 @@ pub(in crate::tools) fn copy_destination(raw: &str) -> Result<PathBuf, String> {
     Ok(dest)
 }
 
-/// A pasta para onde um arquivo vai: dentro da pasta do usuário, fora de AppData, das pastas ocultas e da pasta
-/// Inicializar. É criada se não existir.
 fn move_target(raw: &str, home: &Path) -> Result<PathBuf, String> {
     let path = user_path(raw);
     let outside = || {
@@ -434,7 +386,6 @@ fn move_target(raw: &str, home: &Path) -> Result<PathBuf, String> {
         return Err(network_refused());
     }
     if !path.exists() {
-        // Cada pedaço novo também não pode ser privado (".config", "AppData").
         if path.components().any(|c| is_private_name(&c.as_os_str().to_string_lossy())) {
             return Err(tr!("hidden or private folder", "pasta oculta ou privada", "carpeta oculta o privada").into());
         }
@@ -462,8 +413,6 @@ fn move_target(raw: &str, home: &Path) -> Result<PathBuf, String> {
 mod tests {
     use super::*;
 
-    /// A pasta do usuário das regras é a resolvida, a mesma com que os caminhos são comparados (o "Mostrar na pasta"
-    /// usava a crua, e um perfil com junção ou letra diferente recusava os próprios arquivos da pessoa).
     #[test]
     fn checks_use_the_real_home() {
         assert_eq!(real_home(), canonical(&home()).unwrap());
@@ -499,17 +448,14 @@ mod tests {
 
     #[test]
     fn shortcuts_to_the_network() {
-        // LinkInfo com o bit de rede, sem nenhum texto de caminho.
         let mut info = vec![0u8; 28];
         info[8] = 0x2;
         assert!(shortcut_reaches_network(&lnk(0x2, &info)));
-        // Caminho local no LinkInfo: não é rede.
         info[8] = 0x1;
         let utf16 = |s: &str| s.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
         let mut local = lnk(0x2 | 0x80, &info);
         local.extend(utf16(r"C:\Users\Ana\Documents\nota.txt"));
         assert!(!shortcut_reaches_network(&local));
-        // Ícone em \\servidor, em UTF-16 começando num byte ímpar.
         let mut icon = lnk(0x80, &[7]);
         icon.extend(utf16(r"\\maquina\icones\a.ico"));
         assert!(shortcut_reaches_network(&icon));

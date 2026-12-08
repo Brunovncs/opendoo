@@ -1,6 +1,4 @@
-/* A janela não rola: a linha da grade fica do tamanho dela e só o conteúdo (.main) tem barra de rolagem. Sem a
-   linha fixa, uma página comprida esticava a grade, a janela inteira rolava e a barra lateral subia junto. */
-/* A barra de atualização em cima, com a largura da janela; o app embaixo, com o resto da altura. */
+/* A janela não rola, só .main: sem a linha fixa, a janela inteira rolava com a barra lateral. */
 .frame {
   display: flex;
   flex-direction: column;
@@ -47,7 +45,6 @@
   text-decoration: none;
 }
 
-/* Recolher, ao lado do nome. */
 .collapse {
   display: grid;
   flex: none;
@@ -63,7 +60,6 @@
   transition: background-color var(--duration-instant) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 
-/* Recolhida, a logo é o botão de abrir: com o ponteiro em cima ou o foco do teclado, vira o ícone de abrir. */
 .expand {
   position: relative;
   display: grid;
@@ -120,7 +116,6 @@
   }
 }
 
-/* O símbolo (BrandMark) não encolhe na barra lateral. */
 .mark {
   flex: none;
 }
@@ -187,7 +182,6 @@
   text-align: center;
 }
 
-/* Embaixo: o aviso de armazenamento, Configurações e o botão da IA com o tema. */
 .bottom {
   display: grid;
   gap: var(--space-2);
@@ -200,7 +194,6 @@
   gap: var(--space-2);
 }
 
-/* Mesma altura e cantos do botão de tema ao lado. */
 .agent {
   display: flex;
   flex: 1;
@@ -223,7 +216,6 @@ button.agent {
   cursor: pointer;
 }
 
-/* O link para conectar (sem IA pronta) responde ao ponteiro como o botão do uso. */
 @media (hover: hover) and (pointer: fine) {
   .agent:hover {
     border-color: var(--border-strong);
@@ -251,14 +243,12 @@ button.agent[data-state="open"] {
   color: var(--text-muted);
 }
 
-/* Posicionado para segurar os rótulos de leitor de tela (position: absolute) dos componentes: sem isso, um que
-   ficasse abaixo da dobra esticava a janela, e ela rolava junto com o conteúdo. */
+/* Segura os rótulos de leitor de tela (absolute): sem isso, a janela rolava junto. */
 .main {
   position: relative;
   min-width: 0;
   overflow-y: auto;
-  /* As páginas medem a altura visível em cqh (a conversa usa para deixar o campo de texto embaixo). O tamanho vem da
-     grade, nunca do conteúdo, então a contenção não muda nada no layout. */
+  /* As páginas medem a altura em cqh; o tamanho vem da grade, então não muda o layout. */
   container-type: size;
 }
 
@@ -273,7 +263,6 @@ button.agent[data-state="open"] {
   min-width: 0;
 }
 
-/* Recolhida: 72 px, a logo em cima e só os ícones. Só no computador; no celular a barra de baixo continua igual. */
 @media (min-width: 761px) {
   .shell[data-sidebar="collapsed"] {
     grid-template-columns: 72px minmax(0, 1fr);
@@ -309,7 +298,6 @@ button.agent[data-state="open"] {
     white-space: nowrap;
   }
 
-  /* O número do Histórico vira um selo no canto do ícone. */
   [data-sidebar="collapsed"] .count {
     position: absolute;
     top: 4px;
@@ -336,7 +324,6 @@ button.agent[data-state="open"] {
   }
 }
 
-/* O aviso de armazenamento, na barra recolhida: o ícone, com o texto na dica e para o leitor de tela. */
 .storageIcon {
   position: relative;
   display: grid;
@@ -375,7 +362,6 @@ button.agent[data-state="open"] {
     display: none;
   }
 
-  /* Configurações vira o quinto item da barra de baixo. */
   .bottom {
     display: contents;
   }

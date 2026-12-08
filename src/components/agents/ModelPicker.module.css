@@ -1,4 +1,4 @@
-/* Compacto, no canto do chat. Como no Select da Arc, o gatilho não muda de tamanho ao pressionar: o Radix mede esta caixa. */
+/* Como no Select da Arc, o gatilho não muda de tamanho ao pressionar: o Radix mede esta caixa. */
 .trigger {
   display: inline-flex;
   align-items: center;
@@ -58,7 +58,6 @@
   display: none;
 }
 
-/* A lista acompanha o nome mais longo, não a largura do gatilho compacto. */
 .list.list {
   width: max-content;
   min-width: max(var(--radix-select-trigger-width), 14rem);

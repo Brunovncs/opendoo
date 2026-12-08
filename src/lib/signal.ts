@@ -1,9 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-/**
- * Um valor do app inteiro fora do React, com quem escuta: o idioma, a operação da IA local, o aviso de gravação. As
- * telas leem com `use()`; o resto, com `get()` e `subscribe()`. `set` com o mesmo valor não avisa ninguém.
- */
+/** `set` com o mesmo valor não avisa ninguém. */
 export interface Signal<T> {
   get: () => T;
   set: (next: T) => void;

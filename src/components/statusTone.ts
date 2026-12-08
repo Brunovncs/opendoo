@@ -2,7 +2,6 @@ import type { BadgeTone } from "@/components/arc/badge/badge";
 import type { Tone } from "@/data/types";
 import { fold } from "@/lib/text";
 
-/** Palavras de situação que a IA escreve nas tabelas e listas de atenção, nos três idiomas, já sem acento. */
 const words: Record<Exclude<BadgeTone, "info" | "neutral">, string[]> = {
   success: [
     "em dia", "ok", "pode ignorar", "normal", "tudo certo", "atualizado", "atualizada", "ligado", "ligada", "ativo", "ativa", "seguro", "segura", "bom", "otimo", "resolvido", "feito",
@@ -28,17 +27,14 @@ const key = (text: string) =>
 
 const lookup = new Map<string, BadgeTone>(Object.entries(words).flatMap(([tone, list]) => list.map(w => [w, tone as BadgeTone] as const)));
 
-/** O tom de uma palavra de situação conhecida ("Em dia", "Atualizar", "Corrigir"), ou `null` se não for uma. */
 export function statusTone(text: string): BadgeTone | null {
   const word = key(text);
   if (word.length > 24) return null;
   return lookup.get(word) ?? null;
 }
 
-/** Uma etiqueta entre colchetes ("[Pede reiniciar]"): avisos de reinício chamam atenção; o resto é neutro. */
 export function tagTone(text: string): BadgeTone {
   return /reinic|restart|reinici/i.test(text) ? "warning" : statusTone(text) ?? "neutral";
 }
 
-/** O tom de um item de bloco no selo: o neutro do bloco não tem cor no Badge. */
 export const badgeTone = (tone: Tone | undefined) => (tone === "success" || tone === "warning" || tone === "danger" ? tone : "neutral");

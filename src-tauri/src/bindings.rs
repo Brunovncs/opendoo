@@ -1,7 +1,3 @@
-//! O que cruza o IPC, gerado para o TS em `src/bindings` (`cargo test --lib bindings`): os tipos dos comandos e dos
-//! canais (ts-rs) e as ferramentas que cada MCP embutido serve (`served-tools.json`). Um tipo mudado no Rust sem
-//! rodar os testes aparece no `git diff` desses arquivos.
-
 use std::{collections::BTreeMap, path::PathBuf};
 
 use ts_rs::{Config, TS};
@@ -14,7 +10,7 @@ fn out_dir() -> PathBuf {
 
 #[test]
 fn export_types() {
-    // u64 vira `number`: tamanhos, tokens e milissegundos cabem com folga no número do JS.
+    // u64 vira `number`: tamanhos, tokens e ms cabem com folga no número do JS.
     let cfg = Config::new().with_out_dir(out_dir()).with_large_int("number");
     let exports = [
         agents::AgentEvent::export_all,
@@ -50,8 +46,6 @@ fn export_types() {
     }
 }
 
-/// `{ "<grupo>": ["ferramenta", …] }` com tudo que cada grupo serve (modo completo), para o TS conferir o catálogo
-/// dele contra o que o Rust de fato expõe.
 #[test]
 fn export_served_tools() {
     let served: BTreeMap<&str, Vec<&str>> =
@@ -59,13 +53,11 @@ fn export_served_tools() {
     write_json("served-tools.json", &served);
 }
 
-/// Os tetos de tamanho do Rust (limits.rs), para o TS usar os mesmos números.
 #[test]
 fn export_limits() {
     write_json("limits.json", &limits::LIMITS);
 }
 
-/// Grava só se mudou: um arquivo igual não ganha data nova.
 fn write_json(name: &str, value: &impl serde::Serialize) {
     let dir = out_dir();
     std::fs::create_dir_all(&dir).unwrap();

@@ -11,7 +11,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  /* O cartão não é um controle, então não pega o hover rápido de index.css: as mesmas durações vêm aqui. */
+  /* Não é um controle, então não pega o hover rápido de index.css: as durações vêm aqui. */
   .card:hover {
     --duration-fast: 60ms;
     border-color: var(--border-strong);
@@ -42,7 +42,6 @@
   line-height: 1.5;
 }
 
-/* Quem publicou de um lado e o botão do outro, numa linha só. */
 .footer {
   display: flex;
   align-items: center;

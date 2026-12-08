@@ -54,10 +54,8 @@ const t = texts({
   },
 });
 
-/** Um valor mais longo que isso (o modelo do processador, da placa de vídeo) ocupa a linha inteira dos fatos. */
 const WIDE_FACT = 12;
 
-/** O cartão de todo bloco de leitura ou de usar: o título, a legenda quando há, e o desenho embaixo. */
 export function Card({ title, caption, children }: { title: string; caption?: string; children: ReactNode }) {
   return (
     <section className={`${conv.card} ${styles.card}`} aria-label={title}>
@@ -70,7 +68,6 @@ export function Card({ title, caption, children }: { title: string; caption?: st
   );
 }
 
-/** Um bloco de leitura da conversa (medidores, divisão do disco, listas, tabelas, previsão...). */
 export function VisualView({ visual }: { visual: ReadVisual }) {
   switch (visual.type) {
     case "meters":
@@ -85,7 +82,7 @@ export function VisualView({ visual }: { visual: ReadVisual }) {
                     {Math.round(item.percent)}%
                   </span>
                 </div>
-                {/* O Progress do Arc é de tarefa em andamento e tem uma cor só; aqui a cor diz se o uso preocupa. */}
+                {/* O Progress do Arc tem uma cor só; aqui a cor diz se o uso preocupa. */}
                 <div
                   className={styles.track}
                   role="meter"
@@ -104,10 +101,9 @@ export function VisualView({ visual }: { visual: ReadVisual }) {
         </Card>
       );
     case "breakdown": {
-      // O UsageMeter do Arc é de cota de plano, com textos fixos em inglês; aqui é só a divisão do espaço.
+      // O UsageMeter do Arc é de cota de plano, com textos fixos em inglês.
       const total = visual.segments.reduce((sum, s) => sum + s.value, 0) || 1;
       const amount = (v: number) => `${v.toLocaleString(locale(), { maximumFractionDigits: v < 10 ? 1 : 0 })} ${visual.unit}`;
-      // Vários pedaços com a mesma cor (as pastas, todas "accent") ganham tons cada vez mais claros para se distinguir.
       const seen = new Map<string, number>();
       const shade = visual.segments.map(s => {
         const tone = s.tone ?? "neutral";
@@ -204,7 +200,6 @@ export function VisualView({ visual }: { visual: ReadVisual }) {
                         : ""}
                   </span>
                   <span className={styles.dayMin}>{Math.round(day.min)}°</span>
-                  {/* A faixa mostra onde a máxima e a mínima do dia caem dentro da semana inteira. */}
                   <span className={styles.dayRange} aria-hidden="true">
                     <span style={{ left: `${((day.min - bottom) / span) * 100}%`, right: `${100 - ((day.max - bottom) / span) * 100}%` }} />
                   </span>
@@ -322,7 +317,6 @@ export function VisualView({ visual }: { visual: ReadVisual }) {
 
 const DAY = 86_400_000;
 
-/** Uma marca por ocorrência, na posição do dia dentro da janela; os meses marcam o eixo. */
 function Timeline({ visual }: { visual: Extract<ReadVisual, { type: "timeline" }> }) {
   const end = new Date(`${visual.end}T23:59:59`).getTime();
   const start = end - visual.days * DAY;

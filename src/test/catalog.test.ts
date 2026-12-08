@@ -7,7 +7,7 @@ describe("integridade do catálogo", () => {
     for (const m of mcps) {
       const tools = new Set(m.tools);
       for (const name of Object.keys(m.labels ?? {})) expect(tools.has(name), `${m.id}: legenda de ${name}`).toBe(true);
-      // Num MCP de fora, `readOnly` é a lista inteira de leituras do servidor (filesystemReadOnly), não só as oferecidas.
+      // Num MCP de fora, `readOnly` é a lista inteira de leituras do servidor, não só as oferecidas.
       if (m.runtime.kind === "builtin") for (const name of m.readOnly ?? []) expect(tools.has(name), `${m.id}: leitura ${name}`).toBe(true);
       for (const name of m.runtime.offer ?? []) expect(tools.has(name), `${m.id}: oferta ${name}`).toBe(true);
     }
@@ -21,7 +21,6 @@ describe("integridade do catálogo", () => {
     const generic = mcps
       .filter(m => m.runtime.kind === "builtin")
       .flatMap(m => m.tools.filter(name => !m.readOnly?.includes(name)).map(name => ({ m, name })))
-      // O cartão genérico vale para quem não tem caso em approvalFor; show_steps e afins são leitura.
       .filter(({ m, name }) => !approvalFor(name, {}, m.id));
     expect(generic.map(({ m, name }) => `${m.id}:${name}`)).toEqual([]);
   });
@@ -34,7 +33,7 @@ describe("integridade do catálogo", () => {
   });
 });
 
-// Gerado pelo Rust (opendoo_mcp.rs): { grupo: [ferramentas servidas] }. O glob devolve {} se o arquivo não existe.
+// Gerado pelo Rust (opendoo_mcp.rs). O glob devolve {} se o arquivo não existe.
 const served = Object.values(import.meta.glob<Record<string, string[]>>("../bindings/served-tools.json", { eager: true, import: "default" }))[0];
 
 describe("contrato catálogo × Rust", () => {

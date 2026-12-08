@@ -66,13 +66,12 @@ const t = texts({
   },
 });
 
-/** O código de uma coleção: o nome e a lista de ações, em base64. Não leva nenhum dado da pessoa. */
+/** Só o nome e as ações, em base64: nenhum dado da pessoa. */
 function shareCode(name: string, actionIds: string[]) {
   const bytes = new TextEncoder().encode(JSON.stringify({ name, actions: actionIds }));
   return PREFIX + btoa(Array.from(bytes, b => String.fromCharCode(b)).join(""));
 }
 
-/** Lê um código colado. Ações que este OpenDoo não conhece ficam de fora; sem nenhuma conhecida, o código não vale. */
 function parseShareCode(text: string): { name: string; actionIds: string[] } | null {
   const prefix = [PREFIX, LEGACY_PREFIX].find(p => text.includes(p));
   if (!prefix) return null;
@@ -113,8 +112,6 @@ export function ShareCollectionButton({ name, actionIds }: { name: string; actio
   );
 }
 
-/** Cola um código de coleção: as ações entram na biblioteca e a coleção vira uma categoria. */
-/** Ou a pessoa está colando o código (talvez recusado), ou a coleção já entrou. */
 type ImportForm = { status: "editing"; text: string; error?: string } | { status: "done"; message: string };
 
 const blankForm: ImportForm = { status: "editing", text: "" };

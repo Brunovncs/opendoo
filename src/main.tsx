@@ -1,8 +1,8 @@
-// Primeiro: as chaves salvas com o nome antigo (Doable) mudam antes de qualquer leitura.
+// Primeiro: as chaves com o nome antigo (Doable) mudam antes de qualquer leitura.
 import "./state/legacy";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-// As fontes vêm junto com o app: buscar no Google a cada abertura contradiz a promessa de privacidade.
+// Fontes embutidas: buscar no Google a cada abertura contradiz a promessa de privacidade.
 import "@fontsource/geist/latin-400.css";
 import "@fontsource/geist/latin-500.css";
 import "@fontsource/geist/latin-ext-400.css";
@@ -21,7 +21,7 @@ import { initLanguage } from "./i18n/language";
 import { DesktopOnly } from "./pages/DesktopOnly";
 import { StoreProvider } from "./state/store";
 
-// O idioma vem antes da primeira tela (o do instalador, lido do registro), para ela não abrir em outro e trocar.
+// O idioma vem antes da primeira tela, para ela não abrir em outro e trocar.
 void initLanguage().then(() =>
   createRoot(document.getElementById("root")!).render(
     <StrictMode>

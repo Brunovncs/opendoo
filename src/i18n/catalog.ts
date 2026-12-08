@@ -2,11 +2,7 @@ import { actions, categories, collections, mcps, passwordField } from "@/data/ca
 import type { Action, CategoryId, InputField } from "@/data/types";
 import type { Lang } from "./index";
 
-/**
- * O catálogo é escrito em português (data/catalog.ts); o inglês e o espanhol são traduções por id, em
- * data/catalog-text. Trocar de idioma troca os textos nos próprios objetos do catálogo: quem importa `actions`,
- * `actionById` e companhia continua igual, e a árvore do React é montada de novo (LangRoot em main.tsx).
- */
+/** Trocar de idioma troca os textos nos próprios objetos do catálogo (data/catalog-text). */
 export type InputFieldText = Pick<InputField, "title" | "detail" | "label" | "placeholder" | "submitLabel" | "note">;
 
 export interface ActionText {
@@ -38,7 +34,6 @@ export interface CatalogText {
 
 const inputText = (f: InputField): InputFieldText => ({ title: f.title, detail: f.detail, label: f.label, placeholder: f.placeholder, submitLabel: f.submitLabel, note: f.note });
 
-/** O português original, guardado antes da primeira troca. */
 let original: CatalogText | null = null;
 
 function snapshot(): CatalogText {
@@ -75,7 +70,6 @@ function applyAction(action: Action, text: ActionText | undefined) {
   if (action.input && action.input !== passwordField) setInput(action.input, text.input);
 }
 
-/** Põe os textos do catálogo no idioma pedido. O português volta do original guardado. */
 export function applyCatalogLanguage(lang: Lang, translation: CatalogText | null) {
   original ??= snapshot();
   const text = lang === "pt-BR" || !translation ? original : translation;

@@ -1,6 +1,3 @@
-//! JSON-RPC 2.0 por linhas, no stdin/stdout de um processo filho: é assim que os MCPs (mcp.rs) e os agentes ACP
-//! (agents.rs) conversam.
-
 use std::{
     collections::HashMap,
     sync::{
@@ -18,32 +15,19 @@ use tokio::{
 
 #[derive(Debug, PartialEq)]
 pub enum RpcError {
-    /// O processo fechou antes de responder, ou nem deu para mandar o pedido.
     Closed,
-    /// Sem resposta no prazo.
     Timeout { method: String },
-    /// O outro lado respondeu com um erro.
     Remote { code: i64, message: String },
 }
 
-/// O que o outro lado manda sem ser resposta.
 #[derive(Debug)]
 pub enum Incoming {
-    /// Espera resposta (`respond` ou `respond_error`) com o mesmo `id`.
-    Request {
-        id: Value,
-        method: String,
-        params: Value,
-    },
-    Notification {
-        method: String,
-        params: Value,
-    },
+    Request { id: Value, method: String, params: Value },
+    Notification { method: String, params: Value },
 }
 
 type Reply = Result<Value, RpcError>;
 
-/// O que o leitor do stdout divide com quem faz os pedidos.
 struct Shared {
     pending: Mutex<HashMap<u64, oneshot::Sender<Reply>>>,
     alive: AtomicBool,
@@ -59,7 +43,6 @@ impl Shared {
         let _ = waiter.send(reply);
     }
 
-    /// O stdout acabou: ninguém mais vai responder.
     fn close(&self) {
         self.alive.store(false, Ordering::SeqCst);
         if let Ok(mut pending) = self.pending.lock() {
@@ -91,8 +74,6 @@ pub struct Rpc {
 }
 
 impl Rpc {
-    /// Começa a ler `reader`. Respostas voltam para quem pediu; pedidos e notificações do outro lado saem pelo canal,
-    /// que fecha quando o processo fecha o stdout.
     pub fn spawn(
         writer: impl AsyncWrite + Send + Unpin + 'static,
         reader: impl AsyncRead + Send + Unpin + 'static,
@@ -109,7 +90,6 @@ impl Rpc {
                 let id = msg.get("id").cloned();
                 match (method, id) {
                     (Some(method), id) => {
-                        // `take`, não `clone`: numa execução chega uma notificação a cada pedaço de texto.
                         let params = msg.get_mut("params").map(Value::take).unwrap_or(Value::Null);
                         let _ = tx.send(match id {
                             Some(id) => Incoming::Request { id, method, params },
@@ -126,7 +106,6 @@ impl Rpc {
         (Arc::new(rpc), rx)
     }
 
-    /// `false` depois que o processo fechou o stdout.
     pub fn is_alive(&self) -> bool {
         self.shared.alive.load(Ordering::SeqCst)
     }
@@ -135,8 +114,7 @@ impl Rpc {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
         {
-            // Conferido com a lista travada: um pedido feito no instante em que o processo fecha não fica esperando o
-            // prazo inteiro.
+            // Conferido com a lista travada: um pedido feito no fechamento não espera o prazo inteiro.
             let mut pending = self.shared.pending.lock().map_err(|_| RpcError::Closed)?;
             if !self.is_alive() {
                 return Err(RpcError::Closed);
@@ -145,8 +123,7 @@ impl Rpc {
         }
         // Sai da lista em qualquer saída, também quando quem pediu desiste no meio (o `select!` de um cancelamento).
         let _pending = Forget(&self.shared, id);
-        // O prazo vale também para a escrita: um processo travado que não lê o stdin enche o pipe, e o `write_all`
-        // ficaria preso para sempre segurando o `writer` de todos os outros pedidos.
+        // O prazo cobre a escrita: um processo que não lê o stdin enche o pipe e trava o `writer`.
         let exchange = async {
             self.write(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })).await?;
             rx.await.map_err(|_| RpcError::Closed)?
@@ -154,7 +131,6 @@ impl Rpc {
         tokio::time::timeout(timeout, exchange).await.unwrap_or_else(|_| Err(RpcError::Timeout { method: method.to_owned() }))
     }
 
-    /// `params` nulo fica de fora da mensagem.
     pub async fn notify(&self, method: &str, params: Value) -> Result<(), RpcError> {
         let mut msg = json!({ "jsonrpc": "2.0", "method": method });
         if !params.is_null() {
@@ -186,7 +162,6 @@ mod tests {
 
     use super::*;
 
-    /// Um "processo" de mentira: o teste lê o que o `Rpc` escreve e responde pela outra ponta.
     #[tokio::test]
     async fn routes_replies_requests_and_close() {
         let (ours, theirs) = duplex(4096);
@@ -203,7 +178,6 @@ mod tests {
         assert_eq!(request["method"], "tools/list");
         let id = request["id"].clone();
 
-        // Antes da resposta, um pedido e uma notificação do outro lado.
         their_write
             .write_all(b"{\"jsonrpc\":\"2.0\",\"id\":\"x\",\"method\":\"ping\"}\n{\"jsonrpc\":\"2.0\",\"method\":\"log\",\"params\":{\"a\":1}}\n")
             .await
@@ -224,7 +198,6 @@ mod tests {
             .unwrap();
         assert_eq!(call.await.unwrap(), Err(RpcError::Remote { code: -32000, message: "auth".into() }));
 
-        // O processo fecha: o pedido em andamento e os seguintes falham na hora, sem esperar o prazo.
         let call = tokio::spawn({
             let rpc = rpc.clone();
             async move { rpc.request("y", Value::Null, Duration::from_secs(60)).await }
@@ -238,7 +211,6 @@ mod tests {
         assert!(incoming.recv().await.is_none());
     }
 
-    /// Uma linha em cp850 (o npx avisando algo no Windows em português) não fecha o JSON-RPC.
     #[tokio::test]
     async fn survives_lines_that_are_not_utf8() {
         let (ours, theirs) = duplex(4096);

@@ -1,4 +1,3 @@
-/* Linhas num cartão (configurações, ferramentas, histórico): ícone, título, detalhe e botões à direita. */
 .group {
   border: 1px solid var(--border);
   border-radius: var(--radius-surface);
@@ -43,7 +42,6 @@
   color: var(--text-secondary);
 }
 
-/* Linha inteira clicável (um link). */
 .rowLink {
   color: inherit;
   text-decoration: none;
@@ -71,7 +69,6 @@
     padding: var(--space-3) var(--space-4);
   }
 
-  /* Quebrados para a linha de baixo, os botões cabem no cartão em vez de vazar pela direita. */
   .rowActions {
     flex: 1 1 100%;
     min-width: 0;

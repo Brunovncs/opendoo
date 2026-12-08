@@ -6,8 +6,6 @@ import { capitalize } from "@/lib/text";
 import { consentNote } from "../names";
 import { baseName, commonText, describe, friendlyName, safety, toGb } from "./common";
 
-/** O disco e as prévias do agenticdisk: o que ocupa o disco, o que uma mudança vai fazer e o pedido de confirmação. */
-
 const t = texts({
   en: {
     otherFolders: "Other folders",
@@ -106,7 +104,6 @@ export function disk(r: Record<string, unknown>): Visual[] {
   return out;
 }
 
-/** Quanto uma linha da prévia libera: o que a limpeza mediu (`freed`) ou o tamanho da pasta de compilação. */
 const previewGb = (p: Record<string, unknown>) => {
   const detail = record(p.detail);
   return toGb(detail.freed ?? detail.size ?? p.reclaim ?? p.size);
@@ -125,7 +122,6 @@ export function preview(r: Record<string, unknown>): Visual[] {
   return [{ type: "list", title: x.whatWillChange, caption: total ? commonText().inTotal(formatGb(total)) : undefined, items: rows.map(row => row.row) }];
 }
 
-/** pc_clean_preview: o que esvaziar cada pasta conhecida liberaria, sem apagar nada. */
 export function cleanPreview(r: Record<string, unknown>): Visual[] {
   const x = t();
   const report = record(r.result);
@@ -142,10 +138,6 @@ export function cleanPreview(r: Record<string, unknown>): Visual[] {
   return [{ type: "list", title: x.cleanupFrees, caption: total ? x.nothingDeletedYet(formatGb(total)) : undefined, items: rows.map(row => row.row) }];
 }
 
-/**
- * O pedido de confirmação de um pc_apply, no idioma do app, montado das linhas da prévia daquele token. O texto
- * original do agenticdisk (`confirm`, em inglês) continua no resultado da prévia, no detalhe técnico do passo.
- */
 export function previewApproval(r: Record<string, unknown>): { title: string; detail: string; items: { label: string; meta?: string }[] } | null {
   const x = t();
   const lines = arr(r.preview);
@@ -166,7 +158,6 @@ export function previewApproval(r: Record<string, unknown>): { title: string; de
     ].filter(Boolean);
     const meta = parts.join(" · ");
     const { label, group } = describe(str(p.title));
-    // O nome sozinho ("Discord") não diz o que vai acontecer com ele.
     const action = group === "startup" ? commonText().stopsAtStartup(label) : group === "apps" ? commonText().remove(label) : label;
     return { label: action, meta: meta ? capitalize(meta) : undefined };
   });

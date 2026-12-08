@@ -1,8 +1,4 @@
-//! IA na nuvem: OpenRouter (login pelo navegador) e a chave de API da própria pessoa (OpenAI, Anthropic, Gemini).
-//!
-//! O laço do agente é o mesmo da IA local: o chat sai pela API compatível com OpenAI de cada provedor, com os mesmos
-//! eventos e o mesmo resultado de `local_chat`, e o cancelamento passa por `chat_cancel`. As chaves ficam no cofre do
-//! sistema e só o Rust as lê: depois de colada, nenhuma volta para o webview (só os 4 últimos caracteres).
+//! As chaves ficam no cofre do sistema e só o Rust as lê: nenhuma volta ao webview (só os 4 últimos).
 
 use std::{
     collections::{HashMap, HashSet},
@@ -26,8 +22,7 @@ use crate::{
     runs::{CancelToken, Chats, CmdError, FailCause, Failure, Registry},
 };
 
-/// O nome das chaves no Gerenciador de Credenciais: o identificador do app (`init`). O perfil de desenvolvimento
-/// (`tauri.dev.conf.json`) tem outro, e as chaves dele não se misturam com as do app instalado.
+/// O perfil de desenvolvimento tem outro identificador: as chaves dele não se misturam com as do app.
 static KEYRING_SERVICE: OnceLock<String> = OnceLock::new();
 
 pub fn init(identifier: &str) {
@@ -38,18 +33,16 @@ fn keyring_service() -> &'static str {
     KEYRING_SERVICE.get().map(String::as_str).unwrap_or(crate::legacy::IDENTIFIER)
 }
 
-/// As chaves do Doable só são adotadas pelo app instalado, nunca pelo perfil de desenvolvimento.
+/// Só o app instalado adota as chaves do Doable, nunca o perfil de desenvolvimento.
 fn adopts_legacy_keys() -> bool {
     keyring_service() == crate::legacy::IDENTIFIER
 }
-/// Identificam o OpenDoo no OpenRouter (página do app e ranking).
 const APP_URL: &str = "https://github.com/Brunovncs/opendoo";
 const APP_TITLE: &str = "OpenDoo";
 const ANTHROPIC_VERSION: &str = "2023-06-01";
 const GOOGLE_NATIVE: &str = "https://generativelanguage.googleapis.com/v1beta";
 const OPENROUTER_API: &str = "https://openrouter.ai/api/v1";
-/// Porta preferida para a volta do login; se estiver ocupada, qualquer outra serve (o OpenRouter aceita qualquer
-/// porta em localhost).
+/// Ocupada, qualquer outra serve: o OpenRouter aceita qualquer porta em localhost.
 const CALLBACK_PORT: u16 = 47615;
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(600);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -83,12 +76,10 @@ impl Provider {
         }
     }
 
-    /// OpenAI e Anthropic são empresas (feminino); OpenRouter e Google Gemini, serviços (masculino).
     fn feminine(self) -> bool {
         matches!(self, Provider::Openai | Provider::Anthropic)
     }
 
-    /// "pelo OpenRouter", "na OpenAI", "do Google Gemini"...
     fn with(self, masc: &str, fem: &str) -> String {
         format!("{} {}", if self.feminine() { fem } else { masc }, self.name())
     }
@@ -106,13 +97,9 @@ impl Provider {
 pub struct CloudAi {
     /// Separado do cliente da IA local, que só fala com este computador e ignora proxy.
     http: reqwest::Client,
-    /// Chaves já lidas do cofre nesta sessão, para não ir ao cofre a cada volta do agente.
     keys: Mutex<HashMap<Provider, String>>,
-    /// Modelos (`provedor/modelo`) que recusaram o pedido completo e só aceitam o enxuto (ver `chat_body`).
     lenient: Mutex<HashSet<String>>,
-    /// O login em andamento: um por vez, e começar outro cancela o anterior.
     sign_in: Registry<()>,
-    /// Os preços públicos do OpenRouter e quando foram lidos (`public_prices`).
     prices: Mutex<Option<(Instant, Arc<Vec<PublicPrice>>)>>,
 }
 
@@ -166,9 +153,7 @@ fn no_key(provider: Provider) -> String {
     }
 }
 
-// ---------- Erros ----------
-
-/// A mensagem que o provedor mandou no corpo do erro. O Gemini às vezes manda uma lista com um erro só.
+/// O Gemini às vezes manda uma lista com um erro só.
 fn error_detail(text: &str) -> String {
     let v = serde_json::from_str::<Value>(text).ok();
     let v = match v {
@@ -184,8 +169,6 @@ fn error_detail(text: &str) -> String {
     .to_owned()
 }
 
-/// Traduz a resposta de erro do provedor numa mensagem para a pessoa. `model`: o modelo pedido, quando há um.
-/// Por que o provedor recusou um pedido, pelo código HTTP e pelo corpo da resposta.
 #[derive(Debug, PartialEq)]
 pub enum ProviderError {
     Moderation(String),
@@ -193,15 +176,10 @@ pub enum ProviderError {
     NoCredits,
     RateLimited,
     Down,
-    /// O modelo não aceita ferramentas (OpenRouter).
     NoTools(String),
     NoModel(String),
-    /// A recusa genérica do pedido (400 ou 422): a única que vale a segunda tentativa, enxuta (ver `open_stream`).
     Refused(String),
-    Other {
-        detail: String,
-        status: u16,
-    },
+    Other { detail: String, status: u16 },
 }
 
 impl ProviderError {
@@ -294,7 +272,6 @@ impl ProviderError {
 }
 
 impl ProviderError {
-    /// A causa, para a tela. `retry_after`: o `Retry-After` da resposta, em segundos.
     pub fn cause(&self, retry_after: Option<u64>) -> FailCause {
         match self {
             Self::Moderation(_) => FailCause::Moderation,
@@ -316,12 +293,10 @@ pub fn http_error(provider: Provider, status: u16, body: &str, model: Option<&st
     ProviderError::classify(status, body, model).message(provider)
 }
 
-/// O `Retry-After` em segundos (a forma com data não é usada pelos provedores de IA).
 fn retry_after(headers: &reqwest::header::HeaderMap) -> Option<u64> {
     headers.get(reqwest::header::RETRY_AFTER)?.to_str().ok()?.trim().parse().ok()
 }
 
-/// A falha de rede, com a causa.
 fn net_failure(provider: Provider, err: &reqwest::Error) -> Failure {
     let cause = if err.is_timeout() { FailCause::Timeout } else { FailCause::Network };
     Failure::new(net_error(provider, err), cause)
@@ -351,13 +326,10 @@ fn net_error(provider: Provider, err: &reqwest::Error) -> String {
     }
 }
 
-// ---------- Pedidos autenticados ----------
-
 fn openrouter_headers(rb: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
     rb.header("HTTP-Referer", APP_URL).header("X-OpenRouter-Title", APP_TITLE).header("X-Title", APP_TITLE)
 }
 
-/// Autenticação do chat compatível com OpenAI: `Authorization: Bearer` nos quatro.
 fn bearer(rb: reqwest::RequestBuilder, provider: Provider, key: &str) -> reqwest::RequestBuilder {
     let rb = rb.bearer_auth(key);
     if provider == Provider::Openrouter { openrouter_headers(rb) } else { rb }
@@ -384,7 +356,7 @@ async fn get_json(provider: Provider, rb: reqwest::RequestBuilder) -> Result<Val
     })
 }
 
-/// O pedido mais barato que exige a chave. A lista de modelos do OpenRouter é pública, então lá vale o `/key`.
+/// A lista de modelos do OpenRouter é pública: lá a chave se confere pelo `/key`.
 fn validation_request(http: &reqwest::Client, provider: Provider, key: &str) -> reqwest::RequestBuilder {
     match provider {
         Provider::Openrouter => openrouter_headers(http.get(format!("{OPENROUTER_API}/key")).bearer_auth(key)),
@@ -393,8 +365,6 @@ fn validation_request(http: &reqwest::Client, provider: Provider, key: &str) -> 
         Provider::Google => http.get(format!("{GOOGLE_NATIVE}/models?pageSize=1")).header("x-goog-api-key", key),
     }
 }
-
-// ---------- Cofre de chaves ----------
 
 #[derive(Debug, Serialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -417,7 +387,7 @@ fn keyring_error(e: keyring::v1::Error) -> String {
     )
 }
 
-/// O cofre do sistema é síncrono (no Windows, o Gerenciador de Credenciais); roda fora das threads do runtime.
+/// O cofre é síncrono (Gerenciador de Credenciais): roda fora das threads do runtime.
 async fn with_entry<T: Send + 'static>(
     provider: Provider,
     f: impl FnOnce(keyring::v1::Entry) -> Result<T, keyring::v1::Error> + Send + 'static,
@@ -436,7 +406,6 @@ async fn load_key(provider: Provider) -> Result<Option<String>, String> {
     }
 }
 
-/// A chave guardada quando o app se chamava Doable (legacy.rs): passa para o nome novo e sai do antigo.
 async fn adopt_legacy_key(provider: Provider) -> Result<Option<String>, keyring::v1::Error> {
     tauri::async_runtime::spawn_blocking(move || {
         let old = keyring::v1::Entry::new(crate::legacy::OLD_IDENTIFIER, provider.id())?;
@@ -515,8 +484,6 @@ pub async fn cloud_key_delete(cloud: State<'_, CloudAi>, provider: Provider) -> 
     }
 }
 
-// ---------- Login no OpenRouter (OAuth PKCE) ----------
-
 fn b64url(bytes: &[u8]) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
 }
@@ -547,14 +514,11 @@ fn authorize_url(callback: &str, challenge: &str, state: &str) -> String {
 #[derive(Debug, PartialEq)]
 enum Callback {
     Code(String),
-    /// A pessoa recusou no navegador.
     Denied,
-    /// Chegou na volta sem `code` (ou com o `state` de outro login): responde e continua esperando.
     Invalid,
     NotFound,
 }
 
-/// Interpreta o alvo da linha de pedido (`/callback?code=...&state=...`).
 fn parse_callback(target: &str, expected_state: &str) -> Callback {
     let Ok(url) = url::Url::parse(&format!("http://localhost{target}")) else { return Callback::Invalid };
     if url.path() != "/callback" {
@@ -564,7 +528,7 @@ fn parse_callback(target: &str, expected_state: &str) -> Callback {
     match (pairs.get("code").filter(|c| !c.is_empty()), pairs.get("state")) {
         (Some(code), Some(state)) if state == expected_state => Callback::Code(code.clone()),
         (Some(_), _) => Callback::Invalid,
-        // A recusa também precisa do `state`: sem ele, qualquer página aberta no navegador encerraria o login.
+        // A recusa também precisa do `state`: sem ele, qualquer página aberta encerraria o login.
         (None, Some(state)) if state == expected_state && pairs.contains_key("error") => Callback::Denied,
         (None, _) => Callback::Invalid,
     }
@@ -596,7 +560,6 @@ async fn respond(stream: &mut TcpStream, status: &str, body: &str) {
     let _ = stream.shutdown().await;
 }
 
-/// Lê o cabeçalho do pedido do navegador e devolve o alvo da primeira linha. Quem não manda nada em 5 s fica de fora.
 async fn read_target(stream: &mut TcpStream) -> Option<String> {
     let mut buf = Vec::with_capacity(1024);
     let mut chunk = [0u8; 1024];
@@ -638,7 +601,6 @@ async fn exchange_code(cloud: &CloudAi, code: &str, verifier: &str) -> Result<St
     if !status.is_success() {
         let text = resp.text().await.unwrap_or_default();
         return Err(match status.as_u16() {
-            // Código vencido (10 min), verificador errado ou a sessão do OpenRouter caiu no meio.
             403 => tr!(
                 "OpenRouter didn't accept the authorization. Try signing in again.",
                 "O OpenRouter não aceitou a autorização. Tente entrar de novo.",
@@ -666,9 +628,7 @@ async fn exchange_code(cloud: &CloudAi, code: &str, verifier: &str) -> Result<St
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 #[cfg_attr(test, ts(rename = "OpenRouterSignInEvent"))]
 pub enum SignInEvent {
-    /// O endereço de autorização, para o botão "Abrir de novo".
     Url { url: String },
-    /// O navegador voltou com a autorização; falta trocar pela chave.
     Exchanging,
 }
 
@@ -779,13 +739,10 @@ pub fn openrouter_sign_in_cancel(cloud: State<'_, CloudAi>) {
     cloud.sign_in.cancel(&());
 }
 
-// ---------- Créditos do OpenRouter ----------
-
 #[derive(Debug, Serialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Credits {
-    /// Total comprado na conta (`account`) ou limite da chave (`key`; `None` = chave sem limite).
     pub total: Option<f64>,
     pub used: f64,
     pub remaining: Option<f64>,
@@ -796,9 +753,7 @@ pub struct Credits {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum CreditScope {
-    /// O saldo da conta.
     Account,
-    /// Só o que esta chave gastou, quando o OpenRouter não mostra a conta para ela.
     Key,
 }
 
@@ -833,7 +788,7 @@ pub async fn openrouter_credits(cloud: State<'_, CloudAi>) -> Result<Credits, St
             let v: Value = resp.json().await.map_err(|e| e.to_string())?;
             parse_account_credits(&v).ok_or_else(no_credits_info)
         }
-        // O saldo da conta pode exigir uma chave de gestão; aí fica o gasto e o limite desta chave.
+        // O saldo da conta pode exigir uma chave de gestão: aí fica o gasto e o limite desta chave.
         403 => {
             let v = get_json(p, openrouter_headers(cloud.http.get(format!("{OPENROUTER_API}/key")).bearer_auth(&key))).await?;
             parse_key_credits(&v).ok_or_else(no_credits_info)
@@ -846,8 +801,6 @@ fn no_credits_info() -> String {
     tr!("OpenRouter didn't report the credits.", "O OpenRouter não informou os créditos.", "OpenRouter no informó los créditos.").into()
 }
 
-// ---------- Modelos ----------
-
 #[derive(Debug, Serialize, Clone, PartialEq, Default)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -856,13 +809,11 @@ pub struct CloudModel {
     pub name: String,
     pub context_length: Option<u64>,
     pub tools: bool,
-    /// Dólares por milhão de tokens de entrada.
     pub price_in: Option<f64>,
-    /// Dólares por milhão de tokens de saída.
     pub price_out: Option<f64>,
 }
 
-/// Preço do OpenRouter (dólares por token, em texto) em dólares por milhão. Negativo quer dizer "varia" (roteadores).
+/// Em dólares por milhão; negativo quer dizer "varia" (roteadores).
 pub fn per_million(v: Option<&Value>) -> Option<f64> {
     let per_token = match v? {
         Value::String(t) => t.trim().parse::<f64>().ok()?,
@@ -890,7 +841,6 @@ pub fn parse_openrouter_models(v: &Value) -> Vec<CloudModel> {
         .collect()
 }
 
-/// Da lista da OpenAI, só os modelos de chat que funcionam em `/chat/completions`.
 pub fn openai_chat_model(id: &str) -> bool {
     let chat = id.starts_with("gpt-") || id.starts_with("chatgpt-") || (id.starts_with('o') && id[1..].starts_with(|c: char| c.is_ascii_digit()));
     // Os `-pro`, os `codex` e o `computer-use` só existem na API Responses.
@@ -953,8 +903,7 @@ pub fn parse_anthropic_models(v: &Value) -> Vec<CloudModel> {
         .unwrap_or_default()
 }
 
-/// Lista nativa do Gemini (`/v1beta/models`), que traz nome e contexto; o id vai sem o prefixo `models/`, como a
-/// API compatível com OpenAI espera.
+/// O id vai sem o prefixo `models/`, como a API compatível com OpenAI espera.
 pub fn parse_google_models(v: &Value) -> Vec<CloudModel> {
     let skip = ["embedding", "image", "tts", "audio", "live", "robotics", "computer-use", "aqa", "veo", "imagen"];
     v.get("models")
@@ -981,7 +930,6 @@ pub fn parse_google_models(v: &Value) -> Vec<CloudModel> {
 pub async fn cloud_models(cloud: State<'_, CloudAi>, provider: Provider) -> Result<Vec<CloudModel>, String> {
     let http = &cloud.http;
     match provider {
-        // Pública: dá para escolher o modelo antes de entrar.
         Provider::Openrouter => {
             let v = get_json(provider, openrouter_headers(http.get(format!("{OPENROUTER_API}/models")))).await?;
             cloud.keep_prices(parse_public_prices(&v));
@@ -1017,9 +965,6 @@ pub async fn cloud_models(cloud: State<'_, CloudAi>, provider: Provider) -> Resu
     }
 }
 
-// ---------- Preços públicos ----------
-
-/// O preço de um modelo no catálogo público do OpenRouter, em dólares por token.
 #[derive(Debug, Serialize, Clone, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -1029,7 +974,6 @@ pub struct PublicPrice {
     pub price_out: f64,
 }
 
-/// O catálogo público muda pouco: lido de novo a cada dia.
 const PRICES_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
 pub fn parse_public_prices(v: &Value) -> Vec<PublicPrice> {
@@ -1056,8 +1000,6 @@ impl CloudAi {
     }
 }
 
-/// Os preços públicos dos modelos do OpenRouter, sem chave nem conta: para estimar quanto uma tarefa custaria pela API.
-/// Vazio quando não deu para ler.
 #[tauri::command]
 pub async fn public_prices(cloud: State<'_, CloudAi>) -> Result<Vec<PublicPrice>, String> {
     if let Some(prices) = cloud.prices.lock().ok().and_then(|p| p.as_ref().filter(|(at, _)| at.elapsed() < PRICES_FOR).map(|(_, l)| l.clone())) {
@@ -1068,8 +1010,6 @@ pub async fn public_prices(cloud: State<'_, CloudAi>) -> Result<Vec<PublicPrice>
     cloud.keep_prices(prices.clone());
     Ok(prices)
 }
-
-// ---------- Chat com streaming ----------
 
 #[derive(Debug, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -1091,13 +1031,11 @@ pub struct CloudChatRequest {
     pub tool_choice: Option<ToolChoice>,
 }
 
-/// O corpo do chat para cada provedor. `lenient` é a segunda tentativa depois de um 400: sem `stream_options`, sem
-/// `temperature` e sem forçar ferramenta (`required` vira `auto`), que são o que os provedores costumam recusar.
+/// `lenient`: a segunda tentativa depois de um 400, sem o que os provedores costumam recusar.
 pub fn chat_body(req: &CloudChatRequest, lenient: bool) -> Value {
     let p = req.provider;
     let mut body = json!({ "model": req.model, "messages": req.messages, "stream": true });
     match p {
-        // O OpenRouter sempre manda o uso (com `cost`); `usage.include` é o pedido antigo, inofensivo.
         Provider::Openrouter => body["usage"] = json!({ "include": true }),
         _ if !lenient => body["stream_options"] = json!({ "include_usage": true }),
         _ => {}
@@ -1119,15 +1057,10 @@ pub fn chat_body(req: &CloudChatRequest, lenient: bool) -> Value {
     body
 }
 
-/// Tentativas de abrir o chat: a primeira e mais duas, só antes de a resposta começar.
 const CHAT_ATTEMPTS: u32 = 3;
-/// A espera antes da 2ª e da 3ª tentativa (mais até 25%, para pedidos simultâneos não voltarem juntos).
 const RETRY_WAITS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(6)];
-/// Um `Retry-After` maior que isto não vale esperar com a pessoa olhando: a falha vai para a tela com o tempo.
 const MAX_RETRY_AFTER: u64 = 30;
 
-/// Quanto esperar depois da tentativa `attempt` (1, 2…) que falhou com `cause`; `None`: não tenta de novo. Chave,
-/// saldo, modelo e moderação não mudam com outra tentativa. `jitter`, de 0 a 1.
 fn retry_wait(cause: &FailCause, attempt: u32, jitter: f64) -> Option<Duration> {
     if !cause.transient() || attempt >= CHAT_ATTEMPTS {
         return None;
@@ -1142,8 +1075,6 @@ fn jitter() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.subsec_nanos() % 1000).unwrap_or(0) as f64 / 1000.0
 }
 
-/// Roda `attempt` até dar certo ou a falha não valer outra tentativa (`retry_wait`), avisando cada espera por
-/// `on_retry(próxima tentativa, causa, segundos)`. `Ok(None)`: cancelado (também durante a espera).
 async fn with_retries<T, Fut>(cancel: &CancelToken, on_retry: impl Fn(u32, &FailCause, u64), mut attempt: impl FnMut() -> Fut) -> Result<Option<T>, Failure>
 where
     Fut: std::future::Future<Output = Result<Option<T>, Failure>>,
@@ -1164,8 +1095,6 @@ where
     }
 }
 
-/// Abre a conexão com o provedor, tentando de novo nas falhas passageiras. `None`: cancelado antes de a resposta
-/// começar.
 async fn open_stream(
     cloud: &CloudAi,
     req: &CloudChatRequest,
@@ -1179,7 +1108,6 @@ async fn open_stream(
     with_retries(cancel, on_retry, || open_once(cloud, req, key, cancel)).await
 }
 
-/// Uma tentativa de abrir a conexão (com a segunda forma, enxuta, depois de um 400 genérico).
 async fn open_once(cloud: &CloudAi, req: &CloudChatRequest, key: &str, cancel: &CancelToken) -> Result<Option<reqwest::Response>, Failure> {
     let p = req.provider;
     let remembered = format!("{}/{}", p.id(), req.model);
@@ -1206,7 +1134,6 @@ async fn open_once(cloud: &CloudAi, req: &CloudChatRequest, key: &str, cancel: &
         let text = resp.text().await.unwrap_or_default();
         let error = ProviderError::classify(status.as_u16(), &text, Some(&req.model));
         last_error = Failure::new(error.message(p), error.cause(wait)).reference(format!("http/{}", status.as_u16()));
-        // Só um 400 genérico vale a segunda tentativa; chave, saldo e modelo inexistente não mudam com ela.
         if status != reqwest::StatusCode::BAD_REQUEST || !matches!(error, ProviderError::Refused(_)) {
             break;
         }
@@ -1365,7 +1292,6 @@ mod tests {
         assert_eq!(cause(400, r#"{"error":{"message":"Unsupported parameter"}}"#), FailCause::Unknown);
     }
 
-    /// Só o que é passageiro ganha outra tentativa: 2 s e 6 s (mais até 25%), ou o `Retry-After` até 30 s.
     #[test]
     fn retry_waits() {
         let rate = |s| FailCause::RateLimit { retry_after_s: s };
@@ -1380,8 +1306,6 @@ mod tests {
         }
     }
 
-    /// Com o relógio parado: duas falhas passageiras, avisadas como tentativa 2/3 e 3/3, e a terceira dá certo; uma
-    /// falha que não é passageira volta na hora; o cancelamento durante a espera para tudo.
     #[tokio::test(start_paused = true)]
     async fn retries_wait_and_stop() {
         let cancel = CancelToken::default();
@@ -1537,7 +1461,7 @@ mod tests {
         assert_eq!(serde_json::to_value(key_info(Provider::Google, "AIzaXYZ1")).unwrap(), json!({ "provider": "google", "last4": "XYZ1" }));
     }
 
-    /// Grava, lê e apaga uma credencial de teste no cofre real do sistema.
+    /// Usa o cofre real do sistema.
     #[test]
     #[ignore]
     fn keyring_roundtrip() {
@@ -1548,7 +1472,7 @@ mod tests {
         assert!(matches!(entry.get_password(), Err(keyring::v1::Error::NoEntry)));
     }
 
-    /// Uma chamada real por provedor com uma chave obviamente inválida: confere o endereço e o 401 traduzido.
+    /// Rede real, com uma chave obviamente inválida.
     #[tokio::test]
     #[ignore]
     async fn invalid_keys_are_refused() {
@@ -1560,7 +1484,7 @@ mod tests {
         }
     }
 
-    /// Chat de verdade quando há uma chave em `OPENDOO_TEST_<PROVEDOR>_KEY` (e o modelo em `..._MODEL`).
+    /// Só com uma chave em `OPENDOO_TEST_<PROVEDOR>_KEY` (e o modelo em `..._MODEL`).
     #[tokio::test]
     #[ignore]
     async fn real_chat_with_env_key() {

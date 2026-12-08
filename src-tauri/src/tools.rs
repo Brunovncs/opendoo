@@ -1,8 +1,6 @@
-//! Ferramentas nativas, que o OpenDoo serve como MCP embutido (`opendoo --mcp <grupo>`, ver opendoo_mcp.rs). Algumas
-//! mudam coisas: mandar para a Lixeira, copiar, limpar a fila da impressora, criar um lembrete. Quem decide se uma
-//! mudança pode rodar é quem chama o MCP (a confirmação do OpenDoo ou a do agente); aqui ficam só as travas que valem
-//! sempre, como nunca apagar de vez.
+//! Quem decide se uma mudança roda é quem chama o MCP; aqui ficam só as travas que valem sempre.
 
+pub(crate) mod boleto;
 pub(crate) mod calendar;
 pub(crate) mod docs;
 pub(crate) mod files;
@@ -38,13 +36,11 @@ fn mb(bytes: u64) -> f64 {
     (bytes as f64 / MB * 10.0).round() / 10.0
 }
 
-/// "Mostrar na pasta" e "Abrir" do bloco de arquivo encontrado. As regras ficam em `organize::show_file`.
 #[tauri::command]
 pub async fn file_show(path: String, open: bool) -> Result<(), String> {
     organize::show_file(&path, open)
 }
 
-/// Um caminho vindo do modelo: aceita `~` no começo, como os caminhos que as ferramentas mostram.
 fn user_path(raw: &str) -> PathBuf {
     let raw = raw.trim().trim_matches('"');
     if raw == "~" {
@@ -56,7 +52,7 @@ fn user_path(raw: &str) -> PathBuf {
     }
 }
 
-/// `canonicalize` sem o `\\?\` que o Windows põe na frente, para comparar e mostrar como a pessoa escreve.
+/// `canonicalize` sem o `\\?\` que o Windows põe na frente.
 fn canonical(path: &Path) -> std::io::Result<PathBuf> {
     let full = std::fs::canonicalize(path)?;
     let text = full.to_string_lossy();
@@ -67,15 +63,13 @@ fn canonical(path: &Path) -> std::io::Result<PathBuf> {
     })
 }
 
-/// `path` é `dir` ou está dentro dela. Sem diferença de maiúsculas, como no Windows.
 fn is_within(path: &Path, dir: &Path) -> bool {
     let norm = |p: &Path| p.to_string_lossy().replace('/', "\\").to_lowercase().trim_end_matches('\\').to_owned();
     let (p, d) = (norm(path), norm(dir));
     !d.is_empty() && (p == d || p.strip_prefix(&d).is_some_and(|rest| rest.starts_with('\\')))
 }
 
-/// Onde moram as configurações e senhas salvas dos programas (AppData, `.ssh`, `.aws`, pastas ocultas): fora do
-/// alcance das ferramentas, mesmo estando dentro da pasta do usuário. `path` já está dentro de `home`.
+/// Configurações e senhas dos programas (AppData, `.ssh`, `.aws`): fora do alcance das ferramentas.
 fn is_private_config(path: &Path, home: &Path) -> bool {
     private_below(path, home)
 }
@@ -89,7 +83,6 @@ fn network_refused() -> String {
     .to_owned()
 }
 
-/// Dias desde 1970-01-01 para (ano, mês, dia), no calendário gregoriano (algoritmo de Howard Hinnant).
 fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -102,7 +95,6 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (yoe + era * 400 + i64::from(m <= 2), m, d)
 }
 
-/// O inverso de `civil_from_days`.
 fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
@@ -113,14 +105,12 @@ fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// A data (UTC) no formato AAAA-MM-DD.
 fn ymd(time: SystemTime) -> String {
     let secs = time.duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     let (y, m, d) = civil_from_days(secs.div_euclid(86_400));
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-/// Um texto cortado em `max` caracteres (nunca no meio de um).
 fn clip_chars(text: &mut String, max: usize) -> bool {
     match text.char_indices().nth(max) {
         Some((cut, _)) => {
@@ -131,9 +121,7 @@ fn clip_chars(text: &mut String, max: usize) -> bool {
     }
 }
 
-/// Troca o começo da pasta do usuário por `~`, para o modelo não precisar ver o nome da conta.
-/// A versão do driver como o fabricante divulga. A NVIDIA chama de "560.94" o que o Windows guarda como
-/// "32.0.15.6094" (os últimos cinco dígitos); as outras usam a versão do Windows mesmo.
+/// A NVIDIA chama de "560.94" o que o Windows guarda como "32.0.15.6094" (últimos cinco dígitos).
 fn driver_version(gpu: &str, windows: &str) -> String {
     let digits: String = windows.split('.').skip(2).collect();
     if gpu.to_lowercase().contains("nvidia") && digits.len() >= 5 && digits.chars().all(|c| c.is_ascii_digit()) {
@@ -187,7 +175,6 @@ pub fn pc_overview() -> Result<Value, String> {
                 "nome": g.name,
                 "memoria_de_video_gb": gb(g.vram_bytes),
                 "memoria_compartilhada_gb": gb(g.shared_bytes),
-                // Abaixo de 1 GB próprio, a placa quase sempre é integrada ao processador e usa a memória do sistema.
                 "integrada": g.vram_bytes < 1024 * 1024 * 1024,
                 "versao_do_driver": g.driver_version.as_deref().map(|v| driver_version(&g.name, v)),
             })
@@ -263,7 +250,6 @@ pub fn pc_startup() -> Result<Value, String> {
     Err(windows_only())
 }
 
-/// Um programa do Windows sem janela, com prazo. `None` se não abriu ou passou do prazo.
 #[cfg(windows)]
 fn system_output(exe: &str, args: &[&str], timeout: Duration) -> Option<std::process::Output> {
     let mut cmd = std::process::Command::new(crate::shell::system32(exe));
@@ -281,7 +267,6 @@ fn wevtutil(log: &str, query: &str, max: u32) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// Divide a saída XML do wevtutil em eventos e devolve (id, data, primeiro campo de dados).
 pub fn parse_events(xml: &str) -> Vec<(u32, String, Option<String>)> {
     xml.split("<Event ")
         .skip(1)
@@ -308,9 +293,7 @@ pub fn parse_events(xml: &str) -> Vec<(u32, String, Option<String>)> {
 
 #[cfg(windows)]
 pub fn pc_stability() -> Result<Value, String> {
-    // 90 dias em milissegundos. 41 (Kernel-Power): o PC voltou sem ter desligado direito (travou, faltou energia,
-    // botão segurado). 6008 (EventLog): o aviso que o Windows grava ao ligar de novo depois disso, quase sempre em
-    // par com o 41. 1001: tela azul. 1074 (User32): desligamento ou reinício pedido pela pessoa ou por um programa.
+    // 90 dias em ms. 41/6008: desligou de mau jeito; 1001: tela azul; 1074: desligamento pedido.
     let system = wevtutil(
         "System",
         "*[System[(EventID=41 or EventID=6008 or EventID=1001 or EventID=1074) and TimeCreated[timediff(@SystemTime) <= 7776000000]]]",
@@ -320,7 +303,6 @@ pub fn pc_stability() -> Result<Value, String> {
     let count = |id: u32| events.iter().filter(|e| e.0 == id).count();
     let dates = |id: u32| events.iter().filter(|e| e.0 == id).take(60).map(|e| e.1.clone()).collect::<Vec<_>>();
 
-    // Programas que fecharam com erro nos últimos 30 dias.
     let apps =
         wevtutil("Application", "*[System[Provider[@Name='Application Error'] and (EventID=1000) and TimeCreated[timediff(@SystemTime) <= 2592000000]]]", 300)
             .unwrap_or_default();
@@ -360,7 +342,6 @@ fn windows_only() -> String {
     tr!("Only available on Windows in this version.", "Disponível só no Windows nesta versão.", "Disponible solo en Windows en esta versión.").into()
 }
 
-/// Quantos instaladores antigos o files_scan mostra, pelo caminho, dos maiores para os menores.
 const SHOWN_INSTALLERS: usize = 25;
 
 type FoundFile = (u64, PathBuf, Option<SystemTime>);
@@ -368,16 +349,13 @@ type FoundFile = (u64, PathBuf, Option<SystemTime>);
 struct Walk {
     bytes: u64,
     files: u64,
-    /// Arquivos que estão só na nuvem (OneDrive): aparecem com tamanho, mas não ocupam o disco.
     cloud_bytes: u64,
     partial: bool,
     largest: Vec<FoundFile>,
     old_installers: Vec<FoundFile>,
 }
 
-/// Peça de um programa ou de um ambiente de código guardado nas pastas da pessoa (uma DLL do PyTorch num `.venv`, um
-/// pacote em `node_modules`): conta no tamanho da pasta, mas não entra nos maiores arquivos, que viram blocos para
-/// mandar à Lixeira. Tirar uma dessas peças quebra o programa, e quem não programa não tem como saber.
+/// Peça de programa (`.venv`, `node_modules`): conta no tamanho, mas nunca vira bloco para a Lixeira.
 fn is_program_part(path: &Path) -> bool {
     const PARTS: [&str; 7] = ["dll", "sys", "pyd", "so", "dylib", "pdb", "node"];
     const DIRS: [&str; 8] = ["site-packages", "dist-packages", "node_modules", ".venv", "venv", "__pycache__", ".git", ".conda"];
@@ -555,7 +533,6 @@ pub fn net_ping() -> Value {
     })
 }
 
-/// O roteador: o gateway da rota padrão com a menor métrica, pelo `route print`.
 #[cfg(windows)]
 fn gateway() -> Option<String> {
     let out = system_output("route.exe", &["print", "-4", "0.0.0.0"], Duration::from_secs(10))?;
@@ -567,7 +544,6 @@ fn gateway() -> Option<String> {
     None
 }
 
-/// As linhas "0.0.0.0  0.0.0.0  192.168.0.1  192.168.0.10  35" da tabela de rotas; fica a de menor métrica.
 pub fn parse_gateway(text: &str) -> Option<String> {
     text.lines()
         .filter_map(|line| {
@@ -582,7 +558,7 @@ pub fn parse_gateway(text: &str) -> Option<String> {
         .map(|(_, ip)| ip)
 }
 
-/// Um ping ICMP de verdade (o roteador quase nunca aceita conexão na porta 443): o tempo em ms, ou `None`.
+/// ICMP de verdade: o roteador quase nunca aceita conexão na porta 443.
 #[cfg(windows)]
 fn ping_once(ip: &str) -> Option<u64> {
     let out = system_output("PING.EXE", &["-n", "2", "-w", "1000", ip], Duration::from_secs(10))?;
@@ -594,7 +570,6 @@ fn ping_once(_: &str) -> Option<u64> {
     None
 }
 
-/// A menor resposta do `ping`, em qualquer idioma: as linhas com "TTL=" trazem "tempo=2ms", "time<1ms"...
 pub fn parse_ping(text: &str) -> Option<u64> {
     text.lines()
         .filter(|l| l.to_uppercase().contains("TTL="))
@@ -609,14 +584,12 @@ pub fn parse_ping(text: &str) -> Option<u64> {
         .min()
 }
 
-/// Um cliente HTTP. O reqwest deste app vem com rustls sem provedor de criptografia; o `run` do app já instala o
-/// ring, mas as ferramentas também rodam no `--mcp` e nos testes, então garantem por conta própria.
+/// O rustls vem sem provedor; o `--mcp` e os testes não passam pelo `run`, que instala o ring.
 fn http() -> reqwest::ClientBuilder {
     let _ = rustls::crypto::ring::default_provider().install_default();
     reqwest::Client::builder()
 }
 
-/// Um texto obrigatório dos argumentos.
 fn arg_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
     args[key]
         .as_str()
@@ -625,7 +598,6 @@ fn arg_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
         .ok_or_else(|| tr!(format!("Missing argument \"{key}\"."), format!("Falta o argumento \"{key}\"."), format!("Falta el argumento \"{key}\".")))
 }
 
-/// Uma lista de textos dos argumentos (aceita também um texto só).
 fn arg_list(args: &Value, key: &str) -> Vec<String> {
     text_list(&args[key])
 }
@@ -638,31 +610,25 @@ fn text_list(value: &Value) -> Vec<String> {
     }
 }
 
-/// Os argumentos de uma ferramenta que muda algo, num tipo: o teste do catálogo confere que os campos são os do
-/// esquema. Os campos aceitam o que `arg_str` e `arg_list` aceitam; o que vier de outro tipo conta como ausente.
 fn parse_args<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> {
     T::deserialize(args).map_err(|e| tr!(format!("Invalid arguments: {e}"), format!("Argumentos inválidos: {e}"), format!("Argumentos no válidos: {e}")))
 }
 
-/// Um texto aparado; vazio ou de outro tipo vira `None`.
 fn de_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
     let value = <Value as serde::Deserialize>::deserialize(d)?;
     Ok(value.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned))
 }
 
-/// Uma lista de textos, ou um texto só.
 fn de_text_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
     Ok(text_list(&<Value as serde::Deserialize>::deserialize(d)?))
 }
 
-/// O texto obrigatório `key`, com o mesmo erro de `arg_str`.
 fn required<'a>(value: &'a Option<String>, key: &str) -> Result<&'a str, String> {
     value
         .as_deref()
         .ok_or_else(|| tr!(format!("Missing argument \"{key}\"."), format!("Falta o argumento \"{key}\"."), format!("Falta el argumento \"{key}\".")))
 }
 
-/// Uma lista de arquivos (`arquivos`). files_to_recycle_bin.
 #[derive(serde::Deserialize)]
 #[cfg_attr(test, serde(deny_unknown_fields))]
 pub(crate) struct FilesArgs {
@@ -670,7 +636,6 @@ pub(crate) struct FilesArgs {
     pub arquivos: Vec<String>,
 }
 
-/// files_copy.
 #[derive(serde::Deserialize)]
 #[cfg_attr(test, serde(deny_unknown_fields))]
 pub(crate) struct CopyArgs {
@@ -680,7 +645,6 @@ pub(crate) struct CopyArgs {
     pub destino: Option<String>,
 }
 
-/// printer_clear_queue.
 #[derive(serde::Deserialize)]
 #[cfg_attr(test, serde(deny_unknown_fields))]
 pub(crate) struct PrinterArgs {
@@ -688,7 +652,6 @@ pub(crate) struct PrinterArgs {
     pub impressora: Option<String>,
 }
 
-/// link_visit.
 #[derive(serde::Deserialize)]
 #[cfg_attr(test, serde(deny_unknown_fields))]
 pub(crate) struct UrlArgs {
@@ -701,7 +664,6 @@ mod tests {
     use super::*;
     use crate::tools::paths::{forbidden_place, readable};
 
-    /// Roda a ferramenta do catálogo dos MCPs embutidos pelo nome.
     fn run_with(name: &str, args: &Value) -> Result<Value, String> {
         let tool = crate::opendoo_mcp::catalog().into_iter().find(|t| t.name == name).expect("ferramenta do catálogo");
         tool.call(args)
@@ -743,7 +705,7 @@ mod tests {
         assert_eq!(parse_ping("Esgotado o tempo limite do pedido.\nHost de destino inacessível."), None);
     }
 
-    /// As ferramentas novas de leitura, de verdade: `cargo test --lib print_new_read_tools -- --ignored --nocapture`.
+    /// De verdade: `cargo test --lib print_new_read_tools -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn print_new_read_tools() {
@@ -774,8 +736,7 @@ mod tests {
         }
     }
 
-    /// As ferramentas novas de leitura, de verdade, neste computador (rede inclusa):
-    /// `cargo test --lib print_real_builtin_tools -- --ignored --nocapture`.
+    /// Rede inclusa: `cargo test --lib print_real_builtin_tools -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn print_real_builtin_tools() {
@@ -796,7 +757,6 @@ mod tests {
             println!("=== {name} {args} ({} ms)\n{}", t.elapsed().as_millis(), serde_json::to_string_pretty(&out).unwrap());
             assert!(out.is_ok(), "{name}: {out:?}");
         }
-        // O primeiro documento de cada tipo que a lista achar.
         let list = run_with("doc_list", &json!({})).unwrap();
         let mut seen = std::collections::HashSet::new();
         for doc in list["documentos"].as_array().unwrap() {
@@ -841,7 +801,6 @@ mod tests {
         assert!(readable(r"\\?\UNC\servidor\pasta\a.txt").unwrap_err().contains("network"));
         assert!(readable("relativo.txt").is_err());
         assert!(readable("~/.ssh/id_rsa").is_err());
-        // Em outro disco também valem as pastas privadas.
         if std::env::var("SystemDrive").is_ok_and(|d| d.eq_ignore_ascii_case("C:")) {
             assert!(forbidden_place(Path::new(r"D:\$RECYCLE.BIN\S-1-5\a.txt")).is_some());
             assert!(forbidden_place(Path::new(r"E:\Backup\.ssh\id_rsa")).is_some());
