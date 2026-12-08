@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.2
 
 - "Find duplicate files" shows the copies as blocks to check and says which one stays.
 - "Is this boleto real?" checks the boleto's numbers.

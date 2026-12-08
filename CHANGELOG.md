@@ -1,6 +1,6 @@
 # Changelog
 
-## Não lançado
+## 0.6.2
 
 - "Encontrar arquivos duplicados" mostra as cópias em blocos para marcar e diz qual delas fica.
 - "Este boleto é verdadeiro?" confere os números do boleto.
