@@ -1476,7 +1476,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn invalid_keys_are_refused() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::install_tls();
         let cloud = CloudAi::new();
         for p in [Provider::Openrouter, Provider::Openai, Provider::Anthropic, Provider::Google] {
             let err = get_json(p, validation_request(&cloud.http, p, "sk-invalid")).await.unwrap_err();
@@ -1488,7 +1488,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn real_chat_with_env_key() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::install_tls();
         let cloud = CloudAi::new();
         let defaults = [
             (Provider::Openrouter, "openai/gpt-4o-mini"),

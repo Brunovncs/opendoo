@@ -247,7 +247,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn real_download() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::install_tls();
         let dir = std::env::temp_dir().join(format!("opendoo-node-real-{}", std::process::id()));
         let artifact = artifact(Arch::current().unwrap());
         let client = agent_install::client().unwrap();
