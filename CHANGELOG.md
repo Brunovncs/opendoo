@@ -1,6 +1,6 @@
 # Changelog
 
-## Não lançado
+## 0.6.3
 
 - Nenhuma ação pede mais para instalar o Node.js: o OpenDoo baixa o que precisa sozinho, na primeira vez.
 - Preparar ou atualizar uma IA abre uma janela com o andamento e o botão Cancelar. O resto do app espera até a instalação terminar.

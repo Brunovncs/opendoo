@@ -1,6 +1,6 @@
 # Changelog
 
-## Sin publicar
+## 0.6.3
 
 - Ninguna acción pide ya instalar Node.js: OpenDoo descarga lo que necesita por su cuenta, la primera vez.
 - Preparar o actualizar una IA abre una ventana con el avance y el botón Cancelar. El resto de la app espera hasta que termine la instalación.
