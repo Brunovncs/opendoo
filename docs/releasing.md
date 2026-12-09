@@ -32,7 +32,8 @@ outside the repository.
 
 ## Installer
 
-`src-tauri/windows/` holds a custom NSIS template (from tauri-cli 2.12.4), its UI (`opendoo-ui.nsh`) and the English,
+`src-tauri/windows/` holds a custom NSIS template (from tauri-cli 2.12.4; tauri-cli 2.13 only moved its own template
+into `includes/` and added options OpenDoo doesn't use, so ours was kept), its UI (`opendoo-ui.nsh`) and the English,
 Portuguese and Spanish strings. It installs per machine to `C:\Program Files\OpenDoo`, data per user in
 `%LOCALAPPDATA%\app.opendoo.desktop`, and removes older per-user and Doable installs, keeping their data. Command
 line: `/S` silent, `/D=<folder>`, `/NS` no shortcuts.
