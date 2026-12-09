@@ -97,10 +97,17 @@ fn disable_browser_keys(window: &tauri::WebviewWindow) {
     });
 }
 
+/// O reqwest (o nosso e o do updater) vem com rustls sem provedor: sem isto, qualquer cliente HTTP quebra. O rustls
+/// 0.23.48 marcou o ring como obsoleto por não ter troca de chaves pós-quântica; trocar pelo aws-lc-rs muda licença
+/// (OpenSSL, fora do deny.toml) e build, e fica para uma decisão própria. Só aqui se escolhe o provedor.
+pub(crate) fn install_tls() {
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // O reqwest do updater vem com rustls sem provedor: sem isto, qualquer cliente HTTP quebra.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    install_tls();
     let context = tauri::generate_context!();
     if context.config().identifier == legacy::IDENTIFIER {
         legacy::move_data_dirs();

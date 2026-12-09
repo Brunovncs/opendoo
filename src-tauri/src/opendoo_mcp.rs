@@ -914,7 +914,7 @@ pub fn handle(message: &Value, tools: &[Tool], group: Group) -> Option<Value> {
 }
 
 pub fn serve(group: &str, read_only: bool) -> i32 {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    crate::install_tls();
     let group = match group.parse::<Group>() {
         Ok(group) => group,
         Err(e) => {

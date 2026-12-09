@@ -45,7 +45,7 @@ Recycle Bin or agents (spending the person's plan).
 ## Newer than your training data
 
 React 19.3, TypeScript 7 (the native compiler), Vite 8, Vitest 5, motion 14, @keyline-icons/react 3.3 (lucide-react
-1.70 only inside the vendored `arc/`), Tauri 2.13, oxlint 1.90, Rust 1.100 (`rust-toolchain.toml`). APIs moved: look
+1.88 only inside the vendored `arc/`), Tauri 2.13, oxlint 1.96, Rust 1.100 (`rust-toolchain.toml`). APIs moved: look
 them up in Context7, not memory, and check `package.json` / `Cargo.toml` for the exact version.
 
 ## Traps

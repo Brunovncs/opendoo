@@ -586,7 +586,7 @@ pub fn parse_ping(text: &str) -> Option<u64> {
 
 /// O rustls vem sem provedor; o `--mcp` e os testes não passam pelo `run`, que instala o ring.
 fn http() -> reqwest::ClientBuilder {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    crate::install_tls();
     reqwest::Client::builder()
 }
 

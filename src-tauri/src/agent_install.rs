@@ -1340,7 +1340,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn github_pages_match_api() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::install_tls();
         let client = client().unwrap();
         let (repo, asset) = ("google-antigravity/antigravity-cli", "agy_cli_windows_x64.zip");
         let release = get_json(&client, &format!("https://api.github.com/repos/{repo}/releases/latest"), Some("application/vnd.github+json")).await.unwrap();
@@ -1353,7 +1353,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn real_install() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::install_tls();
         let dir = std::env::temp_dir().join(format!("opendoo-install-{}", millis()));
         let _ = ROOT.set(dir.clone());
         let _cleanup = RemoveOnDrop(dir.clone());
