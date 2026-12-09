@@ -7,7 +7,7 @@ import { failureOf, type FailCause, type FailKind } from "./failure";
 const t = texts({
   en: {
     context: "The conversation got too big for the model's memory. Start a new conversation; with the local AI, you can also increase the context size in its settings.",
-    node: "Node.js isn't installed on this computer, and this tool needs it. Install the LTS version from nodejs.org and try again.",
+    node: "Couldn't prepare the tools on this computer. OpenDoo tries again on the next action.",
     empty: "Something went wrong, with no more details.",
     refused: "The local AI program didn't respond. Check that LM Studio or Ollama is open, with the server turned on.",
     key: "The access key was refused. Check the key or connect the account again.",
@@ -34,7 +34,7 @@ const t = texts({
   },
   "pt-BR": {
     context: "A conversa ficou grande demais para a memória do modelo. Comece uma conversa nova; com a IA local, também dá para aumentar o tamanho do contexto nas configurações dela.",
-    node: "O Node.js não está instalado neste computador, e esta ferramenta precisa dele. Instale a versão LTS em nodejs.org e tente de novo.",
+    node: "Não deu para preparar as ferramentas neste computador. O OpenDoo tenta de novo na próxima ação.",
     empty: "Algo deu errado, sem mais detalhes.",
     refused: "O programa de IA local não respondeu. Confira se o LM Studio ou o Ollama está aberto, com o servidor ligado.",
     key: "A chave de acesso foi recusada. Confira a chave ou conecte a conta de novo.",
@@ -61,7 +61,7 @@ const t = texts({
   },
   es: {
     context: "La conversación se volvió demasiado grande para la memoria del modelo. Empieza una conversación nueva; con la IA local, también puedes aumentar el tamaño del contexto en su configuración.",
-    node: "Node.js no está instalado en esta computadora, y esta herramienta lo necesita. Instala la versión LTS desde nodejs.org e inténtalo de nuevo.",
+    node: "No se pudieron preparar las herramientas en esta computadora. OpenDoo lo intenta de nuevo en la próxima acción.",
     empty: "Algo salió mal, sin más detalles.",
     refused: "El programa de IA local no respondió. Revisa que LM Studio u Ollama esté abierto, con el servidor encendido.",
     key: "La clave de acceso fue rechazada. Revisa la clave o vuelve a conectar la cuenta.",
@@ -97,10 +97,6 @@ export function friendlyError(raw: unknown): string {
   const low = text.toLowerCase();
 
   if (contextOverflow(low)) return s.context;
-  if (
-    /não achei o node|o node\.js está instalado\?|is node\.js installed\?|está instalado node\.js\?|node(\.js)? (was )?not found|'(node|npx)' is not recognized|spawn npx|enoent.*\bnpx\b|\bnpx\b[\s\S]*\bnode\.js\b/i.test(text)
-  )
-    return s.node;
   if (!text) return s.empty;
   if (looksPortuguese(text) || looksSpanish(text)) return plainMcp(text);
 
@@ -168,7 +164,6 @@ function causeText(cause: FailCause): string | null {
 
 export type FixTarget = { engine: "local" } | { engine: "cloud"; provider: CloudProvider } | { engine: "agent" };
 
-const NODE_URL = "https://nodejs.org/en/download";
 const OPENROUTER_CREDITS = "https://openrouter.ai/settings/credits";
 
 export function fixFor(kind: FailKind | undefined, target: FixTarget): ErrorFix | null {
@@ -185,6 +180,7 @@ export function fixFor(kind: FailKind | undefined, target: FixTarget): ErrorFix 
     case "interrupted":
     case "stalled":
     case "emptyAnswer":
+    case "nodeMissing":
       return { kind: "retry" };
     case "cutOff":
       return target.engine === "local" ? { kind: "route", to: "settings", label: "settings" } : { kind: "retry" };
@@ -197,8 +193,6 @@ export function fixFor(kind: FailKind | undefined, target: FixTarget): ErrorFix 
       return target.engine === "cloud" ? { kind: "route", to: "connect", label: "otherModel" } : null;
     case "usageLimit":
       return { kind: "route", to: "connect", label: "otherAi" };
-    case "nodeMissing":
-      return { kind: "link", url: NODE_URL, label: "node" };
     default:
       return null;
   }

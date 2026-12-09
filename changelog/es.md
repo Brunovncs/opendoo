@@ -1,5 +1,11 @@
 # Changelog
 
+## Sin publicar
+
+- Ninguna acción pide ya instalar Node.js: OpenDoo descarga lo que necesita por su cuenta, la primera vez.
+- Preparar o actualizar una IA abre una ventana con el avance y el botón Cancelar. El resto de la app espera hasta que termine la instalación.
+- Correcciones y mejoras de rendimiento.
+
 ## 0.6.2
 
 - "Encontrar archivos duplicados" muestra las copias en bloques para marcar y dice cuál se queda.

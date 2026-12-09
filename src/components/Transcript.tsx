@@ -1,5 +1,5 @@
 import { memo, useEffect, useId, useRef, type ReactNode } from "react";
-import { Bot, Brain, Check, CircleAlert, CircleMinus, Eye, Globe, LoaderCircle, ShieldCheck, X } from "@keyline-icons/react";
+import { Bot, Brain, Check, CircleAlert, CircleDashed, CircleMinus, Eye, Globe, LoaderCircle, ShieldCheck, X } from "@keyline-icons/react";
 import { desktop, diagnosticsReport, openLink } from "@/agent/bridge";
 import { answerApproval, answerInput, type InputAnswer } from "@/agent/control";
 import { cleanSearch, isInternalStep, isSearchStep, isTechnicalError } from "@/agent/agentSteps";
@@ -53,6 +53,7 @@ const t = texts({
     reasoning: "Reasoning",
     notAllowed: "(not allowed)",
     running: "In progress",
+    waiting: "Waiting",
     failed: "Failed",
     stopped: "Interrupted",
     done: "Done",
@@ -62,7 +63,7 @@ const t = texts({
     searching: (n: number) => `Searching the web (${n})`,
     noAnswer: "didn't respond",
     failedPlain: "didn't work",
-    fix: (label: FixLabel) => ({ retry: "Try again", reconnect: "Connect again", otherModel: "Choose another model", otherAi: "Use another AI", settings: "Open settings", credits: "Add credits", node: "Download Node.js" })[label],
+    fix: (label: FixLabel) => ({ retry: "Try again", reconnect: "Connect again", otherModel: "Choose another model", otherAi: "Use another AI", settings: "Open settings", credits: "Add credits" })[label],
     reference: (code: string) => `Error reference: ${code}`,
     copyDiagnostics: "Copy diagnostics",
     diagnosticsNote: "The diagnostics only go to your clipboard: nothing leaves your computer unless you paste it somewhere.",
@@ -85,6 +86,7 @@ const t = texts({
     reasoning: "Raciocínio",
     notAllowed: "(não permitido)",
     running: "Em andamento",
+    waiting: "Esperando",
     failed: "Falhou",
     stopped: "Interrompido",
     done: "Concluído",
@@ -94,7 +96,7 @@ const t = texts({
     searching: (n: number) => `Pesquisando na web (${n})`,
     noAnswer: "não respondeu",
     failedPlain: "não deu certo",
-    fix: (label: FixLabel) => ({ retry: "Tentar de novo", reconnect: "Conectar de novo", otherModel: "Escolher outro modelo", otherAi: "Usar outra IA", settings: "Abrir configurações", credits: "Adicionar créditos", node: "Baixar o Node.js" })[label],
+    fix: (label: FixLabel) => ({ retry: "Tentar de novo", reconnect: "Conectar de novo", otherModel: "Escolher outro modelo", otherAi: "Usar outra IA", settings: "Abrir configurações", credits: "Adicionar créditos" })[label],
     reference: (code: string) => `Referência do erro: ${code}`,
     copyDiagnostics: "Copiar diagnóstico",
     diagnosticsNote: "O diagnóstico vai só para a área de transferência: nada sai do computador, a não ser que você cole em algum lugar.",
@@ -117,6 +119,7 @@ const t = texts({
     reasoning: "Razonamiento",
     notAllowed: "(no permitido)",
     running: "En curso",
+    waiting: "Esperando",
     failed: "Falló",
     stopped: "Interrumpido",
     done: "Completado",
@@ -126,7 +129,7 @@ const t = texts({
     searching: (n: number) => `Buscando en la web (${n})`,
     noAnswer: "no respondió",
     failedPlain: "no funcionó",
-    fix: (label: FixLabel) => ({ retry: "Intentar de nuevo", reconnect: "Conectar de nuevo", otherModel: "Elegir otro modelo", otherAi: "Usar otra IA", settings: "Abrir la configuración", credits: "Agregar créditos", node: "Descargar Node.js" })[label],
+    fix: (label: FixLabel) => ({ retry: "Intentar de nuevo", reconnect: "Conectar de nuevo", otherModel: "Elegir otro modelo", otherAi: "Usar otra IA", settings: "Abrir la configuración", credits: "Agregar créditos" })[label],
     reference: (code: string) => `Referencia del error: ${code}`,
     copyDiagnostics: "Copiar diagnóstico",
     diagnosticsNote: "El diagnóstico solo va al portapapeles: nada sale de tu computadora a menos que lo pegues en algún lugar.",
@@ -237,6 +240,8 @@ function ErrorView({ message, runId }: { message: Extract<RunMessage, { kind: "e
   const diagnostics = desktop ? diagnosticsReport : null;
   const fix = message.fix;
   const s = t();
+  // Uma conversa salva antes da 0.6.3 pode trazer o botão "Instalar o Node.js", que não existe mais: fica sem botão.
+  const fixLabel: string | undefined = fix && s.fix(fix.kind === "retry" ? "retry" : fix.label);
   const apply = () => {
     if (!fix) return;
     if (fix.kind === "retry") retryRun(runId);
@@ -248,9 +253,9 @@ function ErrorView({ message, runId }: { message: Extract<RunMessage, { kind: "e
       <Alert tone="danger" title={message.title}>
         {message.detail}
       </Alert>
-      {last && fix && (
+      {last && fixLabel && (
         <div>
-          <Button onClick={apply}>{s.fix(fix.kind === "retry" ? "retry" : fix.label)}</Button>
+          <Button onClick={apply}>{fixLabel}</Button>
         </div>
       )}
       {(message.reference || diagnostics) && (
@@ -462,8 +467,9 @@ function stepLabel(label: string, tool?: ToolTrace): string {
 function StepView({ message, runId }: { message: StepMessage; runId: string }) {
   const tool = message.tool;
   const s = t();
-  const icon =
-    message.status === "running" ? (
+  const icon = message.waiting ? (
+    <CircleDashed size={16} strokeWidth={1.75} className={styles.stopped} aria-label={s.waiting} />
+  ) : message.status === "running" ? (
       <LoaderCircle size={16} strokeWidth={1.75} className={styles.spinner} aria-label={s.running} />
     ) : message.status === "error" ? (
       <CircleAlert size={16} strokeWidth={1.75} className={styles.failed} aria-label={s.failed} />
@@ -476,10 +482,15 @@ function StepView({ message, runId }: { message: StepMessage; runId: string }) {
     const search = isSearchStep(message);
     const detail = message.status === "error" && message.detail ? failureText(message.detail, search) : message.detail;
     return (
-      <div className={styles.step} data-status={message.status}>
+      <div className={styles.step} data-status={message.status} data-waiting={message.waiting || undefined}>
         {icon}
         <span className={styles.stepLabel}>{search ? cleanSearch(message.label) : message.label}</span>
         {detail && <span className={styles.stepMs}>{detail}</span>}
+        {message.status === "running" && message.progress !== undefined && (
+          <span className={styles.stepBar} role="progressbar" aria-label={message.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(message.progress)}>
+            <span style={{ width: `${message.progress}%` }} />
+          </span>
+        )}
       </div>
     );
   }

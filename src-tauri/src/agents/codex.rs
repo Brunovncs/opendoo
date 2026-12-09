@@ -242,7 +242,7 @@ mod tests {
         assert!(has(&elevated, r#"mcp_servers.arquivos.args=["--mcp", "files"]"#), "{elevated:#?}");
         assert!(!elevated.iter().any(|l| l.contains("enabled_tools")), "{elevated:#?}");
         assert!(has(&elevated, r#"mcp_servers.busca.command="npx""#), "{elevated:#?}");
-        assert!(has(&elevated, r#"mcp_servers.agenticdisk.args=["--npx", "-y", "agenticdisk"]"#), "{elevated:#?}");
+        assert!(has(&elevated, r#"mcp_servers.agenticdisk.args=["--npx", "--node", "C:/node", "-y", "agenticdisk"]"#), "{elevated:#?}");
         assert!(has(&elevated, r#"mcp_servers.busca.default_tools_approval_mode="approve""#));
     }
 

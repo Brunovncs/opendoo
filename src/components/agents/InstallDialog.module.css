@@ -1,0 +1,32 @@
+/* Fechar fica a cargo dos botões da janela: o X do Arc fecharia no meio do download. */
+.dialog > :first-child > button {
+  display: none;
+}
+
+.body {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.progress {
+  --accent: var(--tint);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.amount {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress[data-cancelling] {
+  --accent: var(--text-muted);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

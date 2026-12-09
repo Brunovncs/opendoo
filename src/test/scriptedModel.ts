@@ -65,6 +65,8 @@ export function scriptedModel(
         return { tools: tools[spec.id] ?? [], instructions: null, serverName: spec.id, serverVersion: "1", ms: 1, firstRun: false };
       },
       mcpRunning: async () => [...running],
+      nodePrepare: async () => undefined,
+      mcpCached: async () => true,
       mcpStop: async (id: string) => {
         running.delete(id);
       },

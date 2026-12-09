@@ -1,7 +1,7 @@
 import { agentById, agentName, type AgentInfo } from "@/data/agents";
 import { actionById, mcpById, mcpsOf } from "@/data/catalog";
 import type { Action, Mcp } from "@/data/types";
-import { allLangs, lang, texts } from "@/i18n";
+import { allLangs, lang, locale, texts } from "@/i18n";
 import { decodeMcpOutput } from "@/lib/mcpResult";
 import { uid } from "@/lib/uid";
 import { isActive } from "@/state/runMachine";
@@ -13,7 +13,10 @@ import { addTurnStats, alive, append, askApproval, askCommunityConsent, askInput
 import { cleanSearch, isInternalRead, isTechnicalError } from "./agentSteps";
 import { causeOf } from "./failure";
 import { withHandoff } from "./handoff";
-import { mcpSpec } from "./mcps";
+import { friendlyError } from "./errors";
+import { mcpInfo, mcpSpec, startMcp, stopMcp } from "./mcps";
+import { ensureNode, needsNode } from "./nodeRuntime";
+import { port } from "./port";
 import { agentPrompt, pastedText } from "./prompts";
 import { parseProposal } from "./proposal";
 import { TranscriptWriter } from "./transcript";
@@ -26,6 +29,7 @@ const t = texts({
     failed: (name: string) => `${name} couldn't continue`,
     aiFailed: "The AI couldn't continue",
     notUsed: (name: string) => `${name} wasn't used`,
+    preparing: (name: string) => `Setting up ${name}`,
     noPassword: "All right, I didn't check any password. Whenever you want, just run it again.",
     hibpFailed: (error: string | undefined) => `The Have I Been Pwned check failed: ${error ?? "no response"}.`,
     hibpCount: (count: number) => `OpenDoo checked the password on Have I Been Pwned using k-anonymity. It appeared ${count} times in known data leaks.`,
@@ -72,6 +76,7 @@ const t = texts({
     failed: (name: string) => `O ${name} não conseguiu continuar`,
     aiFailed: "A IA não conseguiu continuar",
     notUsed: (name: string) => `${name} não foi usado`,
+    preparing: (name: string) => `Preparando ${name}`,
     noPassword: "Tudo bem, não conferi nenhuma senha. Quando quiser, é só rodar de novo.",
     hibpFailed: (error: string | undefined) => `A consulta ao Have I Been Pwned falhou: ${error ?? "sem resposta"}.`,
     hibpCount: (count: number) => `O OpenDoo conferiu a senha no Have I Been Pwned por k-anonimato. Ela apareceu ${count} vezes em vazamentos conhecidos.`,
@@ -118,6 +123,7 @@ const t = texts({
     failed: (name: string) => `${name} no pudo continuar`,
     aiFailed: "La IA no pudo continuar",
     notUsed: (name: string) => `${name} no se usó`,
+    preparing: (name: string) => `Preparando ${name}`,
     noPassword: "Está bien, no revisé ninguna contraseña. Cuando quieras, solo vuelve a ejecutarla.",
     hibpFailed: (error: string | undefined) => `La consulta a Have I Been Pwned falló: ${error ?? "sin respuesta"}.`,
     hibpCount: (count: number) => `OpenDoo revisó la contraseña en Have I Been Pwned con k-anonimato. Apareció ${count} veces en filtraciones conocidas.`,
@@ -180,7 +186,7 @@ export async function driveAgentRun(runId: string, first: AgentTurn): Promise<vo
       if (!info) throw new Error(t().noAgent);
       const action = run.actionId ? actionById.get(run.actionId) : undefined;
       if (first.kind === "action" && !action) throw new Error(t().noAction);
-      const provided = action ? await communityConsent(control, mcpsOf(action)) : [];
+      const provided = action ? await prepareTools(control, await communityConsent(control, mcpsOf(action))) : [];
       let prompt: string | null = null;
       if (first.kind === "text") prompt = first.text;
       else if (action && alive(control)) prompt = await actionPrompt(control, action, provided);
@@ -239,6 +245,39 @@ async function communityConsent(control: Control, provided: Mcp[]): Promise<Mcp[
   }
   for (const mcp of unknown) append(control.runId, { id: uid("step"), kind: "step", label: t().notUsed(mcp.name), status: "done" });
   return provided.filter(mcp => !unknown.includes(mcp));
+}
+
+/**
+ * O agente abre os MCPs sozinho e espera poucos segundos por eles (o Antigravity, 10): sem o pacote no cache, ele
+ * começa sem a ferramenta. O Node.js e o primeiro download de cada pacote ficam aqui, à vista; o que falhou fica de fora.
+ */
+async function prepareTools(control: Control, provided: Mcp[]): Promise<Mcp[]> {
+  const packaged = provided.filter(needsNode);
+  if (!packaged.length) return provided;
+  if (!(await ensureNode(control))) {
+    if (!alive(control)) return [];
+    for (const mcp of packaged) append(control.runId, { id: uid("step"), kind: "step", label: t().notUsed(mcp.name), status: "done" });
+    return provided.filter(mcp => !needsNode(mcp));
+  }
+  const failed = new Set<string>();
+  await Promise.all(packaged.map(mcp => warmPackage(control, mcp).catch(() => failed.add(mcp.id))));
+  if (!alive(control)) return [];
+  return provided.filter(mcp => !failed.has(mcp.id));
+}
+
+/** Abre uma vez pelo OpenDoo só para o npx baixar o pacote; quem usa de verdade é o processo do agente. */
+async function warmPackage(control: Control, mcp: Mcp): Promise<void> {
+  if (mcpInfo(mcp.id) || (await port().mcpCached(mcpSpec(mcp)).catch(() => false)) || !alive(control)) return;
+  const stepId = uid("step");
+  append(control.runId, { id: stepId, kind: "step", label: t().preparing(mcp.name), status: "running" });
+  try {
+    const info = await startMcp(mcp);
+    update(control.runId, stepId, { type: "stepDone", detail: `${(info.ms / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 })} s` });
+  } catch (error) {
+    update(control.runId, stepId, { type: "stepFailed", detail: friendlyError(error) });
+    throw error;
+  }
+  await stopMcp(mcp.id);
 }
 
 /** A senha nunca vai ao agente: só o resultado do HIBP (k-anonimato, 5 chars do hash). */

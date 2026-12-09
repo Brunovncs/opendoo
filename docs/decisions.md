@@ -38,8 +38,8 @@ touches their tokens. Vendor terms as reviewed:
 
 Built-in servers ship in the executable (`opendoo --mcp <group>`). Public npm servers are pinned to an exact version,
 with their own npm cache and data folder, and enter the catalog only with no key, account or install script.
-Community servers ask before install; tools not declared read-only ask before every call. Node.js is checked against
-each server's `engines`.
+Community servers ask before install; tools not declared read-only ask before every call. They run on OpenDoo's own
+Node.js ([decision 30](#30-opendoo-brings-its-own-nodejs)), which must cover each server's `engines`.
 
 **Revisit if** servers need stronger isolation than a user process.
 
@@ -244,3 +244,30 @@ releases nothing, so a sloppy agent is asked again. The card shows names
 
 **Revisit if** agents keep omitting backticks and people answer two cards for one change: a stronger prompt or a
 structured proposal, never looser matching.
+
+## 29. Installing an AI holds the screen until it ends
+
+"Set up" and "Update" open a dialog with the progress and Cancel; Escape and clicks outside don't close it, so the
+person can't pick another AI or leave the page mid-download. The dialog closes when the install ends: on success with
+the new status already checked, on failure showing the error with "Try again". If the screen still goes away, the
+install is cancelled: one nobody can see or stop is the bug this replaces (switching AIs left a download running, and
+"Set up" again failed with "already setting up").
+
+**Revisit if** installs get long enough that people want to keep using the app meanwhile: track installs outside the
+screen and show them in the shell, not a second dialog.
+
+## 30. OpenDoo brings its own Node.js
+
+npm MCP servers run on one pinned Node.js (`node_runtime.rs`: version and SHA-256 per architecture, from
+nodejs.org/dist), unpacked into `%LOCALAPPDATA%\<app>\runtime\node` with the agents' install code. Nothing asks the
+person: it downloads when an AI is ready (or at start, if missing), one download shared by whoever asks. An action that
+arrives first shows one step with the progress; if it fails, one error, the npm tools aren't used, and the next action
+tries again. Agents get the same copy through `--npx --node <dir>`, and since they wait only seconds for their MCP
+servers (Antigravity: 10), OpenDoo downloads a package the first time itself, as a visible step, before handing it
+over (`mcp_cached`). A Node.js already on the computer is never used:
+an old or odd one used to break actions, and asking a non-developer to install one was the worst step in the app.
+
+Not bundled in the installer: every update downloads the whole installer, so each would carry the extra ~35 MB.
+Bumping Node is changing the version, hashes and sizes together; a test checks the catalog's `node:` against it.
+
+**Revisit if** the npm servers are rewritten as built-in tools, or a server needs a Node.js the pin can't cover.

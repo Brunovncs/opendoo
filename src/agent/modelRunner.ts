@@ -1,6 +1,6 @@
 import { actionById, mcpById, mcpsOf, passwordField } from "@/data/catalog";
 import { localById } from "@/data/local";
-import type { Action, Visual } from "@/data/types";
+import type { Action, Mcp, Visual } from "@/data/types";
 import type { CloudProvider } from "@/data/connections";
 import { allLangs, locale, texts } from "@/i18n";
 import { drawsVisuals, mcpVisuals } from "@/agent/visuals/fromTools";
@@ -21,6 +21,7 @@ import { estimateCost, pricesNow } from "./pricing";
 import { exclusive } from "./localRuntime";
 import { port } from "./port";
 import { mcpInfo, startMcp, syncMcps } from "./mcps";
+import { ensureNode, needsNode } from "./nodeRuntime";
 import { actionSystem, buildPrompt, chatSystem, pastedText } from "./prompts";
 import { approvalFor, argLabel, offeredTools, toolLabel, toolsForAction, toolsForChat, type Route, type ToolApproval, type Toolset } from "./tools";
 import { splitThink } from "./thinkSplitter";
@@ -692,12 +693,38 @@ async function ensureMcps(control: Control, action: Action) {
   const declined = unknown.length && !(await askCommunityConsent(control, unknown)) ? unknown : [];
   if (!alive(control)) return;
   for (const mcp of declined) append(control.runId, { id: uid("step"), kind: "step", label: t().notUsed(mcp.name), status: "done" });
+  const pending = mcpsOf(action).filter(mcp => !declined.includes(mcp) && !mcpInfo(mcp.id));
+  const label = (mcp: Mcp) => (installed.includes(mcp.id) ? t().starting(mcp.name) : t().preparing(mcp.name));
+  // Os do npm esperam o Node.js abaixo do passo do download, na ordem em que vão rodar.
+  const packaged = pending.filter(needsNode);
+  const waiting = new Map<string, string>();
+  const nodeReady =
+    !packaged.length ||
+    (await ensureNode(control, () => {
+      for (const mcp of packaged) {
+        const stepId = uid("step");
+        waiting.set(mcp.id, stepId);
+        append(control.runId, { id: stepId, kind: "step", label: label(mcp), status: "running", waiting: true });
+      }
+    }));
+  if (!alive(control)) return;
+  if (!nodeReady) {
+    for (const mcp of packaged) {
+      const stepId = waiting.get(mcp.id);
+      if (stepId) update(control.runId, stepId, { type: "stepDone", label: t().notUsed(mcp.name) });
+      else append(control.runId, { id: uid("step"), kind: "step", label: t().notUsed(mcp.name), status: "done" });
+    }
+  }
   await Promise.all(
-    mcpsOf(action).map(async mcp => {
-      if (declined.includes(mcp) || mcpInfo(mcp.id) || !alive(control)) return;
+    pending.map(async mcp => {
+      if (!alive(control) || (!nodeReady && needsNode(mcp))) return;
       const again = installed.includes(mcp.id);
-      const stepId = uid("step");
-      append(control.runId, { id: stepId, kind: "step", label: again ? t().starting(mcp.name) : t().preparing(mcp.name), status: "running" });
+      let stepId = waiting.get(mcp.id);
+      if (stepId) update(control.runId, stepId, { type: "stepUpdate", waiting: false });
+      else {
+        stepId = uid("step");
+        append(control.runId, { id: stepId, kind: "step", label: label(mcp), status: "running" });
+      }
       try {
         const info = await startMcp(mcp);
         if (!again) store().dispatch({ type: "mcpInstalled", id: mcp.id });
@@ -967,6 +994,9 @@ async function opendooTool(control: Control, action: Action | undefined, name: s
     if (!alive(control)) return { ok: false, motivo: t().cancelled };
     if (!approved) return recordStep(runId, name, args, "opendoo", { ok: false, motivo: takeTyped(control) ?? t().installDenied }, "done", t().notUsed(mcp.name));
   }
+  // Um MCP do npm reaberto aqui também mostra o download do Node.js, se ele ainda faltar.
+  if (needsNode(mcp) && !(await ensureNode(control))) return { ok: false, erro: t().notUsed(mcp.name) };
+  if (!alive(control)) return { ok: false, motivo: t().cancelled };
   const again = installed.includes(id);
   const stepId = uid("step");
   append(runId, { id: stepId, kind: "step", label: again ? t().starting(mcp.name) : t().preparing(mcp.name), detail: installLine(mcp), status: "running", tool: { name, args, source: "mcp" } });

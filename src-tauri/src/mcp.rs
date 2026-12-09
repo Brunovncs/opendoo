@@ -13,6 +13,7 @@ use tokio::process::Command;
 
 use crate::{
     jsonrpc::{Incoming, Rpc, RpcError},
+    node_runtime::{self, Node, NodeRuntime},
     opendoo_mcp::Group,
     process::{self, StderrTail, Tree},
     runs::{CmdError, FailCause, Failure},
@@ -131,32 +132,38 @@ fn no_exe(e: std::io::Error) -> String {
 const ALLOWED_ENV: &[&str] =
     &["AGENTICDISK_HOME", "DDG_MAX_RESULTS", "DDG_MAX_SNIPPET_LENGTH", "DDG_OUTPUT_FORMAT", "RATE_LIMIT_PER_SECOND", "LOG_LEVEL", "DEFAULT_LIMIT"];
 
+/// `--npx --node <pasta> -y <pacote> ...`, para os agentes: o npx do Node do OpenDoo, num job que leva junto o que ele abrir.
 /// Não por `cmd /c npx`: o cmd interpretaria `&`, `%` e `^` dos caminhos ("Empresa & Cia").
 pub fn run_npx(args: &[String]) -> i32 {
-    let valid = matches!(args, [y, package, ..] if y == "-y" && valid_package(package));
-    if !valid {
+    let node = match args {
+        [flag, dir, y, package, ..] if flag == "--node" && y == "-y" && valid_package(package) => Node::at(Path::new(dir).join("node.exe")),
+        _ => None,
+    };
+    let Some(node) = node else {
         eprintln!("Pedido inválido para o npx.");
         return 2;
-    }
-    let mut cmd = std::process::Command::new(if cfg!(windows) { "npx.cmd" } else { "npx" });
-    cmd.args(args);
+    };
+    let mut cmd = std::process::Command::new(&node.exe);
+    cmd.arg(&node.npx_cli).args(&args[2..]).env("PATH", node.path_env());
     process::run_attached(cmd).unwrap_or_else(|e| {
-        eprintln!("Não consegui rodar o npx (o Node.js está instalado?): {e}");
+        eprintln!("Não consegui rodar o npx: {e}");
         1
     })
 }
 
-pub fn npx_command(package: &str, args: impl IntoIterator<Item = String>) -> Result<(String, Vec<String>), String> {
-    let mut all = Vec::new();
-    let program = if cfg!(windows) {
-        all.push("--npx".to_owned());
-        std::env::current_exe().map_err(no_exe)?.display().to_string()
-    } else {
-        "npx".to_owned()
-    };
-    all.extend(["-y".to_owned(), package.to_owned()]);
+pub fn npx_command(node: &Node, package: &str, args: impl IntoIterator<Item = String>) -> Result<(String, Vec<String>), String> {
+    let program = std::env::current_exe().map_err(no_exe)?.display().to_string();
+    let mut all = vec!["--npx".to_owned(), "--node".to_owned(), node.dir().display().to_string(), "-y".to_owned(), package.to_owned()];
     all.extend(args);
     Ok((program, all))
+}
+
+/// O Node.js do OpenDoo, baixado agora se ainda faltar; um download que já esteja em andamento é o mesmo.
+pub async fn package_node(app: &AppHandle, required: u32) -> Result<Node, String> {
+    if let Some(problem) = node_runtime::unsupported(required) {
+        return Err(problem);
+    }
+    app.state::<NodeRuntime>().ensure(&|_| {}).await
 }
 
 pub fn builtin_command(group: Group, args: &[String]) -> Result<(PathBuf, Vec<String>), String> {
@@ -235,66 +242,6 @@ pub fn expand(value: &str, folders: &Folders) -> String {
         .replace("{home}", &path(&folders.home))
 }
 
-pub fn node_major(version: &str) -> Option<u32> {
-    version.trim().strip_prefix('v')?.split('.').next()?.parse().ok()
-}
-
-/// O npx só avisa e roda; o OpenDoo para antes, num Node que o pacote não cobre.
-pub fn node_problem(installed: Option<&str>, required: u32) -> Option<String> {
-    let need = tr!(
-        format!("For this action OpenDoo uses Node.js, a free program, version {required} or newer"),
-        format!("Para esta ação o OpenDoo usa o Node.js, um programa gratuito, na versão {required} ou mais nova"),
-        format!("Para esta acción OpenDoo usa Node.js, un programa gratuito, en la versión {required} o más reciente")
-    );
-    let how = tr!(
-        format!(
-            "Download the LTS installer from https://nodejs.org (the recommended one, if it's {required} or newer), install it, close OpenDoo and open it again."
-        ),
-        format!(
-            "Baixe em https://nodejs.org o instalador da versão LTS (a recomendada, se for a {required} ou mais nova), instale, feche o OpenDoo e abra de novo."
-        ),
-        format!(
-            "Descarga desde https://nodejs.org el instalador de la versión LTS (la recomendada, si es la {required} o más reciente), instálalo, cierra OpenDoo y ábrelo de nuevo."
-        )
-    );
-    let Some(version) = installed else {
-        return Some(tr!(
-            format!("{need}, and it isn't installed on this computer. {how}"),
-            format!("{need}, e ele não está instalado neste computador. {how}"),
-            format!("{need}, y no está instalado en esta computadora. {how}")
-        ));
-    };
-    let have = version.trim().trim_start_matches('v');
-    (node_major(version)? < required).then(|| {
-        tr!(
-            format!("{need}, and this computer has Node.js {have}, which is too old. {how}"),
-            format!("{need}, e este computador tem o Node.js {have}, que é antigo demais. {how}"),
-            format!("{need}, y esta computadora tiene Node.js {have}, que es demasiado antiguo. {how}")
-        )
-    })
-}
-
-pub async fn installed_node() -> Option<String> {
-    let mut cmd = Command::new("node");
-    cmd.arg("--version");
-    let out = process::output(&mut cmd, Duration::from_secs(15)).await?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
-}
-
-static NODE: Mutex<Option<String>> = Mutex::new(None);
-
-async fn node_check(required: u32) -> Option<String> {
-    let known = NODE.lock().ok().and_then(|n| n.clone());
-    if known.is_some() && node_problem(known.as_deref(), required).is_none() {
-        return None;
-    }
-    let fresh = installed_node().await;
-    if let (Some(version), Ok(mut node)) = (&fresh, NODE.lock()) {
-        *node = Some(version.clone());
-    }
-    node_problem(fresh.as_deref(), required)
-}
-
 impl Server {
     async fn request(&self, method: &str, params: Value, timeout: Duration) -> Reply {
         self.rpc.request(method, params, timeout).await.map_err(|e| match e {
@@ -370,8 +317,12 @@ impl McpHub {
     }
 }
 
+fn mcp_base(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("mcp"))
+}
+
 pub async fn dirs(app: &AppHandle, id: &str) -> Result<(PathBuf, PathBuf, PathBuf), String> {
-    let base = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("mcp");
+    let base = mcp_base(app)?;
     let cache = base.join("npm-cache");
     let data = base.join("data").join(id);
     let marker = base.join("installed").join(id);
@@ -384,9 +335,23 @@ pub async fn dirs(app: &AppHandle, id: &str) -> Result<(PathBuf, PathBuf, PathBu
     Ok((cache, data, marker))
 }
 
-pub fn npm_env(cache: &Path) -> [(&'static str, String); 5] {
+/// Um npx interrompido no meio (app fechado, agente parado) deixa a pasta sem `package.json`, e todo npx seguinte
+/// daquele pacote falha com ENOENT. Uma pasta assim nunca é uma instalação que funciona.
+fn remove_broken_npx(npx: &Path) {
+    let Ok(entries) = std::fs::read_dir(npx) else { return };
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        if dir.is_dir() && !dir.join("package.json").exists() {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+}
+
+/// `prefer_offline`: as versões são fixas, então o pacote do cache serve sem perguntar ao registro antes de abrir.
+pub fn npm_env(cache: &Path) -> [(&'static str, String); 6] {
     [
         ("npm_config_cache", cache.display().to_string()),
+        ("npm_config_prefer_offline", "true".into()),
         ("npm_config_update_notifier", "false".into()),
         ("npm_config_fund", "false".into()),
         ("npm_config_audit", "false".into()),
@@ -411,26 +376,21 @@ fn spawn_builtin(group: Group, spec: &McpSpec) -> Result<Arc<Server>, String> {
     Server::attach(tree)
 }
 
-fn spawn_package(package: &str, spec: &McpSpec, cache: &Path, data: PathBuf) -> Result<Arc<Server>, String> {
+fn spawn_package(node: &Node, package: &str, spec: &McpSpec, cache: &Path, data: PathBuf) -> Result<Arc<Server>, String> {
     let folders = Folders::of(data);
 
-    let program = if cfg!(windows) { "npx.cmd" } else { "npx" };
-    let mut cmd = Command::new(program);
-    cmd.arg("-y").arg(package);
+    let mut cmd = Command::new(&node.exe);
+    cmd.arg(&node.npx_cli).arg("-y").arg(package);
     for a in &spec.args {
         cmd.arg(expand(a, &folders));
     }
-    cmd.current_dir(&folders.data).envs(npm_env(cache)).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.current_dir(&folders.data).envs(npm_env(cache)).env("PATH", node.path_env()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     for (k, v) in &spec.env {
         cmd.env(k, expand(v, &folders));
     }
 
     let tree = Tree::spawn(&mut cmd).map_err(|e| {
-        tr!(
-            format!("Couldn't run npx (is Node.js installed?): {e}"),
-            format!("Não consegui rodar o npx (o Node.js está instalado?): {e}"),
-            format!("No pude ejecutar npx (¿está instalado Node.js?): {e}")
-        )
+        tr!(format!("Couldn't open the tool: {e}"), format!("Não consegui abrir a ferramenta: {e}"), format!("No pude abrir la herramienta: {e}"))
     })?;
     Server::attach(tree)
 }
@@ -505,20 +465,24 @@ async fn start(app: &AppHandle, hub: &McpHub, spec: &McpSpec) -> Result<StartInf
         return Ok(running.info.clone());
     }
     let generation = hub.generation(&spec.id);
-    let launch = spec.launch()?;
-    if let Launch::Package { node, .. } = launch
-        && let Some(problem) = node_check(node).await
-    {
-        return Err(Failure::new(problem, FailCause::NodeMissing));
-    }
-    let started = Instant::now();
-    let (server, installed) = match launch {
-        Launch::Package { package, .. } => {
+    // O tempo conta do processo para a frente: um download do Node.js, na primeira vez, tem o próprio passo.
+    let started;
+    let (server, installed) = match spec.launch()? {
+        Launch::Package { package, node } => {
+            let node = package_node(app, node).await.map_err(|e| Failure::new(e, FailCause::NodeMissing))?;
+            started = Instant::now();
             let (cache, data, marker) = dirs(app, &spec.id).await?;
             let first_run = !tokio::fs::try_exists(&marker).await.unwrap_or(false);
-            (spawn_package(package, spec, &cache, data)?, Some((package, marker, first_run)))
+            if tokio::fs::read_to_string(&marker).await.ok().as_deref() != Some(package) {
+                let npx = cache.join("_npx");
+                let _ = tokio::task::spawn_blocking(move || remove_broken_npx(&npx)).await;
+            }
+            (spawn_package(&node, package, spec, &cache, data)?, Some((package, marker, first_run)))
         }
-        Launch::Builtin { group } => (spawn_builtin(group, spec)?, None),
+        Launch::Builtin { group } => {
+            started = Instant::now();
+            (spawn_builtin(group, spec)?, None)
+        }
     };
     let (init, tools) = match handshake(&server).await {
         Ok(ok) => ok,
@@ -581,6 +545,14 @@ pub async fn mcp_stop(hub: State<'_, McpHub>, id: String) -> Result<(), String> 
     Ok(())
 }
 
+/// Este pacote, nesta versão, já abriu uma vez: o npx o acha no cache, sem baixar nada.
+#[tauri::command]
+pub async fn mcp_cached(app: AppHandle, spec: McpSpec) -> Result<bool, String> {
+    let Launch::Package { package, .. } = spec.launch()? else { return Ok(true) };
+    let marker = mcp_base(&app)?.join("installed").join(&spec.id);
+    Ok(tokio::fs::read_to_string(marker).await.is_ok_and(|done| done == package))
+}
+
 #[tauri::command]
 pub async fn mcp_running(hub: State<'_, McpHub>) -> Result<Vec<String>, String> {
     Ok(hub.servers.lock().await.iter().filter(|(_, r)| r.server.alive()).map(|(id, _)| id.clone()).collect())
@@ -607,7 +579,8 @@ rl.on("line", line => {
 
     #[tokio::test]
     async fn talks_to_a_real_process() {
-        if installed_node().await.is_none() {
+        // Qualquer Node.js serve para o MCP de mentira; sem nenhum no PATH, não há o que rodar.
+        if process::output(Command::new("node").arg("--version"), Duration::from_secs(15)).await.is_none_or(|out| !out.status.success()) {
             return;
         }
         let script = std::env::temp_dir().join(format!("opendoo-fake-mcp-{}.js", std::process::id()));
@@ -724,41 +697,36 @@ rl.on("line", line => {
     }
 
     #[test]
+    fn broken_npx_folders_go_away() {
+        let npx = std::env::temp_dir().join(format!("opendoo-npx-cache-{}", std::process::id()));
+        let (broken, whole) = (npx.join("686604a13d5b24b4"), npx.join("0123456789abcdef"));
+        std::fs::create_dir_all(broken.join("node_modules")).unwrap();
+        std::fs::create_dir_all(&whole).unwrap();
+        std::fs::write(whole.join("package.json"), b"{}").unwrap();
+        remove_broken_npx(&npx);
+        assert!(!broken.exists() && whole.join("package.json").is_file());
+        remove_broken_npx(&npx.join("nao-existe"));
+        let _ = std::fs::remove_dir_all(npx);
+    }
+
+    #[test]
     fn npx_requests() {
-        assert_eq!(run_npx(&["calc".into()]), 2);
-        assert_eq!(run_npx(&["-y".into(), "foo&calc".into()]), 2);
-        let (program, args) = npx_command("agenticdisk@1.2.0", ["mcp".to_owned()]).unwrap();
-        if cfg!(windows) {
-            assert!(program.ends_with(".exe"), "{program}");
-            assert_eq!(args, ["--npx", "-y", "agenticdisk@1.2.0", "mcp"]);
-        } else {
-            assert_eq!((program.as_str(), args.as_slice()), ("npx", &["-y".to_owned(), "agenticdisk@1.2.0".into(), "mcp".into()][..]));
-        }
-    }
+        let dir = std::env::temp_dir().join(format!("opendoo-npx-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("node_modules/npm/bin")).unwrap();
+        std::fs::write(dir.join("node.exe"), b"").unwrap();
+        std::fs::write(dir.join("node_modules/npm/bin/npx-cli.js"), b"").unwrap();
+        let shown = dir.display().to_string();
+        let ask = |parts: &[&str]| run_npx(&parts.iter().map(|p| (*p).to_owned()).collect::<Vec<_>>());
+        assert_eq!(ask(&["-y", "agenticdisk"]), 2, "sem o Node do OpenDoo");
+        assert_eq!(ask(&["--node", "C:/nada", "-y", "agenticdisk"]), 2);
+        assert_eq!(ask(&["--node", &shown, "-y", "foo&calc"]), 2);
+        assert_eq!(ask(&["--node", &shown, "agenticdisk"]), 2);
 
-    #[test]
-    fn node_requirement() {
-        assert_eq!(node_major("v22.23.4\r\n"), Some(22));
-        assert_eq!(node_major("22.23.4"), None);
-        assert!(node_problem(Some("v24.0.0"), 24).is_none() && node_problem(Some("v26.1.0"), 24).is_none());
-        let old = node_problem(Some("v22.23.4"), 24).expect("Node antigo");
-        assert!(old.contains("version 24 or newer") && old.contains("has Node.js 22.23.4") && old.contains("https://nodejs.org"), "{old}");
-        let missing = node_problem(None, 18).expect("sem Node");
-        assert!(missing.contains("isn't installed") && missing.contains("https://nodejs.org"), "{missing}");
-        assert!(!old.contains("MCP") && !missing.contains("MCP"));
-        assert!(node_problem(Some("esquisito"), 24).is_none());
-    }
-
-    /// Lê o Node.js deste computador: `cargo test --lib real_node -- --ignored --nocapture`.
-    #[test]
-    #[ignore]
-    fn real_node() {
-        let version = tauri::async_runtime::block_on(installed_node());
-        println!("node --version: {version:?}");
-        for required in [18, 22, 24] {
-            println!("  pede {required}: {}", node_problem(version.as_deref(), required).unwrap_or_else(|| "serve".into()));
-        }
-        assert!(version.is_some_and(|v| node_major(&v).is_some()));
+        let node = Node::at(dir.join("node.exe")).unwrap();
+        let (program, args) = npx_command(&node, "agenticdisk@1.2.0", ["mcp".to_owned()]).unwrap();
+        assert!(program.ends_with(".exe") || !cfg!(windows), "{program}");
+        assert_eq!(args, ["--npx", "--node", &shown, "-y", "agenticdisk@1.2.0", "mcp"]);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -8,7 +8,7 @@ export type LimitCta = "connect" | "settings";
 export type ErrorFix =
   | { kind: "retry" }
   | { kind: "route"; to: LimitCta; label: "reconnect" | "otherModel" | "otherAi" | "settings" }
-  | { kind: "link"; url: string; label: "credits" | "node" };
+  | { kind: "link"; url: string; label: "credits" };
 
 export interface ToolTrace {
   name: string;
@@ -28,7 +28,19 @@ export type RunMessage =
   | { id: string; kind: "prompt"; text: string }
   | { id: string; kind: "agent"; text: string; streaming?: boolean }
   | { id: string; kind: "thinking"; text: string; status: "running" | "done"; ms?: number }
-  | { id: string; kind: "step"; label: string; detail?: string; status: StepStatus; tool?: ToolTrace; agentKind?: AgentToolKind }
+  | {
+      id: string;
+      kind: "step";
+      label: string;
+      detail?: string;
+      status: StepStatus;
+      tool?: ToolTrace;
+      agentKind?: AgentToolKind;
+      /** 0 a 100, enquanto roda: um download, por exemplo. */
+      progress?: number;
+      /** Na fila, esperando outro passo terminar. */
+      waiting?: boolean;
+    }
   | {
       id: string;
       kind: "approval";

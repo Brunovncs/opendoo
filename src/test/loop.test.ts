@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { McpTool } from "@/agent/bridge";
 import { answerApproval } from "@/agent/control";
 import { actionHistory, chatHistory, driveModelRun } from "@/agent/modelRunner";
-import { setPort } from "@/agent/port";
+import { setPort, type ModelPort } from "@/agent/port";
 import { actionById } from "@/data/catalog";
 import { uid } from "@/lib/uid";
 import { commands } from "@/state/commands";
@@ -43,6 +43,7 @@ async function drive(script: Script, actionId: string | null = "impressora"): Pr
 
 const printer = (turns: Turn[], result?: NonNullable<Parameters<typeof scriptedModel>[1]>["result"]) => scriptedModel(turns, { tools: { "printer-fix": printerTools }, result });
 const toolReplies = (run: Run & { engine: "cloud" }) => run.history.filter((m): m is Extract<ChatMessage, { role: "tool" }> => m.role === "tool");
+const steps = (run: Run) => run.messages.filter((m): m is Extract<RunMessage, { kind: "step" }> => m.kind === "step");
 const errors = (run: Run) => run.messages.filter((m): m is Extract<RunMessage, { kind: "error" }> => m.kind === "error");
 
 describe("loop do modelo com modelo roteirizado", () => {
@@ -261,5 +262,63 @@ describe("escrever enquanto a IA trabalha", () => {
     expect(script.requests).toHaveLength(1);
     expect(queuedRuns()).toEqual([]);
     expect(run.messages.some(m => m.kind === "user")).toBe(false);
+  });
+});
+
+describe("o Node.js dos MCPs do npm", () => {
+  const MB = 2 ** 20;
+  const started: string[] = [];
+
+  function withNode(nodePrepare: ModelPort["nodePrepare"]): Script {
+    connect();
+    store().dispatch({ type: "mcpInstalled", id: "agenticdisk" });
+    started.length = 0;
+    const script = scriptedModel([{ content: "O PC está bem." }]);
+    const mcpStart = script.port.mcpStart!;
+    script.port = { ...script.port, nodePrepare, mcpStart: spec => (started.push(spec.id), mcpStart(spec)) };
+    return script;
+  }
+
+  it("já pronto, a conversa nem fala dele", async () => {
+    const run = await drive(withNode(async () => undefined), "pc-lento-real");
+    expect(steps(run).map(s => s.label)).toEqual(["Iniciando agenticdisk", "Preparando Diagnóstico do PC"]);
+    expect(started.sort()).toEqual(["agenticdisk", "pc-doctor"]);
+  });
+
+  it("baixando, mostra o andamento no topo, e o MCP do npm espera abaixo dele", async () => {
+    const seen: RunMessage[][] = [];
+    const script = withNode(async onEvent => {
+      onEvent({ phase: "downloading", version: "24.24.0", received: 12 * MB, total: 31 * MB });
+      seen.push(structuredClone(store().get().runs.at(-1)?.messages ?? []));
+    });
+    const run = await drive(script, "pc-lento-real");
+    const during = (seen[0] ?? []).filter(m => m.kind === "step");
+    expect(during).toMatchObject([
+      { label: "Preparando as ferramentas", status: "running", detail: "12 MB de 31 MB" },
+      { label: "Iniciando agenticdisk", status: "running", waiting: true },
+    ]);
+    expect(steps(run).map(s => [s.label, s.status])).toEqual([
+      ["Ferramentas prontas", "done"],
+      ["Iniciando agenticdisk", "done"],
+      ["Preparando Diagnóstico do PC", "done"],
+    ]);
+    expect(steps(run).some(s => "waiting" in s || "progress" in s)).toBe(false);
+    expect(run.status).toBe("done");
+  });
+
+  it("sem internet, um erro só: o MCP do npm fica de fora e a ação segue com os outros", async () => {
+    const run = await drive(
+      withNode(async () => {
+        throw "A conexão caiu no meio do download. Tente de novo. (error sending request)";
+      }),
+      "pc-lento-real",
+    );
+    expect(steps(run).map(s => [s.label, s.status, s.detail])).toEqual([
+      ["Não deu para preparar as ferramentas", "error", "A conexão caiu no meio do download. O OpenDoo tenta de novo na próxima ação."],
+      ["agenticdisk não foi usado", "done", undefined],
+      ["Preparando Diagnóstico do PC", "done", expect.any(String)],
+    ]);
+    expect(started).toEqual(["pc-doctor"]);
+    expect(run.status).toBe("done");
   });
 });

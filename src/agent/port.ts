@@ -11,6 +11,8 @@ export interface ModelPort {
   mcpCall: typeof bridge.mcpCall;
   mcpStop: typeof bridge.mcpStop;
   mcpRunning: typeof bridge.mcpRunning;
+  mcpCached: typeof bridge.mcpCached;
+  nodePrepare: typeof bridge.nodePrepare;
 }
 
 const bridgePort: ModelPort = {
@@ -23,6 +25,8 @@ const bridgePort: ModelPort = {
   mcpCall: bridge.mcpCall,
   mcpStop: bridge.mcpStop,
   mcpRunning: bridge.mcpRunning,
+  mcpCached: bridge.mcpCached,
+  nodePrepare: bridge.nodePrepare,
 };
 
 let current: ModelPort = bridgePort;

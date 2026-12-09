@@ -482,7 +482,7 @@ mod tests {
         let args = |elevated: bool, id: &str| acp_mcp_servers(&servers(), elevated).into_iter().find(|s| s["name"] == id).map(|s| s["args"].clone()).unwrap();
         assert_eq!(args(false, "arquivos"), json!(["--mcp", "files", "--read-only"]));
         assert_eq!(args(true, "arquivos"), json!(["--mcp", "files"]));
-        assert_eq!(args(false, "agenticdisk"), json!(["--npx", "-y", "agenticdisk"]));
+        assert_eq!(args(false, "agenticdisk"), json!(["--npx", "--node", "C:/node", "-y", "agenticdisk"]));
         let env = &acp_mcp_servers(&servers(), false)[1]["env"];
         assert_eq!(env, &json!([{ "name": "AGENTICDISK_HOME", "value": r"C:\Users\Ana\data" }]));
     }

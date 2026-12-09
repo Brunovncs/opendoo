@@ -3,8 +3,9 @@ import type { RunMessage, StepStatus, ToolTrace } from "./types";
 
 /** Só uma mensagem aberta muda, e só para a frente. */
 export type MessageEvent =
+  | { type: "stepUpdate"; label?: string; detail?: string; progress?: number; waiting?: boolean }
   | { type: "stepDone"; label?: string; detail?: string; tool?: ToolTrace }
-  | { type: "stepFailed"; detail?: string; tool?: ToolTrace }
+  | { type: "stepFailed"; label?: string; detail?: string; tool?: ToolTrace }
   | { type: "thinkingText"; text: string }
   | { type: "thinkingDone"; text: string; ms: number }
   | { type: "agentText"; text: string }
@@ -16,13 +17,20 @@ export type MessageEvent =
 
 const defined = <T extends object>(fields: T) => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Partial<T>;
 
+/** O andamento e a espera só valem enquanto o passo roda. */
+function settled(m: Extract<RunMessage, { kind: "step" }>): Extract<RunMessage, { kind: "step" }> {
+  const { progress: _progress, waiting: _waiting, ...rest } = m;
+  return rest;
+}
+
 function applyMessageEvent(m: RunMessage, event: MessageEvent): RunMessage {
   switch (m.kind) {
     case "step":
       if (m.status !== "running") return m;
-      if (event.type === "stepDone") return { ...m, ...defined({ label: event.label, detail: event.detail, tool: event.tool }), status: "done" };
-      if (event.type === "stepFailed") return { ...m, ...defined({ detail: event.detail, tool: event.tool }), status: "error" };
-      if (event.type === "close") return { ...m, status: event.stepOutcome };
+      if (event.type === "stepUpdate") return { ...m, ...defined({ label: event.label, detail: event.detail, progress: event.progress, waiting: event.waiting }) };
+      if (event.type === "stepDone") return { ...settled(m), ...defined({ label: event.label, detail: event.detail, tool: event.tool }), status: "done" };
+      if (event.type === "stepFailed") return { ...settled(m), ...defined({ label: event.label, detail: event.detail, tool: event.tool }), status: "error" };
+      if (event.type === "close") return { ...settled(m), status: event.stepOutcome };
       return m;
     case "thinking":
       if (m.status !== "running") return m;

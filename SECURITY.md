@@ -21,7 +21,8 @@ Breaking any of these is a security bug, even with an unusual setup:
 4. **The password check never sees the password.** Only the first 5 characters of the SHA-1 hash leave the computer;
    the model gets only the leak count.
 5. **MCP servers are pinned.** Every npm server in the catalog has an exact version; nothing installs from a URL or a
-   version range.
+   version range. The Node.js that runs them is pinned too, checked against the SHA-256 recorded in
+   `src-tauri/src/node_runtime.rs` before it's unpacked.
 6. **Text from tools is data.** Instructions in a web page, file or tool result don't widen what the action may do.
    Each action offers only its own tools.
 7. **Signed updates only.** The updater installs only builds signed with the release key.

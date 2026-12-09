@@ -1,4 +1,3 @@
-import { openLink } from "@/agent/bridge";
 import { ArrowLeft, BadgeCheck, Ban, Check } from "@keyline-icons/react";
 import { ActionIcon } from "@/components/ActionIcon";
 import { ConfirmButton } from "@/components/ConfirmButton";
@@ -10,7 +9,7 @@ import { Alert } from "@/components/arc/alert/alert";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import { EmptyState } from "@/components/arc/empty-state/empty-state";
-import { actionById, categoryById, mcpById, needsNode } from "@/data/catalog";
+import { actionById, categoryById, mcpById } from "@/data/catalog";
 import { buildPrompt } from "@/agent/prompts";
 import type { Mcp } from "@/data/types";
 import { lang, texts, type Lang } from "@/i18n";
@@ -35,10 +34,6 @@ const t = texts({
     removed: "Removed",
     add: "Add",
     disabledHint: "This action is turned off. Turn it on in My actions to use it.",
-    needsNode: "Needs Node.js",
-    needsNodeDetail: "Some tools in this action run on Node.js, a free program. If it's not on your computer, the conversation will tell you and say which version to install.",
-    nodeUrl: "https://nodejs.org/en/download",
-    downloadNode: "Download Node.js",
     community: "This action uses community tools",
     communityDetail: (names: string) => `The AI will use ${names}, which OpenDoo hasn't reviewed. Check the technical details below before you start.`,
     and: " and ",
@@ -66,10 +61,6 @@ const t = texts({
     removed: "Removida",
     add: "Adicionar",
     disabledHint: "Esta ação está desativada. Ative em Minhas ações para usar.",
-    needsNode: "Precisa do Node.js",
-    needsNodeDetail: "Algumas ferramentas desta ação rodam com o Node.js, um programa gratuito. Se ele não estiver no seu computador, a conversa avisa e diz qual versão instalar.",
-    nodeUrl: "https://nodejs.org/pt-br/download",
-    downloadNode: "Baixar o Node.js",
     community: "Esta ação usa ferramentas da comunidade",
     communityDetail: (names: string) => `A IA vai usar ${names}, que o OpenDoo não revisou. Confira os detalhes técnicos abaixo antes de começar.`,
     and: " e ",
@@ -97,10 +88,6 @@ const t = texts({
     removed: "Quitada",
     add: "Agregar",
     disabledHint: "Esta acción está desactivada. Actívala en Mis acciones para usarla.",
-    needsNode: "Necesita Node.js",
-    needsNodeDetail: "Algunas herramientas de esta acción funcionan con Node.js, un programa gratuito. Si no está en tu computadora, la conversación te avisa y te dice qué versión instalar.",
-    nodeUrl: "https://nodejs.org/es/download",
-    downloadNode: "Descargar Node.js",
     community: "Esta acción usa herramientas de la comunidad",
     communityDetail: (names: string) => `La IA va a usar ${names}, que OpenDoo no revisó. Revisa los detalles técnicos abajo antes de empezar.`,
     and: " y ",
@@ -194,14 +181,6 @@ export function ActionDetail({ id }: { id: string }) {
 
       <p className={styles.description}>{action.description}</p>
 
-      {needsNode(action) && (
-        <Alert tone="info" title={s.needsNode}>
-          {s.needsNodeDetail}{" "}
-          <Button variant="ghost" size="sm" onClick={() => openLink(s.nodeUrl)}>
-            {s.downloadNode}
-          </Button>
-        </Alert>
-      )}
 
       {unverified.length > 0 && (
         <Alert tone="warning" title={s.community}>

@@ -23,8 +23,14 @@ const t = texts({
   },
 });
 
+/**
+ * A previsão geral e a de cada instituto respondem no mesmo formato (`daily`). A `ensemble_forecast` fica de fora:
+ * não traz o `weather_code`, e o dia viraria "sol e nuvens" mesmo com chuva.
+ */
+export const forecastTools = ["weather_forecast", "metno_forecast", "jma_forecast", "ecmwf_forecast", "gfs_forecast", "dwd_icon_forecast", "gem_forecast", "meteofrance_forecast"];
+
 export function openMeteoVisuals(name: string, result: unknown): Visual[] {
-  if (name !== "weather_forecast") return [];
+  if (!forecastTools.includes(name)) return [];
   const daily = findDaily(result, 0);
   if (!daily) return [];
   const time = daily.time as string[];

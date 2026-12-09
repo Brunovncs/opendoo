@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { prefetchNode } from "@/agent/nodeRuntime";
 import { startNotifications } from "@/agent/notify";
 import { Shell } from "@/components/Shell";
 import { useRoute } from "@/lib/router";
@@ -12,6 +13,7 @@ import { Marketplace } from "@/pages/Marketplace";
 import { RunPage } from "@/pages/RunPage";
 import { Settings } from "@/pages/Settings";
 import { Welcome } from "@/pages/Welcome";
+import { modeStatus } from "@/state/connection";
 import { useStoreSelector } from "@/state/context";
 import { useAutoUpdate } from "@/update/updater";
 
@@ -20,8 +22,13 @@ export function App() {
   const checkUpdates = useStoreSelector(s => s.settings.checkUpdates);
   const onboarded = useStoreSelector(s => s.onboarded);
   const noMode = useStoreSelector(s => s.connection.mode === null);
+  const aiReady = useStoreSelector(s => modeStatus(s.connection) === "ready");
   useAutoUpdate(checkUpdates);
   useEffect(() => startNotifications(), []);
+  // Ao abrir e quando a IA fica pronta: a primeira ação já encontra as ferramentas prontas.
+  useEffect(() => {
+    if (aiReady) prefetchNode();
+  }, [aiReady]);
 
   // Decidido uma vez ao abrir: uma conta que caiu no meio do uso não tira a pessoa de onde está.
   const [setup, setSetup] = useState(() => noMode || !onboarded);

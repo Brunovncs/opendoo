@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- No action asks you to install Node.js anymore: OpenDoo downloads what it needs on its own, the first time.
+- Setting up or updating an AI opens a window with the progress and a Cancel button. The rest of the app waits until the installation finishes.
+- Fixes and performance improvements.
+
 ## 0.6.2
 
 - "Find duplicate files" shows the copies as blocks to check and says which one stays.

@@ -3,11 +3,10 @@ import { motion, useReducedMotion } from "motion/react";
 import { Check, Cloud, Cpu, Download, SquareArrowOutUpRight, KeyRound, LogIn, RefreshCw, ShieldCheck, Bin } from "@keyline-icons/react";
 import { Alert } from "@/components/arc/alert/alert";
 import { Button } from "@/components/arc/button/button";
-import { Progress } from "@/components/arc/progress/progress";
 import { Select } from "@/components/arc/select/select";
 import { TextShimmer } from "@/components/arc/text-shimmer/text-shimmer";
-import { openLink, type AgentStatus, type InstallEvent } from "@/agent/bridge";
-import { useAgentScan, useAgentStatus, type InstallState } from "@/agent/useAgents";
+import { openLink, type AgentStatus } from "@/agent/bridge";
+import { useAgentScan, useAgentStatus, type RemovalState } from "@/agent/useAgents";
 import { agentById, agents, suggestedModel, type AgentId, type AgentInfo } from "@/data/agents";
 import { modeById } from "@/data/connections";
 import { useDisclosure } from "@/hooks/useDisclosure";
@@ -24,6 +23,7 @@ import setup from "../connect/setup.module.css";
 import { CopyButton } from "../CopyButton";
 import { TechDetails } from "../TechDetails";
 import { AgentLogo } from "./AgentLogo";
+import { InstallDialog } from "./InstallDialog";
 import styles from "./AgentSetup.module.css";
 
 const t = texts({
@@ -51,21 +51,17 @@ const t = texts({
     setUpAccount: "To set up the account:",
     switchToApi: "Switch to an API account",
     finishSignIn: "Finish signing in in your browser…",
-    cancel: "Cancel",
     signInFailed: "Sign-in didn't finish",
     alreadySignedIn: "I've signed in",
     expiredTitle: "Your sign-in expired",
     expiredDetail: "The AI refused the saved sign-in. Sign in again to keep using it.",
     signInNote: "Sign-in opens in your browser. OpenDoo doesn't see your password.",
-    setupFailed: "Setup didn't finish",
-    tryAgain: "Try again",
     prepare: "Set up",
     downloads: (program: string, by: string, account: boolean) => `Downloads ${program}, the official program ${by}${account ? ", to use your account" : ""}.`,
     installYourself: "Install it yourself",
     copyCommand: "Copy command",
     installPage: "Install page",
     alreadyInstalled: "I've installed it",
-    preparing: (name: string) => `Setting up the connection to ${name}…`,
     installedByDoable: "installed by OpenDoo",
     installedByYou: "installed by you",
     failed: "That didn't work",
@@ -100,21 +96,17 @@ const t = texts({
     setUpAccount: "Para configurar a conta:",
     switchToApi: "Trocar para uma conta da API",
     finishSignIn: "Termine o login no navegador…",
-    cancel: "Cancelar",
     signInFailed: "O login não terminou",
     alreadySignedIn: "Já entrei",
     expiredTitle: "O login venceu",
     expiredDetail: "A IA recusou o login guardado. Entre de novo para continuar usando.",
     signInNote: "O login abre no navegador. O OpenDoo não vê a sua senha.",
-    setupFailed: "A preparação não terminou",
-    tryAgain: "Tentar de novo",
     prepare: "Preparar",
     downloads: (program: string, by: string, account: boolean) => `Baixa o ${program}, o programa oficial ${by}${account ? " para usar a sua conta" : ""}.`,
     installYourself: "Instalar por conta própria",
     copyCommand: "Copiar comando",
     installPage: "Página de instalação",
     alreadyInstalled: "Já instalei",
-    preparing: (name: string) => `Preparando a conexão com o ${name}…`,
     installedByDoable: "instalado pelo OpenDoo",
     installedByYou: "instalado por você",
     failed: "Não deu certo",
@@ -149,21 +141,17 @@ const t = texts({
     setUpAccount: "Para configurar la cuenta:",
     switchToApi: "Cambiar a una cuenta de la API",
     finishSignIn: "Termina de iniciar sesión en el navegador…",
-    cancel: "Cancelar",
     signInFailed: "El inicio de sesión no terminó",
     alreadySignedIn: "Ya inicié sesión",
     expiredTitle: "El inicio de sesión venció",
     expiredDetail: "La IA rechazó el inicio de sesión guardado. Vuelve a iniciar sesión para seguir usándola.",
     signInNote: "El inicio de sesión se abre en el navegador. OpenDoo no ve tu contraseña.",
-    setupFailed: "La preparación no terminó",
-    tryAgain: "Intentar de nuevo",
     prepare: "Preparar",
     downloads: (program: string, by: string, account: boolean) => `Descarga ${program}, el programa oficial ${by}${account ? " para usar tu cuenta" : ""}.`,
     installYourself: "Instalarlo por tu cuenta",
     copyCommand: "Copiar comando",
     installPage: "Página de instalación",
     alreadyInstalled: "Ya lo instalé",
-    preparing: (name: string) => `Preparando la conexión con ${name}…`,
     installedByDoable: "instalado por OpenDoo",
     installedByYou: "instalado por ti",
     failed: "No funcionó",
@@ -389,7 +377,7 @@ function Step({ n, state, title, children }: { n: number; state: StepState; titl
 function AgentConnect({ agent, free, onDone }: { agent: AgentInfo; free: boolean; onDone?: () => void }) {
   const connection = useStoreSelector(s => s.connection);
   const dispatch = useDispatch();
-  const { status, checking, refresh, signIn, startSignIn, cancelSignIn, install, startInstall, cancelInstall, uninstall } = useAgentStatus(agent.id);
+  const { status, checking, refresh, signIn, startSignIn, cancelSignIn, install, startInstall, cancelInstall, dismissInstallError, removal, uninstall } = useAgentStatus(agent.id);
   const ext = connection.external;
   const installed = status?.installed ?? false;
   // O login venceu: o programa ainda diz que está conectado, mas só entrar de novo resolve.
@@ -461,14 +449,20 @@ function AgentConnect({ agent, free, onDone }: { agent: AgentInfo; free: boolean
 
       <ol className={styles.steps}>
         <Step n={1} state={step1} title={installed ? s.connectionReady : s.prepareConnection}>
-          {installing ? (
-            <InstallProgress agent={agent} install={install} onCancel={cancelInstall} />
-          ) : !status && checking ? (
+          {!status && checking ? (
             <TextShimmer className={styles.muted}>{s.checking}</TextShimmer>
           ) : installed ? (
-            <Installed agent={agent} version={status?.version ?? null} managed={status?.managed ?? false} install={install} onUpdate={() => void startInstall()} onRemove={() => void uninstall()} />
+            <Installed
+              agent={agent}
+              version={status?.version ?? null}
+              managed={status?.managed ?? false}
+              latest={install.phase === "done" && !install.updated}
+              removal={removal}
+              onUpdate={() => void startInstall(true)}
+              onRemove={() => void uninstall()}
+            />
           ) : (
-            <InstallChoice agent={agent} install={install} checking={checking} onInstall={() => void startInstall()} onRefresh={() => void refresh()} />
+            <InstallChoice agent={agent} checking={checking} onInstall={() => void startInstall()} onRefresh={() => void refresh()} />
           )}
         </Step>
 
@@ -509,6 +503,8 @@ function AgentConnect({ agent, free, onDone }: { agent: AgentInfo; free: boolean
         <ShieldCheck size={16} strokeWidth={1.75} aria-hidden="true" />
         {s.trust}
       </p>
+
+      <InstallDialog agent={agent} install={install} onCancel={cancelInstall} onRetry={() => void startInstall(install.phase === "failed" && install.update)} onClose={dismissInstallError} />
     </section>
   );
 }
@@ -600,20 +596,14 @@ function SignIn({
   );
 }
 
-function InstallChoice({ agent, install, checking, onInstall, onRefresh }: { agent: AgentInfo; install: InstallState; checking: boolean; onInstall: () => void; onRefresh: () => void }) {
-  const failed = install.phase === "failed";
+function InstallChoice({ agent, checking, onInstall, onRefresh }: { agent: AgentInfo; checking: boolean; onInstall: () => void; onRefresh: () => void }) {
   const s = t();
   return (
     <div className={styles.install}>
-      {failed && (
-        <Alert tone="danger" title={s.setupFailed}>
-          {install.error}
-        </Alert>
-      )}
       <div className={setup.actions}>
         <Button onClick={onInstall}>
           <Download size={16} strokeWidth={1.75} aria-hidden="true" />
-          {failed ? s.tryAgain : s.prepare}
+          {s.prepare}
         </Button>
       </div>
       <p className={styles.fine}>{s.downloads(agent.program, agent.by, Boolean(agent.signIn))}</p>
@@ -639,61 +629,48 @@ function InstallChoice({ agent, install, checking, onInstall, onRefresh }: { age
   );
 }
 
-function installProgress(event: InstallEvent | null): number {
-  switch (event?.phase) {
-    case undefined:
-    case "resolving":
-      return 0;
-    case "downloading":
-      return event.total ? (event.received / event.total) * 90 : 45;
-    case "verifying":
-    case "extracting":
-      return 95;
-    case "checking":
-      return 99;
-  }
-}
-
-function InstallProgress({ agent, install, onCancel }: { agent: AgentInfo; install: InstallState; onCancel: () => void }) {
-  const value = installProgress(install.phase === "running" ? install.event : null);
-  return (
-    <div className={styles.install}>
-      <Progress className={styles.progress} value={value} label={t().preparing(agent.name)} />
-      <div className={setup.actions}>
-        <Button variant="ghost" size="sm" onClick={onCancel}>
-          {t().cancel}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function Installed({ agent, version, managed, install, onUpdate, onRemove }: { agent: AgentInfo; version: string | null; managed: boolean; install: InstallState; onUpdate: () => void; onRemove: () => void }) {
+function Installed({
+  agent,
+  version,
+  managed,
+  latest,
+  removal,
+  onUpdate,
+  onRemove,
+}: {
+  agent: AgentInfo;
+  version: string | null;
+  managed: boolean;
+  latest: boolean;
+  removal: RemovalState;
+  onUpdate: () => void;
+  onRemove: () => void;
+}) {
   const [confirming, setConfirming] = useState(false);
   const s = t();
   const line = [`${agent.program}${version ? ` ${version}` : ""}`, managed ? s.installedByDoable : s.installedByYou].join(" · ");
   return (
     <div className={styles.install}>
-      {install.phase === "failed" && (
+      {removal.error && (
         <Alert tone="danger" title={s.failed}>
-          {install.error}
+          {removal.error}
         </Alert>
       )}
       <TechDetails>
         <p>{line}</p>
-        {install.phase === "done" && !install.updated && <p className={styles.fine}>{s.latest}</p>}
+        {latest && <p className={styles.fine}>{s.latest}</p>}
         {managed && (
           <div className={setup.actions}>
-            <Button variant="ghost" size="sm" onClick={onUpdate}>
+            <Button variant="ghost" size="sm" disabled={removal.removing} onClick={onUpdate}>
               <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
               {s.update}
             </Button>
             {confirming ? (
               <>
-                <Button variant="danger" size="sm" onClick={onRemove}>
+                <Button variant="danger" size="sm" loading={removal.removing} onClick={onRemove}>
                   {s.removeProgram(agent.program)}
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>
+                <Button variant="ghost" size="sm" disabled={removal.removing} onClick={() => setConfirming(false)}>
                   {s.keep}
                 </Button>
               </>

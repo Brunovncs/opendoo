@@ -120,6 +120,8 @@ export const mcpStop = (id: string) => invoke<void>("mcp_stop", { id });
 
 export const mcpRunning = () => invoke<string[]>("mcp_running");
 
+export const mcpCached = (spec: McpSpec) => invoke<boolean>("mcp_cached", { spec });
+
 export function chat(request: ChatRequest, onEvent: (event: ChatEvent) => void): Promise<ChatOutcome> {
   const channel = new Channel<ChatEvent>();
   channel.onmessage = onEvent;
@@ -166,6 +168,13 @@ export function installAgent(id: AgentId, onEvent: (event: InstallEvent) => void
 }
 
 export const cancelAgentInstall = (id: AgentId) => invoke<void>("agent_install_cancel", { id });
+
+/** Pronto, volta logo e sem eventos; senão acompanha o download do Node.js, o mesmo para quem pedir junto. */
+export function nodePrepare(onEvent: (event: InstallEvent) => void): Promise<void> {
+  const channel = new Channel<InstallEvent>();
+  channel.onmessage = onEvent;
+  return invoke<void>("node_prepare", { onEvent: channel });
+}
 
 export const uninstallAgent = (id: AgentId) => invoke<void>("agent_uninstall", { id });
 

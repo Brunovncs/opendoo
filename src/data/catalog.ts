@@ -281,10 +281,11 @@ export const mcps: Mcp[] = [
     publisher: "comunidade",
     verified: false,
     description: "Previsão do tempo, chuva, qualidade do ar e busca de cidades pelo Open-Meteo, sem cadastro.",
-    tools: ["geocoding", "weather_forecast", "air_quality"],
-    // O servidor anuncia 17 ferramentas; as ações usam estas três.
+    tools: ["geocoding", "weather_forecast", "air_quality", "metno_forecast", "jma_forecast", "ecmwf_forecast", "gfs_forecast", "dwd_icon_forecast", "gem_forecast", "meteofrance_forecast", "ensemble_forecast"],
+    // O servidor anuncia 17 ferramentas; o modelo recebe estas três. Um agente vê todas e às vezes escolhe a previsão
+    // de um instituto (metno, jma...): mesma consulta, mesma resposta, então também só olham e viram o mesmo bloco.
     runtime: { kind: "npm", package: "open-meteo-mcp-server@2.5.6", node: 22, offer: ["geocoding", "weather_forecast", "air_quality"] },
-    readOnly: ["geocoding", "weather_forecast", "air_quality"],
+    readOnly: ["geocoding", "weather_forecast", "air_quality", "metno_forecast", "jma_forecast", "ecmwf_forecast", "gfs_forecast", "dwd_icon_forecast", "gem_forecast", "meteofrance_forecast", "ensemble_forecast"],
     labels: { geocoding: "Procurando o lugar", weather_forecast: "Consultando a previsão", air_quality: "Consultando a qualidade do ar e o sol" },
   },
 ];
@@ -1754,7 +1755,7 @@ export const mcpById = new Map(mcps.map(m => [m.id, m]));
 export const categoryById = new Map(categories.map(c => [c.id, c]));
 export const collectionById = new Map(collections.map(c => [c.id, c]));
 
-/** Primeiro as que rodam só com o OpenDoo, sem o Node.js que a maioria não tem. */
+/** Primeiro as que rodam só com o OpenDoo: nenhuma espera o download do Node.js na primeira vez. */
 const recommendedIds = ["analisar-pc", "liberar-espaco", "diagnosticar-internet", "conferir-link", "senha-vazada", "contas-casa", "golpe", "previsao-tempo"];
 export const recommendedActions: Action[] = recommendedIds.map(id => actionById.get(id)).filter((a): a is Action => Boolean(a));
 
@@ -1795,9 +1796,6 @@ const leading = [
   "organizar-downloads",
 ];
 
-export function needsNode(action: Action): boolean {
-  return action.mcps.some(id => mcpById.get(id)?.runtime.kind === "npm");
-}
 
 const actionTier = (a: Action) => (a.mcps.length ? Math.max(...a.mcps.map(id => mcpTier[id] ?? 4)) : 1);
 

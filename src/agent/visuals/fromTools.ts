@@ -2,7 +2,7 @@ import { mcpById, mcps } from "@/data/catalog";
 import type { Visual } from "@/data/types";
 import { agenticdiskDraw } from "./fromAgenticdisk";
 import { builtinDraw, builtinShapes } from "./fromBuiltin";
-import { openMeteoVisuals } from "./fromOpenMeteo";
+import { forecastTools, openMeteoVisuals } from "./fromOpenMeteo";
 import { searchVisuals } from "./fromSearch";
 
 export type Drawer = (result: Record<string, unknown>, mcpId: string) => Visual[];
@@ -30,7 +30,7 @@ const registry: Record<string, Entry> = {
   agenticdisk: { draw: agenticdiskDraw, recognize: [agenticdiskShape] },
   ...Object.fromEntries(Object.entries(builtinShapes).map(([id, recognize]): [string, Entry] => [id, { draw: builtinDraw, recognize }])),
   ...Object.fromEntries(builtinIds.filter(id => !(id in builtinShapes)).map((id): [string, Entry] => [id, { draw: builtinDraw }])),
-  "open-meteo": { draw: new Map([["weather_forecast", (r: unknown) => openMeteoVisuals("weather_forecast", r)]]) },
+  "open-meteo": { draw: new Map(forecastTools.map((tool): [string, Drawer] => [tool, (r: unknown) => openMeteoVisuals(tool, r)])) },
   "web-search": { draw: new Map(searchTools.map((tool): [string, Drawer] => [tool, (r: unknown) => searchVisuals(tool, r)])), anyValue: true },
 };
 

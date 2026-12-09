@@ -53,8 +53,8 @@ Run `OpenDoo_<version>_x64-setup.exe` from the [latest release](https://github.c
 
 - **Windows 10 and 11, x64.** Installs to `C:\Program Files\OpenDoo`, data in `%LOCALAPPDATA%\app.opendoo.desktop`.
 - **SmartScreen** warns on first run (the installer isn't code-signed yet): More info, then Run anyway.
-- **Node.js** is needed by actions that use public MCP servers (24 or newer for the file actions). OpenDoo checks it.
-  Built-in tools need nothing extra.
+- **Nothing else to install.** Actions that use public MCP servers run on a pinned Node.js that OpenDoo downloads
+  into its own folder the first time; a Node.js already on the computer isn't used or changed.
 - **An AI.** The first screen helps you connect one.
 
 ## Building

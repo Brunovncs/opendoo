@@ -118,15 +118,21 @@ export function useAgentModels(id: AgentId): ModelList | null {
   return list;
 }
 
+/** `update`: atualiza uma cópia que já existe, em vez de instalar a primeira. */
 export type InstallState =
   | { phase: "idle" }
-  | { phase: "running"; event: InstallEvent | null }
+  | { phase: "running"; update: boolean; event: InstallEvent | null; cancelling: boolean }
   | { phase: "done"; version: string; updated: boolean }
-  | { phase: "failed"; error: string };
+  | { phase: "failed"; update: boolean; error: string };
+
+export type RemovalState = { removing: boolean; error: string | null };
 
 export function useAgentStatus(id: AgentId) {
   const [check, setCheck] = useState<{ checking: true; status: AgentStatus | null } | { checking: false; status: AgentStatus }>({ checking: true, status: null });
   const [install, setInstall] = useState<InstallState>({ phase: "idle" });
+  const [removal, setRemoval] = useState<RemovalState>({ removing: false, error: null });
+  // O estado do React chega um render depois: dois cliques seguidos começariam duas instalações.
+  const installing = useRef(false);
   // Respostas de uma conferência antiga (outro agente escolhido) não sobrescrevem a atual.
   const ticket = useRef(0);
 
@@ -157,35 +163,59 @@ export function useAgentStatus(id: AgentId) {
     };
   }, [load]);
 
-  const startInstall = useCallback(async () => {
-    setInstall({ phase: "running", event: null });
-    const onEvent = (event: InstallEvent) => setInstall({ phase: "running", event });
-    installs.set(installs.get() + 1);
-    try {
-      const outcome = await installAgent(id, onEvent);
-      setInstall({ phase: "done", version: outcome.version, updated: outcome.updated });
-      await refresh();
-    } catch (error) {
-      const text = errorText(error);
-      setInstall(isCancelled(text) ? { phase: "idle" } : { phase: "failed", error: friendlyError(text) });
-    } finally {
-      installs.set(installs.get() - 1);
-    }
-  }, [id, refresh]);
+  const startInstall = useCallback(
+    async (update = false) => {
+      if (installing.current) return;
+      installing.current = true;
+      setInstall({ phase: "running", update, event: null, cancelling: false });
+      const onEvent = (event: InstallEvent) => setInstall(current => (current.phase === "running" ? { ...current, event } : current));
+      installs.set(installs.get() + 1);
+      try {
+        const outcome = await installAgent(id, onEvent);
+        // Sai de "running" só com o status novo: antes dele o painel ainda ofereceria "Preparar".
+        await refresh();
+        setInstall({ phase: "done", version: outcome.version, updated: outcome.updated });
+      } catch (error) {
+        const text = errorText(error);
+        setInstall(isCancelled(text) ? { phase: "idle" } : { phase: "failed", update, error: friendlyError(text) });
+      } finally {
+        installing.current = false;
+        installs.set(installs.get() - 1);
+      }
+    },
+    [id, refresh],
+  );
 
   const cancelInstall = useCallback(() => {
-    void cancelAgentInstall(id).catch(() => undefined);
+    setInstall(current => (current.phase === "running" ? { ...current, cancelling: true } : current));
+    cancelAgentInstall(id).catch(() => setInstall(current => (current.phase === "running" ? { ...current, cancelling: false } : current)));
+  }, [id]);
+
+  const dismissInstallError = useCallback(() => {
+    setInstall(current => (current.phase === "failed" ? { phase: "idle" } : current));
+  }, []);
+
+  // Sem a tela que a acompanha, ninguém veria o fim nem poderia cancelar.
+  useEffect(() => {
+    const running = installing;
+    return () => {
+      if (running.current) void cancelAgentInstall(id).catch(() => undefined);
+    };
   }, [id]);
 
   /** Remove só a cópia do OpenDoo. */
   const uninstall = useCallback(async () => {
+    if (installing.current) return;
+    setRemoval({ removing: true, error: null });
+    let error: string | null = null;
     try {
       await uninstallAgent(id);
       setInstall({ phase: "idle" });
-    } catch (error) {
-      setInstall({ phase: "failed", error: friendlyError(error) });
+    } catch (failure) {
+      error = friendlyError(failure);
     }
     await refresh();
+    setRemoval({ removing: false, error });
   }, [id, refresh]);
 
   const login = useBrowserSignIn({
@@ -196,5 +226,18 @@ export function useAgentStatus(id: AgentId) {
   });
   const startSignIn = (api = false) => login.signIn(api);
 
-  return { status: check.status, checking: check.checking, refresh, signIn: login.state, startSignIn, cancelSignIn: login.cancel, install, startInstall, cancelInstall, uninstall };
+  return {
+    status: check.status,
+    checking: check.checking,
+    refresh,
+    signIn: login.state,
+    startSignIn,
+    cancelSignIn: login.cancel,
+    install,
+    startInstall,
+    cancelInstall,
+    dismissInstallError,
+    removal,
+    uninstall,
+  };
 }

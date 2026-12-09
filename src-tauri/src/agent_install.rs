@@ -33,15 +33,22 @@ const SPACE_MARGIN: u64 = 300 * 1024 * 1024;
 const MAX_DOWNLOAD: u64 = 800 * 1024 * 1024;
 const MAX_UNPACKED: u64 = 3 * 1024 * 1024 * 1024;
 /// Vale também depois de um redirecionamento (o GitHub manda para `*.githubusercontent.com`).
-const ALLOWED_HOSTS: &[&str] = &["registry.npmjs.org", "api.github.com", "github.com", "downloads.cursor.com"];
+const ALLOWED_HOSTS: &[&str] = &["registry.npmjs.org", "api.github.com", "github.com", "downloads.cursor.com", "nodejs.org"];
 const ALLOWED_HOST_SUFFIXES: &[&str] = &[".githubusercontent.com"];
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
+/// O que o OpenDoo usa por baixo, como o Node.js dos MCPs: fora de `agents`, que lista só agentes.
+static RUNTIME: OnceLock<PathBuf> = OnceLock::new();
 
 pub fn init(app: &AppHandle) {
     if let Ok(dir) = app.path().app_local_data_dir() {
         let _ = ROOT.set(dir.join("agents"));
+        let _ = RUNTIME.set(dir.join("runtime"));
     }
+}
+
+pub(crate) fn runtime_dir(name: &str) -> Option<PathBuf> {
+    Some(RUNTIME.get()?.join(name))
 }
 
 fn root() -> Result<&'static PathBuf, String> {
@@ -69,7 +76,10 @@ pub struct Managed {
 }
 
 pub fn managed(id: AgentId) -> Option<Managed> {
-    let base = ROOT.get()?.join(id.slug());
+    managed_at(&ROOT.get()?.join(id.slug()))
+}
+
+pub(crate) fn managed_at(base: &Path) -> Option<Managed> {
     let manifest: Manifest = serde_json::from_slice(&std::fs::read(base.join(MANIFEST)).ok()?).ok()?;
     if !is_relative_inside(&manifest.dir) || !is_relative_inside(&manifest.executable) || manifest.path_dirs.iter().any(|d| !is_relative_inside(d)) {
         return None;
@@ -84,13 +94,13 @@ fn is_relative_inside(path: &str) -> bool {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Arch {
+pub(crate) enum Arch {
     X64,
     Arm64,
 }
 
 impl Arch {
-    fn current() -> Result<Self, String> {
+    pub(crate) fn current() -> Result<Self, String> {
         if !cfg!(windows) {
             return Err(tr!(
                 "For now, OpenDoo can install agents only on Windows. Use the install command.",
@@ -138,7 +148,7 @@ enum Archive {
 }
 
 #[derive(Debug)]
-struct Artifact {
+pub(crate) struct Artifact {
     version: String,
     url: String,
     /// `None` só para quem não publica hash (Cursor): aí vale o HTTPS do domínio oficial.
@@ -151,7 +161,24 @@ struct Artifact {
     source: String,
 }
 
-fn client() -> Result<reqwest::Client, String> {
+impl Artifact {
+    /// Um zip de versão fixa, conferido pelo sha256 gravado no OpenDoo: não consulta nenhum servidor antes.
+    pub(crate) fn pinned_zip(version: &str, url: String, sha256: &str, size: u64, unpacked: u64, exe_names: &'static [&'static str], source: &str) -> Self {
+        Self {
+            version: version.to_owned(),
+            url,
+            expected: decode_hex(sha256).map(Expected::Sha256),
+            size: Some(size),
+            unpacked: Some(unpacked),
+            archive: Archive::Zip,
+            exe_names,
+            path_dirs: &[],
+            source: source.to_owned(),
+        }
+    }
+}
+
+pub(crate) fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(concat!("OpenDoo/", env!("CARGO_PKG_VERSION")))
         // Vale nos redirecionamentos; no Cursor, sem hash, o HTTPS é tudo o que confere o arquivo.
@@ -573,7 +600,7 @@ fn encode_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Debug)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "phase")]
 pub enum InstallEvent {
@@ -593,7 +620,7 @@ pub struct InstallOutcome {
     updated: bool,
 }
 
-type InstallCtl = CancelToken;
+pub(crate) type InstallCtl = CancelToken;
 
 const CANCELLED: &str = "cancelado";
 
@@ -670,16 +697,32 @@ async fn install(id: AgentId, ctl: &InstallCtl, emit: &impl Fn(InstallEvent)) ->
         return Ok(InstallOutcome { version: current.version, path: current.exe.display().to_string(), updated: false });
     }
 
+    let probe = move |exe: PathBuf, path: Vec<PathBuf>| async move { agents::probe_version(&exe, id, &path).await.is_some() };
+    let exe = install_artifact(&client, &root.join(id.slug()), &artifact, ctl, emit, probe).await?;
+    Ok(InstallOutcome { version: artifact.version, path: exe.display().to_string(), updated: true })
+}
+
+/// Baixa, confere, abre e testa numa pasta temporária; só o manifesto, no fim, passa a apontar para a cópia nova.
+pub(crate) async fn install_artifact<F>(
+    client: &reqwest::Client,
+    base: &Path,
+    artifact: &Artifact,
+    ctl: &InstallCtl,
+    emit: &impl Fn(InstallEvent),
+    probe: impl Fn(PathBuf, Vec<PathBuf>) -> F,
+) -> Result<PathBuf, String>
+where
+    F: Future<Output = bool>,
+{
     if artifact.size.is_some_and(|s| s > MAX_DOWNLOAD) {
         return Err(too_big());
     }
 
-    let base = root.join(id.slug());
     let staging = base.join(format!("{STAGING_PREFIX}{}", millis()));
-    prepare(&base, &staging, &artifact).await?;
+    prepare(base, &staging, artifact).await?;
     let _cleanup = RemoveOnDrop(staging.clone());
     let package = staging.join("pacote");
-    let digest = download(&client, &artifact, &package, ctl, emit).await?;
+    let digest = download(client, artifact, &package, ctl, emit).await?;
 
     emit(InstallEvent::Extracting);
     let files = staging.join("files");
@@ -688,13 +731,13 @@ async fn install(id: AgentId, ctl: &InstallCtl, emit: &impl Fn(InstallEvent)) ->
     check(ctl)?;
 
     // A pasta definitiva antes do teste: no Windows, renomear uma pasta logo depois de rodar algo dela pode falhar.
-    let placed = place(&base, &files, &artifact).await?;
+    let placed = place(base, &files, artifact).await?;
     let target_guard = RemoveOnDrop(placed.target.clone());
     let exe = placed.target.join(&placed.exe_rel);
 
     emit(InstallEvent::Checking);
     let check_path = placed.path_dirs.iter().map(|d| placed.target.join(d)).collect::<Vec<_>>();
-    if agents::probe_version(&exe, id, &check_path).await.is_none() {
+    if !probe(exe.clone(), check_path).await {
         return Err(tr!(
             "The downloaded program didn't open on this computer. If your antivirus warned about something, check it and try again.",
             "O programa baixado não abriu neste computador. Se o antivírus avisou algo, confira e tente de novo.",
@@ -713,10 +756,10 @@ async fn install(id: AgentId, ctl: &InstallCtl, emit: &impl Fn(InstallEvent)) ->
     };
     // O teste pode levar até 30 segundos: um cancelamento nesse meio não pode virar instalação.
     check(ctl)?;
-    commit(&base, &manifest).await?;
+    commit(base, &manifest).await?;
     target_guard.disarm();
-    remove_old_versions(base, placed.dir_name).await;
-    Ok(InstallOutcome { version: artifact.version, path: exe.display().to_string(), updated: true })
+    remove_old_versions(base.to_owned(), placed.dir_name).await;
+    Ok(exe)
 }
 
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
@@ -1125,11 +1168,29 @@ impl Drop for RemoveOnDrop {
         let dir = std::mem::take(&mut self.0);
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             let _ = std::fs::remove_dir_all(&dir);
+            prune_program_dir(&program_roots(), &dir);
             return;
         };
         let trash = dir.with_file_name(format!("{STAGING_PREFIX}lixo-{}", millis()));
         let doomed = if std::fs::rename(&dir, &trash).is_ok() { trash } else { dir };
-        drop(runtime.spawn_blocking(move || std::fs::remove_dir_all(doomed)));
+        drop(runtime.spawn_blocking(move || {
+            let _ = std::fs::remove_dir_all(&doomed);
+            prune_program_dir(&program_roots(), &doomed);
+        }));
+    }
+}
+
+fn program_roots() -> Vec<&'static Path> {
+    [&ROOT, &RUNTIME].into_iter().filter_map(|root| root.get().map(PathBuf::as_path)).collect()
+}
+
+/// Uma instalação cancelada ou que falhou não deixa nem a pasta do programa, se ela ficou vazia.
+/// Só a pasta de um programa logo abaixo de uma raiz: `remove_dir` recusa uma pasta com qualquer coisa dentro.
+fn prune_program_dir(roots: &[&Path], removed: &Path) {
+    if let Some(base) = removed.parent()
+        && base.parent().is_some_and(|parent| roots.contains(&parent))
+    {
+        let _ = std::fs::remove_dir(base);
     }
 }
 
@@ -1201,6 +1262,25 @@ mod tests {
         assert_eq!(inside(Path::new("/etc/passwd"), 0), None);
         assert_eq!(inside(Path::new("./dist-package/cursor-agent.cmd"), 0), Some(PathBuf::from("dist-package/cursor-agent.cmd")));
         assert!(is_relative_inside("2.1.0/claude.exe") && !is_relative_inside("../x") && !is_relative_inside(r"C:\x") && !is_relative_inside(""));
+    }
+
+    #[test]
+    fn prunes_only_an_empty_program_dir() {
+        let root = std::env::temp_dir().join(format!("opendoo-prune-{}", millis()));
+        let _cleanup = RemoveOnDrop(root.clone());
+        let (empty, kept, outside) = (root.join("copilot"), root.join("codex"), root.join("copilot").join("a").join(".staging-1"));
+        std::fs::create_dir_all(&empty).unwrap();
+        std::fs::create_dir_all(kept.join("1.0")).unwrap();
+
+        prune_program_dir(&[&root], &outside);
+        assert!(empty.is_dir(), "só a pasta do agente, nunca uma acima dela");
+        prune_program_dir(&[], &empty.join(".staging-1"));
+        assert!(empty.is_dir(), "sem a pasta do OpenDoo, nada é apagado");
+        prune_program_dir(&[&root], &kept.join(".staging-1"));
+        assert!(kept.join("1.0").is_dir(), "com uma versão dentro, fica");
+        prune_program_dir(&[Path::new("C:/outra"), &root], &empty.join(".staging-1"));
+        assert!(!empty.exists());
+        assert!(root.is_dir());
     }
 
     #[test]

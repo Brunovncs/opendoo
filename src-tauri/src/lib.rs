@@ -12,6 +12,7 @@ mod legacy;
 mod limits;
 mod local;
 mod mcp;
+mod node_runtime;
 mod opendoo_mcp;
 mod places;
 mod process;
@@ -116,6 +117,7 @@ pub fn run() {
         .manage(mcp::McpHub::default())
         .manage(agents::AgentHub::default())
         .manage(agent_install::Installs::default())
+        .manage(node_runtime::NodeRuntime::default())
         .setup(|app| {
             diagnostics::log_panics();
             cloud::init(&app.config().identifier);
@@ -162,6 +164,7 @@ pub fn run() {
             mcp::mcp_call,
             mcp::mcp_stop,
             mcp::mcp_running,
+            mcp::mcp_cached,
             agents::agents_scan,
             agents::sign_in::agent_status,
             agents::sign_in::agent_sign_in,
@@ -175,6 +178,7 @@ pub fn run() {
             agent_install::agent_install,
             agent_install::agent_install_cancel,
             agent_install::agent_uninstall,
+            node_runtime::node_prepare,
             diagnostics::diagnostics_report,
         ])
         .build(context)
@@ -285,7 +289,7 @@ mod tests {
         let args = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(super::cli_mode(&args(&[])), None);
         assert_eq!(super::cli_mode(&args(&["--minimized"])), None);
-        let npx = args(&["--npx", "-y", "pacote", "--mcp"]);
+        let npx = args(&["--npx", "--node", "C:/node", "-y", "pacote", "--mcp"]);
         assert_eq!(super::cli_mode(&npx), Some(super::CliMode::Npx(&npx[1..])));
         let mcp = args(&["--mcp", "pc", "--read-only", "--lang", "es"]);
         assert_eq!(super::cli_mode(&mcp), Some(super::CliMode::Mcp { group: "pc", read_only: true, lang: Some("es") }));

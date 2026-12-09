@@ -796,8 +796,8 @@ struct McpLaunch {
 async fn mcp_servers(app: &AppHandle, specs: &[McpSpec]) -> Result<Vec<McpLaunch>, String> {
     let mut servers = Vec::new();
     for spec in specs {
-        let package = match spec.launch().map_err(|e| format!("{e} (MCP {})", spec.id))? {
-            mcp::Launch::Package { package, .. } => package,
+        let (package, node) = match spec.launch().map_err(|e| format!("{e} (MCP {})", spec.id))? {
+            mcp::Launch::Package { package, node } => (package, mcp::package_node(app, node).await?),
             mcp::Launch::Builtin { group } => {
                 let (exe, args) = mcp::builtin_command(group, &spec.args)?;
                 let env = spec.env.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
@@ -807,7 +807,7 @@ async fn mcp_servers(app: &AppHandle, specs: &[McpSpec]) -> Result<Vec<McpLaunch
         };
         let (cache, data, _) = mcp::dirs(app, &spec.id).await?;
         let folders = mcp::Folders::of(data);
-        let (command, args) = mcp::npx_command(package, spec.args.iter().map(|a| mcp::expand(a, &folders)))?;
+        let (command, args) = mcp::npx_command(&node, package, spec.args.iter().map(|a| mcp::expand(a, &folders)))?;
         let mut env: Vec<(String, String)> = spec.env.iter().map(|(k, v)| (k.clone(), mcp::expand(v, &folders))).collect();
         env.extend(mcp::npm_env(&cache).map(|(k, v)| (k.to_owned(), v)));
         servers.push(McpLaunch { id: spec.id.clone(), command, args, env, builtin: None });
@@ -1031,7 +1031,7 @@ mod tests {
             McpLaunch {
                 id: "agenticdisk".into(),
                 command: r#"C:\Program Files\OpenDoo\opendoo.exe"#.into(),
-                args: vec!["--npx".into(), "-y".into(), "agenticdisk".into()],
+                args: vec!["--npx".into(), "--node".into(), "C:/node".into(), "-y".into(), "agenticdisk".into()],
                 env: vec![("AGENTICDISK_HOME".into(), r"C:\Users\Ana\data".into())],
                 builtin: None,
             },
