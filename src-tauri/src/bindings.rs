@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use ts_rs::{Config, TS};
 
-use crate::{agent_install, agents, cloud, hardware, limits, local, mcp, opendoo_mcp, runs};
+use crate::{agent_install, agents, cloud, hardware, limits, local, mcp, opendoo_mcp, runs, usage};
 
 fn out_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/bindings")
@@ -28,6 +28,8 @@ fn export_types() {
         cloud::Credits::export_all,
         cloud::CloudModel::export_all,
         cloud::CloudChatRequest::export_all,
+        usage::UsageSettings::export_all,
+        usage::ProblemReport::export_all,
         cloud::PublicPrice::export_all,
         local::Probe::export_all,
         local::LoadResult::export_all,

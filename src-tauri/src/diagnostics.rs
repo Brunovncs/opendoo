@@ -106,20 +106,33 @@ fn last_lines(path: &Path, n: usize) -> Vec<String> {
 
 #[tauri::command]
 pub async fn diagnostics_report(app: AppHandle, hub: State<'_, AgentHub>) -> Result<String, String> {
+    Ok(report(&app, &hub).await)
+}
+
+/// What "Copy diagnostics" copies and a problem report may carry (`usage.rs`): already redacted.
+pub async fn report(app: &AppHandle, hub: &AgentHub) -> String {
     let mut out = vec![
         format!("OpenDoo {} ({})", app.package_info().version, app.config().identifier),
-        format!("{}: {}", tr!("Generated", "Gerado", "Generado"), utc_stamp(SystemTime::now())),
+        format!("{}: {}", tr!("Generated", "Gerado", "Generado", "Généré", "生成时间", "作成日時"), utc_stamp(SystemTime::now())),
         format!(
             "Windows: {} ({} {})",
             sysinfo::System::long_os_version().unwrap_or_default(),
-            tr!("build", "build", "compilación"),
+            tr!("build", "build", "compilación", "build", "内部版本", "ビルド"),
             sysinfo::System::kernel_version().unwrap_or_default()
         ),
-        format!("{}: {}", tr!("Language", "Idioma", "Idioma"), crate::i18n::code()),
+        format!("{}: {}", tr!("Language", "Idioma", "Idioma", "Langue", "语言", "言語"), crate::i18n::code()),
         String::new(),
-        tr!("AIs on this computer:", "IAs neste computador:", "IA en esta computadora:").to_owned(),
+        tr!(
+            "AIs on this computer:",
+            "IAs neste computador:",
+            "IA en esta computadora:",
+            "IA sur cet ordinateur :",
+            "这台电脑上的 AI：",
+            "このコンピューターの AI："
+        )
+        .to_owned(),
     ];
-    for found in crate::agents::scan(&hub).await {
+    for found in crate::agents::scan(hub).await {
         out.push(found.summary());
     }
     out.push(String::new());
@@ -128,10 +141,13 @@ pub async fn diagnostics_report(app: AppHandle, hub: State<'_, AgentHub>) -> Res
     out.push(tr!(
         format!("Last {} log lines:", lines.len()),
         format!("Últimas {} linhas do log:", lines.len()),
-        format!("Últimas {} líneas del log:", lines.len())
+        format!("Últimas {} líneas del log:", lines.len()),
+        format!("{} dernières lignes du journal :", lines.len()),
+        format!("日志的最后 {} 行：", lines.len()),
+        format!("ログの最後の {} 行：", lines.len())
     ));
     out.extend(lines);
-    Ok(redact(&out.join("\n")))
+    redact(&out.join("\n"))
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useRef, type ReactNode } from "react";
+import { memo, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Bot, Brain, Check, CircleAlert, CircleDashed, CircleMinus, Eye, Globe, LoaderCircle, ShieldCheck, X } from "@keyline-icons/react";
 import { desktop, diagnosticsReport, openLink } from "@/agent/bridge";
 import { answerApproval, answerInput, type InputAnswer } from "@/agent/control";
@@ -18,6 +18,7 @@ import { actionById, mcps } from "@/data/catalog";
 import { withoutProposal } from "@/agent/proposal";
 import { lang, locale, texts } from "@/i18n";
 import { useCommands } from "@/state/commands";
+import { ReportDialog } from "./ReportDialog";
 import { useStoreSelector } from "@/state/context";
 import { canResume } from "@/state/runMachine";
 import type { ErrorFix, LimitCta, Run, RunMessage, ToolTrace } from "@/state/types";
@@ -67,6 +68,7 @@ const t = texts({
     reference: (code: string) => `Error reference: ${code}`,
     copyDiagnostics: "Copy diagnostics",
     diagnosticsNote: "The diagnostics only go to your clipboard: nothing leaves your computer unless you paste it somewhere.",
+    reportProblem: "Report this problem",
   },
   "pt-BR": {
     conversation: "Conversa com o agente",
@@ -100,6 +102,7 @@ const t = texts({
     reference: (code: string) => `Referência do erro: ${code}`,
     copyDiagnostics: "Copiar diagnóstico",
     diagnosticsNote: "O diagnóstico vai só para a área de transferência: nada sai do computador, a não ser que você cole em algum lugar.",
+    reportProblem: "Relatar este problema",
   },
   es: {
     conversation: "Conversación con el agente",
@@ -133,11 +136,114 @@ const t = texts({
     reference: (code: string) => `Referencia del error: ${code}`,
     copyDiagnostics: "Copiar diagnóstico",
     diagnosticsNote: "El diagnóstico solo va al portapapeles: nada sale de tu computadora a menos que lo pegues en algún lugar.",
+    reportProblem: "Informar este problema",
+  },
+  fr: {
+    conversation: "Conversation avec l'agent",
+    agent: "Agent",
+    actionInstructions: "Instructions de l'action",
+    approvalRole: "demande de confirmation",
+    allow: "Autoriser",
+    allowSame: "Autoriser les suivantes identiques",
+    allowAll: "Tout autoriser",
+    readOnly: "Regarde seulement",
+    deny: "Refuser",
+    sameHint: (label: string) => `Demandes identiques ici : ${label}. Tout le reste demande toujours votre confirmation.`,
+    allHint: "« Tout autoriser » ne vaut que pour cette conversation.",
+    allowed: "Vous avez autorisé",
+    denied: "Vous avez refusé",
+    thinking: "Réflexion",
+    reasoning: "Raisonnement",
+    notAllowed: "(non autorisé)",
+    running: "En cours",
+    waiting: "En attente",
+    failed: "Échec",
+    stopped: "Interrompu",
+    done: "Terminé",
+    request: "Ce que le modèle a demandé",
+    result: "Ce qui est revenu",
+    searched: (n: number) => (n === 1 ? "A cherché sur le web 1 fois" : `A cherché sur le web ${n} fois`),
+    searching: (n: number) => `Recherche sur le web (${n})`,
+    noAnswer: "n'a pas répondu",
+    failedPlain: "n'a pas marché",
+    fix: (label: FixLabel) => ({ retry: "Réessayer", reconnect: "Se reconnecter", otherModel: "Choisir un autre modèle", otherAi: "Utiliser une autre IA", settings: "Ouvrir les paramètres", credits: "Ajouter des crédits" })[label],
+    reference: (code: string) => `Référence de l'erreur : ${code}`,
+    copyDiagnostics: "Copier le diagnostic",
+    diagnosticsNote: "Le diagnostic va seulement dans le presse-papiers : rien ne quitte votre ordinateur, sauf si vous le collez quelque part.",
+    reportProblem: "Signaler ce problème",
+  },
+  "zh-CN": {
+    conversation: "与智能体的对话",
+    agent: "智能体",
+    actionInstructions: "操作说明",
+    approvalRole: "确认请求",
+    allow: "允许",
+    allowSame: "以后相同的都允许",
+    allowAll: "全部允许",
+    readOnly: "只查看",
+    deny: "不允许",
+    sameHint: (label: string) => `这里的相同请求：${label}。其他请求仍会征求你的确认。`,
+    allHint: "“全部允许”只对这次对话有效。",
+    allowed: "你已允许",
+    denied: "你没有允许",
+    thinking: "思考中",
+    reasoning: "推理过程",
+    notAllowed: "（未允许）",
+    running: "进行中",
+    waiting: "等待中",
+    failed: "失败",
+    stopped: "已中断",
+    done: "完成",
+    request: "模型的请求",
+    result: "返回的结果",
+    searched: (n: number) => `搜索了网页 ${n} 次`,
+    searching: (n: number) => `正在搜索网页（${n}）`,
+    noAnswer: "没有响应",
+    failedPlain: "没有成功",
+    fix: (label: FixLabel) => ({ retry: "重试", reconnect: "重新连接", otherModel: "换个模型", otherAi: "换个 AI", settings: "打开设置", credits: "充值额度" })[label],
+    reference: (code: string) => `错误编号：${code}`,
+    copyDiagnostics: "复制诊断信息",
+    diagnosticsNote: "诊断信息只会复制到剪贴板：除非你把它粘贴到别处，否则什么都不会离开你的电脑。",
+    reportProblem: "报告这个问题",
+  },
+  ja: {
+    conversation: "エージェントとの会話",
+    agent: "エージェント",
+    actionInstructions: "アクションの指示",
+    approvalRole: "確認のリクエスト",
+    allow: "許可",
+    allowSame: "同じものは次から許可",
+    allowAll: "すべて許可",
+    readOnly: "見るだけ",
+    deny: "許可しない",
+    sameHint: (label: string) => `ここでの同じリクエスト：${label}。それ以外は引き続き確認を求めます。`,
+    allHint: "「すべて許可」はこの会話だけに有効です。",
+    allowed: "許可しました",
+    denied: "許可しませんでした",
+    thinking: "考え中",
+    reasoning: "推論",
+    notAllowed: "（許可なし）",
+    running: "実行中",
+    waiting: "待機中",
+    failed: "失敗",
+    stopped: "中断",
+    done: "完了",
+    request: "モデルのリクエスト",
+    result: "返ってきた結果",
+    searched: (n: number) => `Webを${n}回検索しました`,
+    searching: (n: number) => `Webを検索中（${n}）`,
+    noAnswer: "応答がありません",
+    failedPlain: "うまくいきませんでした",
+    fix: (label: FixLabel) => ({ retry: "もう一度", reconnect: "再接続", otherModel: "別のモデルを選ぶ", otherAi: "別のAIを使う", settings: "設定を開く", credits: "クレジットを追加" })[label],
+    reference: (code: string) => `エラー参照：${code}`,
+    copyDiagnostics: "診断情報をコピー",
+    diagnosticsNote: "診断情報はクリップボードにコピーされるだけです。どこかに貼り付けない限り、PCの外には出ません。",
+    reportProblem: "この問題を報告",
   },
 });
 
 /** Em qualquer idioma: a execução pode ter sido gravada em outro. */
-const notAllowedSuffixes = ["(não permitido)", "(not allowed)", "(no permitido)"];
+const notAllowedSuffixes = ["(não permitido)", "(not allowed)", "(no permitido)", "(non autorisé)", "（未允许）", "（許可なし）"];
 
 export function Transcript({ run }: { run: Run }) {
   return (
@@ -176,9 +282,14 @@ const internal = (m: RunMessage) =>
 const narrationStart =
   /^(?:(?:agora|primeiro|antes|depois|em seguida|então|certo|ok|beleza|perfeito|ótimo|now|first|next|then|okay|alright|great|ahora|primero|luego|después|entonces|bien|vale|perfecto|genial)[,!.]?\s+)?(?:vou|irei|deixa eu|deixe-me|deixe eu|vamos|estou indo|let me|let's|i'll|i will|i'm going to|voy a|déjame)\b/i;
 
+const narrationStartFr = /^(?:(?:maintenant|d'abord|ensuite|puis|alors|bon|ok|d'accord|parfait|très bien|super)[,!.]?\s+)?(?:je vais|laissez-moi|laisse-moi|allons|on va)\b/i;
+
+/** Sem \b: em chinês e japonês não há fronteira de palavra. */
+const narrationStartCjk = /^(?:(?:现在|首先|接下来|然后|好的|好)[，,！!。]?\s*)?(?:我来|我先|我将|我会|让我|我要|我去)|^(?:(?:まず|次に|では|それでは|さて|続いて)[、,]?\s*)?[^。\n]{0,60}(?:します|しましょう|してみます|いたします)[。.]?$/;
+
 const isNarration = (text: string) => {
   const line = text.trim();
-  return line.length < 180 && !line.includes("\n") && narrationStart.test(line);
+  return line.length < 180 && !line.includes("\n") && (narrationStart.test(line) || narrationStartFr.test(line) || narrationStartCjk.test(line));
 };
 
 /** Modelos locais narram mesmo instruídos a não narrar; a última mensagem sempre fica. */
@@ -236,6 +347,10 @@ function ErrorView({ message, runId }: { message: Extract<RunMessage, { kind: "e
     const run = state.runs.find(r => r.id === runId);
     return Boolean(run && canResume(run.status) && run.messages.at(-1)?.id === message.id);
   });
+  const actionId = useStoreSelector(state => state.runs.find(r => r.id === runId)?.actionId ?? null);
+  const title = useStoreSelector(state => state.runs.find(r => r.id === runId)?.title ?? "");
+  const about = title ? { id: actionId ?? title, name: title } : undefined;
+  const [reporting, setReporting] = useState(false);
   const { retryRun } = useCommands();
   const diagnostics = desktop ? diagnosticsReport : null;
   const fix = message.fix;
@@ -253,11 +368,17 @@ function ErrorView({ message, runId }: { message: Extract<RunMessage, { kind: "e
       <Alert tone="danger" title={message.title}>
         {message.detail}
       </Alert>
-      {last && fixLabel && (
-        <div>
-          <Button onClick={apply}>{fixLabel}</Button>
+      {((last && fixLabel) || desktop) && (
+        <div className={styles.errorActions}>
+          {last && fixLabel && <Button onClick={apply}>{fixLabel}</Button>}
+          {desktop && (
+            <Button variant="ghost" onClick={() => setReporting(true)}>
+              {s.reportProblem}
+            </Button>
+          )}
         </div>
       )}
+      {desktop && <ReportDialog open={reporting} onClose={() => setReporting(false)} about={about} />}
       {(message.reference || diagnostics) && (
         <TechDetails>
           {message.reference && <pre className={styles.approvalTech}>{s.reference(message.reference)}</pre>}
@@ -400,7 +521,7 @@ function approvalItemParts(label: string): { title: string; effect?: string; tag
     tags.push(tag.trim());
     return "";
   }).trim();
-  const [, title, effect] = /^([^:]{3,70}?):\s+(.+)$/.exec(text) ?? [];
+  const [, title, effect] = /^([^:]{3,70}?):\s+(.+)$/.exec(text) ?? /^([^:：]{2,40}?)：\s*(.+)$/.exec(text) ?? [];
   if (title && effect && !/[\\/]/.test(title)) return { title, effect, tags };
   return { title: text || label, tags };
 }

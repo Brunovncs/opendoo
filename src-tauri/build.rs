@@ -37,6 +37,10 @@ const COMMANDS: &[&str] = &[
     "open_link",
     "file_show",
     "diagnostics_report",
+    "usage_settings",
+    "usage_set",
+    "usage_note_run",
+    "usage_report",
     "public_prices",
 ];
 

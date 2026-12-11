@@ -5,7 +5,7 @@ import { tr } from "@/i18n";
 export function ModePicker({ value, onChange }: { value: ExecMode; onChange: (mode: ExecMode) => void }) {
   return (
     <RadioCards
-      aria-label={tr("Your AI", "Sua IA", "Tu IA")}
+      aria-label={tr({ en: "Your AI", "pt-BR": "Sua IA", es: "Tu IA", fr: "Votre IA", "zh-CN": "你的 AI", ja: "あなたの AI" })}
       layout="list"
       value={value}
       onValueChange={v => onChange(v as ExecMode)}

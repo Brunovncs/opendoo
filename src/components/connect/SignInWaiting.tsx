@@ -9,6 +9,9 @@ const t = texts({
   en: { openAgain: "Open again", cancel: "Cancel" },
   "pt-BR": { openAgain: "Abrir de novo", cancel: "Cancelar" },
   es: { openAgain: "Abrir de nuevo", cancel: "Cancelar" },
+  fr: { openAgain: "Rouvrir", cancel: "Annuler" },
+  "zh-CN": { openAgain: "重新打开", cancel: "取消" },
+  ja: { openAgain: "もう一度開く", cancel: "キャンセル" },
 });
 
 export function SignInWaiting({ text, url, onCancel, size, className, textClassName }: { text: string; url?: string; onCancel: () => void; size?: "sm"; className?: string; textClassName?: string }) {

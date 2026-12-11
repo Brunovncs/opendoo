@@ -4,11 +4,12 @@ import { loadCatalogText } from "@/data/catalog-text";
 import { setLang } from "@/i18n";
 import { applyCatalogLanguage } from "@/i18n/catalog";
 
-const catalogText = { en: await loadCatalogText("en"), es: await loadCatalogText("es") };
+const translated = ["en", "es", "fr", "zh-CN", "ja"] as const;
+const catalogText = Object.fromEntries(await Promise.all(translated.map(async l => [l, await loadCatalogText(l)] as const))) as Record<(typeof translated)[number], Awaited<ReturnType<typeof loadCatalogText>>>;
 
 const pt = new Map(actions.map(a => [a.id, { steps: a.steps.length, can: a.can.length, never: a.never.length, input: a.input }]));
 
-describe.each(["en", "es"] as const)("catálogo em %s", lang => {
+describe.each(translated)("catálogo em %s", lang => {
   const text = catalogText[lang];
 
   it("traduz todas as categorias e a caixa de senha", () => {

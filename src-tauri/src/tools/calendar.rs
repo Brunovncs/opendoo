@@ -171,35 +171,67 @@ fn open(path: &std::path::Path) -> Result<String, String> {
         let app = ics_app().ok_or(tr!(
             "no calendar app is set up to open .ics files on this computer",
             "nenhum app de calendário está configurado para abrir arquivos .ics neste computador",
-            "ninguna app de calendario está configurada para abrir archivos .ics en esta computadora"
+            "ninguna app de calendario está configurada para abrir archivos .ics en esta computadora",
+            "aucune app de calendrier n'est configurée pour ouvrir les fichiers .ics sur cet ordinateur",
+            "这台电脑上没有设置用来打开 .ics 文件的日历 App",
+            "このコンピューターには .ics ファイルを開くカレンダー アプリが設定されていません"
         ))?;
         crate::shell::explorer(path, false).map_err(|e| {
-            tr!(format!("Windows didn't open the file: {e}"), format!("o Windows não abriu o arquivo: {e}"), format!("Windows no abrió el archivo: {e}"))
+            tr!(
+                format!("Windows didn't open the file: {e}"),
+                format!("o Windows não abriu o arquivo: {e}"),
+                format!("Windows no abrió el archivo: {e}"),
+                format!("Windows n'a pas ouvert le fichier : {e}"),
+                format!("Windows 没有打开该文件：{e}"),
+                format!("Windows でファイルを開けませんでした：{e}")
+            )
         })?;
         Ok(app)
     }
     #[cfg(not(windows))]
     {
         let _ = path;
-        Err(tr!("only available on Windows in this version", "disponível só no Windows nesta versão", "disponible solo en Windows en esta versión").into())
+        Err(tr!(
+            "only available on Windows in this version",
+            "disponível só no Windows nesta versão",
+            "disponible solo en Windows en esta versión",
+            "disponible uniquement sous Windows dans cette version",
+            "此版本仅支持 Windows",
+            "このバージョンでは Windows でのみ利用できます"
+        )
+        .into())
     }
 }
 
 pub fn reminder(args: &Value) -> Result<Value, String> {
     let title = arg_str(args, "titulo")?;
     if title.chars().count() > 200 {
-        return Err(tr!("The title is longer than 200 characters.", "O título passou de 200 caracteres.", "El título supera los 200 caracteres.").into());
+        return Err(tr!(
+            "The title is longer than 200 characters.",
+            "O título passou de 200 caracteres.",
+            "El título supera los 200 caracteres.",
+            "Le titre dépasse 200 caractères.",
+            "标题超过了 200 个字符。",
+            "タイトルが 200 文字を超えています。"
+        )
+        .into());
     }
     let date = parse_date(arg_str(args, "data")?).ok_or(tr!(
         "The date must be in the YYYY-MM-DD format and exist on the calendar (e.g. 2026-12-10).",
         "A data precisa estar no formato AAAA-MM-DD e existir no calendário (ex.: 2026-12-10).",
-        "La fecha debe estar en el formato AAAA-MM-DD y existir en el calendario (ej.: 2026-12-10)."
+        "La fecha debe estar en el formato AAAA-MM-DD y existir en el calendario (ej.: 2026-12-10).",
+        "La date doit être au format AAAA-MM-JJ et exister dans le calendrier (ex. : 2026-12-10).",
+        "日期必须是 YYYY-MM-DD 格式，并且是日历上存在的日期（例如 2026-12-10）。",
+        "日付は YYYY-MM-DD 形式で、カレンダーに存在する日付にしてください（例：2026-12-10）。"
     ))?;
     let time = match args["hora"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
         Some(t) => Some(parse_time(t).ok_or(tr!(
             "The time must be in the HH:MM format (e.g. 09:30).",
             "A hora precisa estar no formato HH:MM (ex.: 09:30).",
-            "La hora debe estar en el formato HH:MM (ej.: 09:30)."
+            "La hora debe estar en el formato HH:MM (ej.: 09:30).",
+            "L'heure doit être au format HH:MM (ex. : 09:30).",
+            "时间必须是 HH:MM 格式（例如 09:30）。",
+            "時刻は HH:MM 形式にしてください（例：09:30）。"
         ))?),
         None => None,
     };
@@ -209,7 +241,10 @@ pub fn reminder(args: &Value) -> Result<Value, String> {
             return Err(tr!(
                 format!("\"repetir\" accepts semanal, mensal or anual, not \"{other}\"."),
                 format!("\"repetir\" aceita semanal, mensal ou anual, não \"{other}\"."),
-                format!("\"repetir\" acepta semanal, mensal o anual, no \"{other}\".")
+                format!("\"repetir\" acepta semanal, mensal o anual, no \"{other}\"."),
+                format!("\"repetir\" accepte semanal, mensal ou anual, pas \"{other}\"."),
+                format!("\"repetir\" 只接受 semanal、mensal 或 anual，不接受 \"{other}\"。"),
+                format!("\"repetir\" に指定できるのは semanal、mensal、anual で、\"{other}\" は使えません。")
             ));
         }
         None => None,
@@ -219,7 +254,10 @@ pub fn reminder(args: &Value) -> Result<Value, String> {
         v => Some(v.as_u64().filter(|d| *d <= 365).ok_or(tr!(
             "\"aviso_dias\" is a number from 0 to 365.",
             "\"aviso_dias\" é um número de 0 a 365.",
-            "\"aviso_dias\" es un número de 0 a 365."
+            "\"aviso_dias\" es un número de 0 a 365.",
+            "\"aviso_dias\" est un nombre de 0 à 365.",
+            "\"aviso_dias\" 是 0 到 365 之间的数字。",
+            "\"aviso_dias\" は 0 から 365 までの数値です。"
         ))? as u32),
     };
     let description = args["descricao"].as_str().map(str::trim).filter(|s| !s.is_empty());
@@ -227,7 +265,10 @@ pub fn reminder(args: &Value) -> Result<Value, String> {
         return Err(tr!(
             "The description is longer than 2000 characters.",
             "A descrição passou de 2000 caracteres.",
-            "La descripción supera los 2000 caracteres."
+            "La descripción supera los 2000 caracteres.",
+            "La description dépasse 2000 caractères.",
+            "描述超过了 2000 个字符。",
+            "説明が 2000 文字を超えています。"
         )
         .into());
     }
@@ -236,7 +277,14 @@ pub fn reminder(args: &Value) -> Result<Value, String> {
     let folder: PathBuf = super::known(super::Folder::Documents).join("OpenDoo").join("Lembretes");
     std::fs::create_dir_all(&folder).map_err(|e| {
         let folder = tidy(&folder);
-        tr!(format!("Couldn't create {folder}: {e}"), format!("Não consegui criar {folder}: {e}"), format!("No pude crear {folder}: {e}"))
+        tr!(
+            format!("Couldn't create {folder}: {e}"),
+            format!("Não consegui criar {folder}: {e}"),
+            format!("No pude crear {folder}: {e}"),
+            format!("Impossible de créer {folder} : {e}"),
+            format!("无法创建 {folder}：{e}"),
+            format!("{folder} を作成できませんでした：{e}")
+        )
     })?;
     let base = slug(date, title);
     let path = std::iter::once(folder.join(format!("{base}.ics")))
@@ -245,12 +293,22 @@ pub fn reminder(args: &Value) -> Result<Value, String> {
         .ok_or(tr!(
             "There are already too many reminders with this name.",
             "Já existem lembretes demais com este nome.",
-            "Ya hay demasiados recordatorios con este nombre."
+            "Ya hay demasiados recordatorios con este nombre.",
+            "Il y a déjà trop de rappels portant ce nom.",
+            "同名的提醒已经太多了。",
+            "この名前のリマインダーがすでに多すぎます。"
         ))?;
     let now = SystemTime::now();
     let uid = format!("{}-{}@opendoo", now.duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0), std::process::id());
     std::fs::write(&path, ics(&reminder, &uid, now)).map_err(|e| {
-        tr!(format!("Couldn't save the reminder: {e}"), format!("Não consegui salvar o lembrete: {e}"), format!("No pude guardar el recordatorio: {e}"))
+        tr!(
+            format!("Couldn't save the reminder: {e}"),
+            format!("Não consegui salvar o lembrete: {e}"),
+            format!("No pude guardar el recordatorio: {e}"),
+            format!("Impossible d'enregistrer le rappel : {e}"),
+            format!("无法保存提醒：{e}"),
+            format!("リマインダーを保存できませんでした：{e}")
+        )
     })?;
     let opened = if args["abrir"].as_bool().unwrap_or(true) { Some(open(&path)) } else { None };
 
@@ -259,25 +317,44 @@ pub fn reminder(args: &Value) -> Result<Value, String> {
         Some((h, min)) => tr!(
             format!("{y}-{m:02}-{d:02} at {h:02}:{min:02}"),
             format!("{d:02}/{m:02}/{y} às {h:02}:{min:02}"),
-            format!("{d:02}/{m:02}/{y} a las {h:02}:{min:02}")
+            format!("{d:02}/{m:02}/{y} a las {h:02}:{min:02}"),
+            format!("{d:02}/{m:02}/{y} à {h:02}:{min:02}"),
+            format!("{y}年{m}月{d}日 {h:02}:{min:02}"),
+            format!("{y}年{m}月{d}日 {h:02}:{min:02}")
         ),
-        None => tr!(format!("{y}-{m:02}-{d:02} (all day)"), format!("{d:02}/{m:02}/{y} (o dia todo)"), format!("{d:02}/{m:02}/{y} (todo el día)")),
+        None => tr!(
+            format!("{y}-{m:02}-{d:02} (all day)"),
+            format!("{d:02}/{m:02}/{y} (o dia todo)"),
+            format!("{d:02}/{m:02}/{y} (todo el día)"),
+            format!("{d:02}/{m:02}/{y} (toute la journée)"),
+            format!("{y}年{m}月{d}日（全天）"),
+            format!("{y}年{m}月{d}日（終日）")
+        ),
     };
     let saved = tr!(
         "The .ics file was saved; open it to import it into your calendar (Outlook, Google Calendar, Windows Calendar).",
         "O arquivo .ics foi salvo; abra-o para importar no seu calendário (Outlook, Google Agenda, Calendário do Windows).",
-        "El archivo .ics se guardó; ábrelo para importarlo en tu calendario (Outlook, Google Calendar, Calendario de Windows)."
+        "El archivo .ics se guardó; ábrelo para importarlo en tu calendario (Outlook, Google Calendar, Calendario de Windows).",
+        "Le fichier .ics a été enregistré ; ouvrez-le pour l'importer dans votre calendrier (Outlook, Google Agenda, Calendrier Windows).",
+        "已保存 .ics 文件；打开它即可导入你的日历（Outlook、Google 日历、Windows 日历）。",
+        ".ics ファイルを保存しました。開くとカレンダー（Outlook、Google カレンダー、Windows カレンダー）に取り込めます。"
     );
     let note = match &opened {
         Some(Ok(app)) => tr!(
             format!("I asked Windows to open the reminder in {app}. To keep it, you need to confirm it there."),
             format!("Pedi ao Windows para abrir o lembrete no {app}. Para ficar salvo, é preciso confirmar por lá."),
-            format!("Le pedí a Windows que abriera el recordatorio en {app}. Para que quede guardado, tienes que confirmarlo allí.")
+            format!("Le pedí a Windows que abriera el recordatorio en {app}. Para que quede guardado, tienes que confirmarlo allí."),
+            format!("J'ai demandé à Windows d'ouvrir le rappel dans {app}. Pour le garder, vous devez le confirmer là-bas."),
+            format!("我已请 Windows 在 {app} 中打开这个提醒。要保存它，需要在那里确认。"),
+            format!("{app} でリマインダーを開くよう Windows に頼みました。保存するには、そちらで確定してください。")
         ),
         Some(Err(why)) => tr!(
             format!("I didn't open it in the calendar: {why}. {saved}"),
             format!("Não abri no calendário: {why}. {saved}"),
-            format!("No lo abrí en el calendario: {why}. {saved}")
+            format!("No lo abrí en el calendario: {why}. {saved}"),
+            format!("Je ne l'ai pas ouvert dans le calendrier : {why}. {saved}"),
+            format!("我没有在日历中打开它：{why}。{saved}"),
+            format!("カレンダーでは開きませんでした：{why}。{saved}")
         ),
         None => saved.to_owned(),
     };

@@ -13,6 +13,9 @@ const t = texts({
   en: { verified: "Verified", added: "Added", add: "Add" },
   "pt-BR": { verified: "Verificado", added: "Adicionada", add: "Adicionar" },
   es: { verified: "Verificado", added: "Agregada", add: "Agregar" },
+  fr: { verified: "Vérifié", added: "Ajoutée", add: "Ajouter" },
+  "zh-CN": { verified: "已验证", added: "已添加", add: "添加" },
+  ja: { verified: "確認済み", added: "追加済み", add: "追加" },
 });
 
 export const ActionCard = memo(function ActionCard({ action }: { action: Action }) {

@@ -43,6 +43,33 @@ const t = texts({
     title: "Conecta la IA que ya usas.",
     lead: "Resuelve tareas en tu computadora.",
   },
+  fr: {
+    notNow: "Pas maintenant",
+    ready: "Tout est prêt.",
+    readyLead: "Et si on faisait un premier test ? Il ne fait que regarder l'ordinateur, et rien ne change sans votre accord.",
+    tryNow: "Découvrir",
+    goHome: "Aller à l'accueil",
+    title: "Connectez l'IA que vous utilisez déjà.",
+    lead: "Elle règle des tâches sur votre ordinateur.",
+  },
+  "zh-CN": {
+    notNow: "以后再说",
+    ready: "一切就绪。",
+    readyLead: "先来做个测试？它只查看电脑，没有你的同意什么都不会改。",
+    tryNow: "马上看看",
+    goHome: "前往首页",
+    title: "连接你已经在用的 AI。",
+    lead: "它会在你的电脑上处理任务。",
+  },
+  ja: {
+    notNow: "今はしない",
+    ready: "準備完了です。",
+    readyLead: "まずはテストしてみませんか？PCを見るだけで、あなたの許可なしには何も変わりません。",
+    tryNow: "今すぐ調べる",
+    goHome: "ホームへ",
+    title: "すでに使っているAIをつなぎましょう。",
+    lead: "AIがPC上の作業をこなします。",
+  },
 });
 
 const firstAction = actionById.get("analisar-pc");

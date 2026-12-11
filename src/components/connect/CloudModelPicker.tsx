@@ -43,6 +43,36 @@ const t = texts({
     chooseModel: "Elige un modelo",
     modelDetail: "Solo aparecen los que usan herramientas, que las acciones necesitan.",
   },
+  fr: {
+    perMillion: (input: string, output: string) => ` · ${input} / ${output} par million de tokens`,
+    loadingModels: "Recherche des modèles…",
+    modelsFailed: "Impossible de lister les modèles",
+    searchModel: "Chercher un modèle",
+    searchPlaceholder: "Ex. : claude, gpt, gemini, qwen",
+    model: "Modèle",
+    chooseModel: "Choisissez un modèle",
+    modelDetail: "Seuls les modèles qui utilisent des outils apparaissent, car les actions en ont besoin.",
+  },
+  "zh-CN": {
+    perMillion: (input: string, output: string) => ` · 每百万 token ${input} / ${output}`,
+    loadingModels: "正在查找模型…",
+    modelsFailed: "无法列出模型",
+    searchModel: "搜索模型",
+    searchPlaceholder: "例如 claude、gpt、gemini、qwen",
+    model: "模型",
+    chooseModel: "选择模型",
+    modelDetail: "只显示会使用工具的模型，因为操作需要用到工具。",
+  },
+  ja: {
+    perMillion: (input: string, output: string) => ` · 100万トークンあたり${input} / ${output}`,
+    loadingModels: "モデルを探しています…",
+    modelsFailed: "モデルの一覧を取得できませんでした",
+    searchModel: "モデルを検索",
+    searchPlaceholder: "例：claude、gpt、gemini、qwen",
+    model: "モデル",
+    chooseModel: "モデルを選択",
+    modelDetail: "アクションにはツールが必要なため、ツールを使うモデルだけを表示しています。",
+  },
 });
 
 const preferred = [/claude-sonnet/i, /gpt-5(\.\d+)?-mini/i, /gemini-[\d.]+-flash(?!-lite)/i, /claude-haiku/i, /gpt-5(\.\d+)?$/i, /gemini-[\d.]+-pro/i, /qwen3/i, /deepseek/i];

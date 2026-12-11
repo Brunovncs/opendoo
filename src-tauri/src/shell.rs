@@ -14,9 +14,19 @@ pub fn system32(exe: &str) -> PathBuf {
 }
 
 pub fn open_https(url: &str) -> Result<(), String> {
-    let parsed = url::Url::parse(url).map_err(|_| tr!("Invalid address.", "Endereço inválido.", "Dirección no válida.").to_owned())?;
+    let parsed = url::Url::parse(url).map_err(|_| {
+        tr!("Invalid address.", "Endereço inválido.", "Dirección no válida.", "Adresse invalide.", "无效的地址。", "無効なアドレスです。").to_owned()
+    })?;
     if parsed.scheme() != "https" || parsed.host_str().is_none() {
-        return Err(tr!("I only open https addresses.", "Só abro endereços https.", "Solo abro direcciones https.").into());
+        return Err(tr!(
+            "I only open https addresses.",
+            "Só abro endereços https.",
+            "Solo abro direcciones https.",
+            "J'ouvre seulement les adresses https.",
+            "我只打开 https 地址。",
+            "開けるのは https のアドレスだけです。"
+        )
+        .into());
     }
     #[cfg(windows)]
     let mut cmd = {

@@ -320,6 +320,9 @@ Function .onInit
   ${EndIf}
   ${If} $0 = 1046
   ${OrIf} $0 = 1034
+  ${OrIf} $0 = 1036
+  ${OrIf} $0 = 2052
+  ${OrIf} $0 = 1041
     StrCpy $LANGUAGE $0
   ${Else}
     StrCpy $LANGUAGE 1033
@@ -537,6 +540,12 @@ Section Install
     WriteRegStr SHCTX "${MANUPRODUCTKEY}" "Language" "pt-BR"
   ${ElseIf} $LANGUAGE = 1034
     WriteRegStr SHCTX "${MANUPRODUCTKEY}" "Language" "es"
+  ${ElseIf} $LANGUAGE = 1036
+    WriteRegStr SHCTX "${MANUPRODUCTKEY}" "Language" "fr"
+  ${ElseIf} $LANGUAGE = 2052
+    WriteRegStr SHCTX "${MANUPRODUCTKEY}" "Language" "zh-CN"
+  ${ElseIf} $LANGUAGE = 1041
+    WriteRegStr SHCTX "${MANUPRODUCTKEY}" "Language" "ja"
   ${Else}
     WriteRegStr SHCTX "${MANUPRODUCTKEY}" "Language" "en"
   ${EndIf}

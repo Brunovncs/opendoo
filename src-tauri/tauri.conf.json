@@ -74,12 +74,18 @@
         "languages": [
           "English",
           "PortugueseBR",
-          "Spanish"
+          "Spanish",
+          "French",
+          "SimpChinese",
+          "Japanese"
         ],
         "customLanguageFiles": {
           "English": "windows/English.nsh",
           "PortugueseBR": "windows/PortugueseBR.nsh",
-          "Spanish": "windows/Spanish.nsh"
+          "Spanish": "windows/Spanish.nsh",
+          "French": "windows/French.nsh",
+          "SimpChinese": "windows/SimpChinese.nsh",
+          "Japanese": "windows/Japanese.nsh"
         },
         "displayLanguageSelector": false,
         "installerIcon": "icons/icon.ico",

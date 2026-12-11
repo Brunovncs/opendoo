@@ -56,6 +56,10 @@
     "allow-open-link",
     "allow-file-show",
     "allow-diagnostics-report",
+    "allow-usage-settings",
+    "allow-usage-set",
+    "allow-usage-note-run",
+    "allow-usage-report",
     "allow-public-prices"
   ]
 }

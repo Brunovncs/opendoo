@@ -53,7 +53,7 @@ every credential. The webview only asks, through Tauri commands. Read the [root 
   ([decision 23](../docs/decisions.md#23-a-local-log-rotated-with-no-content-in-it)). Log a command's name, duration
   and failure cause, never its arguments, prompts or tool results. `diagnostics_report` builds "Copy diagnostics" from
   that file.
-- User-facing strings use `tr!(en, pt, es)`.
+- User-facing strings use `tr!(en, pt, es, fr, zh, ja)`.
 
 ## Tests
 

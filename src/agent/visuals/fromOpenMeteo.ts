@@ -21,6 +21,24 @@ const t = texts({
     nextDays: (n: number) => `Próximos ${n} días`,
     rainiest: (day: string) => `Más probabilidad de lluvia: ${day.toLowerCase()}`,
   },
+  fr: {
+    today: "Aujourd'hui",
+    tomorrow: "Demain",
+    nextDays: (n: number) => `${n} prochains jours`,
+    rainiest: (day: string) => `Plus de risque de pluie : ${day.toLowerCase()}`,
+  },
+  "zh-CN": {
+    today: "今天",
+    tomorrow: "明天",
+    nextDays: (n: number) => `未来 ${n} 天`,
+    rainiest: (day: string) => `最可能下雨：${day}`,
+  },
+  ja: {
+    today: "今日",
+    tomorrow: "明日",
+    nextDays: (n: number) => `今後 ${n} 日間`,
+    rainiest: (day: string) => `雨の可能性が最も高い日：${day}`,
+  },
 });
 
 /**

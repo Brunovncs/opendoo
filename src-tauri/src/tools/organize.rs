@@ -153,7 +153,10 @@ pub fn find(args: &Value) -> Result<Value, String> {
         return Err(tr!(
             "Missing argument \"nome\": say what to look for (part of the name, \"extensoes\" or \"desde\"/\"ate\").",
             "Falta o argumento \"nome\": diga o que procurar (parte do nome, \"extensoes\" ou \"desde\"/\"ate\").",
-            "Falta el argumento \"nome\": di qué buscar (parte del nombre, \"extensoes\" o \"desde\"/\"ate\")."
+            "Falta el argumento \"nome\": di qué buscar (parte del nombre, \"extensoes\" o \"desde\"/\"ate\").",
+            "Argument \"nome\" manquant : dis quoi chercher (une partie du nom, \"extensoes\" ou \"desde\"/\"ate\").",
+            "缺少参数 \"nome\"：说明要找什么（名称的一部分、\"extensoes\" 或 \"desde\"/\"ate\"）。",
+            "引数 \"nome\" がありません。何を探すか指定してください（名前の一部、\"extensoes\"、\"desde\"/\"ate\"）。"
         )
         .into());
     }
@@ -173,7 +176,7 @@ pub fn find(args: &Value) -> Result<Value, String> {
         for raw in &asked {
             match check(raw, Access::Read) {
                 Ok(real) if real.is_dir() => roots.push(real),
-                Ok(real) => refused.push(json!({ "pasta": tidy(&real), "motivo": tr!("not a folder", "não é uma pasta", "no es una carpeta") })),
+                Ok(real) => refused.push(json!({ "pasta": tidy(&real), "motivo": tr!("not a folder", "não é uma pasta", "no es una carpeta", "n'est pas un dossier", "不是文件夹", "フォルダーではありません") })),
                 Err(reason) => refused.push(json!({ "pasta": tidy(&user_path(raw)), "motivo": reason })),
             }
         }
@@ -243,7 +246,10 @@ pub fn find(args: &Value) -> Result<Value, String> {
         "observacao": tr!(
             "Read-only: nothing was opened or changed. Sorted by how many words of the name match, then the most recent. Files in the Recycle Bin come with their original path. Hidden folders, AppData and program folders (node_modules...) are left out. The list appears on screen; say in one sentence which one is most likely and why.",
             "Somente leitura: nada foi aberto nem mudado. Em ordem de quantas palavras do nome batem, depois do mais recente. Os que estão na Lixeira vêm com o caminho de antes. Pastas ocultas, AppData e pastas de programa (node_modules...) ficam de fora. A lista aparece na tela; diga em uma frase qual é o mais provável e por quê.",
-            "Solo lectura: no se abrió ni cambió nada. En orden de cuántas palabras del nombre coinciden, y luego del más reciente. Los que están en la Papelera vienen con su ruta anterior. Las carpetas ocultas, AppData y las carpetas de programas (node_modules...) quedan fuera. La lista aparece en pantalla; di en una frase cuál es el más probable y por qué."
+            "Solo lectura: no se abrió ni cambió nada. En orden de cuántas palabras del nombre coinciden, y luego del más reciente. Los que están en la Papelera vienen con su ruta anterior. Las carpetas ocultas, AppData y las carpetas de programas (node_modules...) quedan fuera. La lista aparece en pantalla; di en una frase cuál es el más probable y por qué.",
+            "Lecture seule : rien n'a été ouvert ni modifié. Triés par nombre de mots du nom qui correspondent, puis du plus récent. Les fichiers dans la Corbeille viennent avec leur chemin d'origine. Les dossiers cachés, AppData et les dossiers de programmes (node_modules...) sont exclus. La liste apparaît à l'écran ; dis en une phrase lequel est le plus probable et pourquoi.",
+            "只读：没有打开或更改任何东西。按名称中匹配的词数排序，然后按最新排序。回收站中的文件附带原来的路径。隐藏文件夹、AppData 和程序文件夹（node_modules……）不包括在内。列表会显示在屏幕上；用一句话说明哪个最有可能，以及为什么。",
+            "読み取り専用です。何も開いたり変更したりしていません。名前の一致する単語の数が多い順、次に新しい順に並んでいます。ごみ箱にあるファイルには元のパスが付いています。隠しフォルダー、AppData、プログラムのフォルダー（node_modules など）は除いています。一覧は画面に表示されます。どれがいちばん可能性が高いか、その理由とともに 1 文で伝えてください。"
         ),
     }))
 }
@@ -261,12 +267,12 @@ const KINDS: [(&str, &[&str]); 6] = [
 
 fn kind_folder(kind: &str) -> &'static str {
     match kind {
-        "documentos" => tr!("Documents", "Documentos", "Documentos"),
-        "imagens" => tr!("Images", "Imagens", "Imágenes"),
-        "videos" => tr!("Videos", "Vídeos", "Videos"),
-        "musicas" => tr!("Music", "Músicas", "Música"),
-        "compactados" => tr!("Archives", "Compactados", "Comprimidos"),
-        _ => tr!("Installers", "Instaladores", "Instaladores"),
+        "documentos" => tr!("Documents", "Documentos", "Documentos", "Documents", "文档", "ドキュメント"),
+        "imagens" => tr!("Images", "Imagens", "Imágenes", "Images", "图片", "画像"),
+        "videos" => tr!("Videos", "Vídeos", "Videos", "Vidéos", "视频", "ビデオ"),
+        "musicas" => tr!("Music", "Músicas", "Música", "Musique", "音乐", "ミュージック"),
+        "compactados" => tr!("Archives", "Compactados", "Comprimidos", "Archives", "压缩包", "圧縮ファイル"),
+        _ => tr!("Installers", "Instaladores", "Instaladores", "Installateurs", "安装程序", "インストーラー"),
     }
 }
 
@@ -334,7 +340,10 @@ pub fn organize() -> Value {
         "observacao": tr!(
             "Read-only: nothing was moved. Only loose files in Downloads are grouped, each type into a folder inside Downloads; subfolders, downloads in progress and files touched in the last 10 minutes stay put. To move, use files_move with the paths in \"arquivos\" and the folder in \"destino\". Nothing is deleted, and it can be undone by moving back.",
             "Somente leitura: nada foi movido. Só os arquivos soltos em Downloads entram, cada tipo numa pasta dentro de Downloads; subpastas, downloads em andamento e arquivos mexidos nos últimos 10 minutos ficam onde estão. Para mover, use files_move com os caminhos de \"arquivos\" e a pasta de \"destino\". Nada é apagado, e dá para desfazer movendo de volta.",
-            "Solo lectura: no se movió nada. Solo entran los archivos sueltos en Descargas, cada tipo en una carpeta dentro de Descargas; las subcarpetas, las descargas en curso y los archivos tocados en los últimos 10 minutos se quedan donde están. Para mover, usa files_move con las rutas de \"arquivos\" y la carpeta de \"destino\". No se borra nada, y se puede deshacer moviendo de vuelta."
+            "Solo lectura: no se movió nada. Solo entran los archivos sueltos en Descargas, cada tipo en una carpeta dentro de Descargas; las subcarpetas, las descargas en curso y los archivos tocados en los últimos 10 minutos se quedan donde están. Para mover, usa files_move con las rutas de \"arquivos\" y la carpeta de \"destino\". No se borra nada, y se puede deshacer moviendo de vuelta.",
+            "Lecture seule : rien n'a été déplacé. Seuls les fichiers isolés dans Téléchargements sont regroupés, chaque type dans un dossier à l'intérieur de Téléchargements ; les sous-dossiers, les téléchargements en cours et les fichiers modifiés dans les 10 dernières minutes restent où ils sont. Pour déplacer, utilise files_move avec les chemins de \"arquivos\" et le dossier de \"destino\". Rien n'est supprimé, et on peut annuler en les remettant à leur place.",
+            "只读：没有移动任何东西。只整理“下载”中散放的文件，每种类型放进“下载”里的一个文件夹；子文件夹、正在下载的文件和最近 10 分钟内改动过的文件保持原位。要移动，请用 files_move，传入 \"arquivos\" 中的路径和 \"destino\" 中的文件夹。不会删除任何东西，移回去即可撤销。",
+            "読み取り専用です。何も移動していません。対象は「ダウンロード」に直接置かれたファイルだけで、種類ごとに「ダウンロード」内のフォルダーにまとめます。サブフォルダー、ダウンロード中のファイル、最近 10 分以内に変更されたファイルはそのままです。移動するには、\"arquivos\" のパスと \"destino\" のフォルダーを指定して files_move を使ってください。何も削除されず、元の場所に戻せば取り消せます。"
         ),
     })
 }
@@ -344,7 +353,10 @@ pub fn move_files(args: &Value) -> Result<Value, String> {
         tr!(
             "Missing argument \"movimentos\": the list of { arquivo, pasta }.",
             "Falta o argumento \"movimentos\": a lista de { arquivo, pasta }.",
-            "Falta el argumento \"movimentos\": la lista de { arquivo, pasta }."
+            "Falta el argumento \"movimentos\": la lista de { arquivo, pasta }.",
+            "Argument \"movimentos\" manquant : la liste des { arquivo, pasta }.",
+            "缺少参数 \"movimentos\"：{ arquivo, pasta } 的列表。",
+            "引数 \"movimentos\" がありません。{ arquivo, pasta } の一覧です。"
         )
         .to_owned()
     })?;
@@ -352,7 +364,10 @@ pub fn move_files(args: &Value) -> Result<Value, String> {
         return Err(tr!(
             "That's too many files at once: send at most 1000 per call.",
             "São muitos arquivos de uma vez: mande no máximo 1000 por chamada.",
-            "Son demasiados archivos a la vez: envía como máximo 1000 por llamada."
+            "Son demasiados archivos a la vez: envía como máximo 1000 por llamada.",
+            "Cela fait trop de fichiers à la fois : envoie-en au maximum 1000 par appel.",
+            "一次的文件太多了：每次调用最多发送 1000 个。",
+            "一度に指定するファイルが多すぎます。1 回の呼び出しで 1000 個までにしてください。"
         )
         .into());
     }
@@ -372,14 +387,26 @@ fn move_all(list: &[Value], home: &Path) -> Value {
             if src.parent().is_some_and(|p| p == dest) {
                 return Ok(None);
             }
-            let name = src.file_name().ok_or_else(|| tr!("no file name", "sem nome de arquivo", "sin nombre de archivo").to_owned())?;
+            let name = src.file_name().ok_or_else(|| {
+                tr!("no file name", "sem nome de arquivo", "sin nombre de archivo", "pas de nom de fichier", "没有文件名", "ファイル名がありません").to_owned()
+            })?;
             let mut target = dest.join(name);
             if std::fs::symlink_metadata(&target).is_ok() {
-                target = files::free_name(&target).ok_or_else(|| tr!("no free name", "sem nome livre", "sin nombre libre").to_owned())?;
+                target = files::free_name(&target).ok_or_else(|| {
+                    tr!("no free name", "sem nome livre", "sin nombre libre", "pas de nom libre", "没有可用的名称", "使える名前がありません").to_owned()
+                })?;
             }
             std::fs::rename(&src, &target).map_err(|e| {
                 if e.raw_os_error() == Some(32) {
-                    tr!("the file is open in another program", "o arquivo está aberto em outro programa", "el archivo está abierto en otro programa").to_owned()
+                    tr!(
+                        "the file is open in another program",
+                        "o arquivo está aberto em outro programa",
+                        "el archivo está abierto en otro programa",
+                        "le fichier est ouvert dans un autre programme",
+                        "文件在其他程序中打开",
+                        "ファイルがほかのプログラムで開かれています"
+                    )
+                    .to_owned()
                 } else {
                     e.to_string()
                 }
@@ -400,7 +427,10 @@ fn move_all(list: &[Value], home: &Path) -> Value {
         "observacao": tr!(
             "Nothing was deleted or overwritten (a repeated name got \" (2)\"). To undo, call files_move moving each \"para\" back to the folder of its \"de\".",
             "Nada foi apagado nem sobrescrito (um nome repetido ganhou \" (2)\"). Para desfazer, chame files_move levando cada \"para\" de volta à pasta do seu \"de\".",
-            "No se borró ni sobrescribió nada (un nombre repetido recibió \" (2)\"). Para deshacer, llama a files_move llevando cada \"para\" de vuelta a la carpeta de su \"de\"."
+            "No se borró ni sobrescribió nada (un nombre repetido recibió \" (2)\"). Para deshacer, llama a files_move llevando cada \"para\" de vuelta a la carpeta de su \"de\".",
+            "Rien n'a été supprimé ni écrasé (un nom en double a reçu \" (2)\"). Pour annuler, appelle files_move en ramenant chaque \"para\" dans le dossier de son \"de\".",
+            "没有删除或覆盖任何东西（重复的名称加上了 \" (2)\"）。要撤销，请调用 files_move，把每个 \"para\" 移回其 \"de\" 所在的文件夹。",
+            "何も削除・上書きしていません（重複した名前には \" (2)\" を付けました）。取り消すには、files_move を呼んで各 \"para\" を \"de\" のフォルダーに戻してください。"
         ),
     })
 }
@@ -499,66 +529,106 @@ pub fn backup_plan(args: &Value) -> Result<Value, String> {
     let outside = vec![
         outside_item(
             "navegador",
-            tr!("Saved passwords and bookmarks in the browser", "Senhas e favoritos salvos no navegador", "Contraseñas y marcadores guardados en el navegador"),
+            tr!(
+                "Saved passwords and bookmarks in the browser",
+                "Senhas e favoritos salvos no navegador",
+                "Contraseñas y marcadores guardados en el navegador",
+                "Mots de passe et favoris enregistrés dans le navigateur",
+                "浏览器中保存的密码和书签",
+                "ブラウザーに保存したパスワードとお気に入り"
+            ),
             if browsers.is_empty() {
                 tr!(
                     "Sign in to the browser on the new system, or export the passwords.",
                     "Entre com a conta no navegador no sistema novo, ou exporte as senhas.",
-                    "Inicia sesión en el navegador en el sistema nuevo, o exporta las contraseñas."
+                    "Inicia sesión en el navegador en el sistema nuevo, o exporta las contraseñas.",
+                    "Connectez-vous au navigateur sur le nouveau système, ou exportez les mots de passe.",
+                    "在新系统上登录浏览器账号，或者导出密码。",
+                    "新しいシステムでブラウザーにサインインするか、パスワードをエクスポートしてください。"
                 )
                 .to_owned()
             } else {
                 tr!(
                     format!("{browsers_text}: sign in with the account on the new system, or export the passwords."),
                     format!("{browsers_text}: entre com a conta no sistema novo, ou exporte as senhas."),
-                    format!("{browsers_text}: inicia sesión con la cuenta en el sistema nuevo, o exporta las contraseñas.")
+                    format!("{browsers_text}: inicia sesión con la cuenta en el sistema nuevo, o exporta las contraseñas."),
+                    format!("{browsers_text} : connectez-vous avec le compte sur le nouveau système, ou exportez les mots de passe."),
+                    format!("{browsers_text}：在新系统上登录账号，或者导出密码。"),
+                    format!("{browsers_text}：新しいシステムでアカウントにサインインするか、パスワードをエクスポートしてください。")
                 )
             },
             !browsers.is_empty(),
         ),
         outside_item(
             "whatsapp",
-            tr!("WhatsApp chats", "Conversas do WhatsApp", "Chats de WhatsApp"),
+            tr!("WhatsApp chats", "Conversas do WhatsApp", "Chats de WhatsApp", "Discussions WhatsApp", "WhatsApp 聊天记录", "WhatsApp のトーク"),
             tr!(
                 "The chat backup lives on the phone (Settings > Chats > Backup).",
                 "O backup das conversas fica no celular (Configurações > Conversas > Backup).",
-                "La copia de los chats está en el teléfono (Ajustes > Chats > Copia de seguridad)."
+                "La copia de los chats está en el teléfono (Ajustes > Chats > Copia de seguridad).",
+                "La sauvegarde des discussions se trouve sur le téléphone (Paramètres > Discussions > Sauvegarde).",
+                "聊天备份保存在手机上（设置 > 聊天 > 聊天备份）。",
+                "トークのバックアップはスマートフォンにあります（設定 > チャット > チャットのバックアップ）。"
             )
             .to_owned(),
             whatsapp,
         ),
         outside_item(
             "jogos",
-            tr!("Saved games", "Jogos salvos", "Partidas guardadas"),
+            tr!("Saved games", "Jogos salvos", "Partidas guardadas", "Parties enregistrées", "游戏存档", "ゲームのセーブデータ"),
             tr!(
                 "The Saved Games folder isn't inside Documents.",
                 "A pasta Jogos Salvos (Saved Games) não fica dentro de Documentos.",
-                "La carpeta Partidas guardadas (Saved Games) no está dentro de Documentos."
+                "La carpeta Partidas guardadas (Saved Games) no está dentro de Documentos.",
+                "Le dossier Parties enregistrées (Saved Games) n'est pas dans Documents.",
+                "“保存的游戏”（Saved Games）文件夹不在“文档”里。",
+                "「保存したゲーム」（Saved Games）フォルダーは「ドキュメント」の中にはありません。"
             )
             .to_owned(),
             has_saves,
         ),
         outside_item(
             "chaves",
-            tr!("Windows and program keys", "Chave do Windows e dos programas", "Clave de Windows y de los programas"),
+            tr!(
+                "Windows and program keys",
+                "Chave do Windows e dos programas",
+                "Clave de Windows y de los programas",
+                "Clés de Windows et des programmes",
+                "Windows 和程序的密钥",
+                "Windows とプログラムのプロダクト キー"
+            ),
             tr!(
                 "Windows is usually tied to your Microsoft account; write down the keys of paid programs.",
                 "O Windows costuma ficar preso à conta Microsoft; anote as chaves dos programas pagos.",
-                "Windows suele quedar ligado a tu cuenta Microsoft; anota las claves de los programas de pago."
+                "Windows suele quedar ligado a tu cuenta Microsoft; anota las claves de los programas de pago.",
+                "Windows est généralement lié à votre compte Microsoft ; notez les clés des programmes payants.",
+                "Windows 通常绑定在你的 Microsoft 账户上；请记下付费程序的密钥。",
+                "Windows はたいてい Microsoft アカウントに結び付いています。有料プログラムのキーは控えておいてください。"
             )
             .to_owned(),
             true,
         ),
         outside_item(
             "outros_discos",
-            tr!("Other disks", "Outros discos", "Otros discos"),
+            tr!("Other disks", "Outros discos", "Otros discos", "Autres disques", "其他磁盘", "ほかのディスク"),
             if others.is_empty() {
-                tr!("No other disk in this computer.", "Nenhum outro disco neste computador.", "Ningún otro disco en esta computadora.").to_owned()
+                tr!(
+                    "No other disk in this computer.",
+                    "Nenhum outro disco neste computador.",
+                    "Ningún otro disco en esta computadora.",
+                    "Aucun autre disque dans cet ordinateur.",
+                    "这台电脑没有其他磁盘。",
+                    "このコンピューターにはほかのディスクがありません。"
+                )
+                .to_owned()
             } else {
                 tr!(
                     format!("{others_text}: formatting the Windows disk doesn't erase them."),
                     format!("{others_text}: formatar o disco do Windows não apaga."),
-                    format!("{others_text}: formatear el disco de Windows no los borra.")
+                    format!("{others_text}: formatear el disco de Windows no los borra."),
+                    format!("{others_text} : formater le disque de Windows ne les efface pas."),
+                    format!("{others_text}：格式化 Windows 所在的磁盘不会清除它们。"),
+                    format!("{others_text}：Windows のディスクをフォーマットしても消えません。")
                 )
             },
             !others.is_empty(),
@@ -572,7 +642,10 @@ pub fn backup_plan(args: &Value) -> Result<Value, String> {
         "observacao": tr!(
             "Read-only: nothing was copied. The folders appear on screen as a block to check; the copy is made with files_copy (the folders in \"caminho\", to the destination). Folders marked no_onedrive are already in the cloud. Downloads comes unchecked: it's usually installers.",
             "Somente leitura: nada foi copiado. As pastas aparecem na tela como bloco para marcar; a cópia é feita com files_copy (as pastas de \"caminho\", para o destino). As que estão no_onedrive já estão na nuvem. Downloads vem desmarcada: costuma ser instalador.",
-            "Solo lectura: no se copió nada. Las carpetas aparecen en pantalla como un bloque para marcar; la copia se hace con files_copy (las carpetas de \"caminho\", al destino). Las que están no_onedrive ya están en la nube. Descargas viene sin marcar: suele ser de instaladores."
+            "Solo lectura: no se copió nada. Las carpetas aparecen en pantalla como un bloque para marcar; la copia se hace con files_copy (las carpetas de \"caminho\", al destino). Las que están no_onedrive ya están en la nube. Descargas viene sin marcar: suele ser de instaladores.",
+            "Lecture seule : rien n'a été copié. Les dossiers apparaissent à l'écran sous forme de bloc à cocher ; la copie se fait avec files_copy (les dossiers de \"caminho\", vers la destination). Les dossiers marqués no_onedrive sont déjà dans le cloud. Téléchargements arrive décoché : ce sont en général des programmes d'installation.",
+            "只读：没有复制任何东西。这些文件夹会以可勾选的区块显示在屏幕上；复制用 files_copy 完成（把 \"caminho\" 中的文件夹复制到目标位置）。标记为 no_onedrive 的已经在云端。“下载”默认不勾选：里面通常是安装程序。",
+            "読み取り専用です。何もコピーしていません。フォルダーはチェックできるブロックとして画面に表示されます。コピーは files_copy で行います（\"caminho\" のフォルダーをコピー先へ）。no_onedrive の付いたフォルダーはすでにクラウドにあります。「ダウンロード」は最初からチェックが外れています。たいていインストーラーだからです。"
         ),
     }))
 }
@@ -600,7 +673,10 @@ pub fn show_steps(args: &Value) -> Result<Value, String> {
         return Err(tr!(
             "Missing argument \"passos\": at least one step.",
             "Falta o argumento \"passos\": pelo menos um passo.",
-            "Falta el argumento \"passos\": al menos un paso."
+            "Falta el argumento \"passos\": al menos un paso.",
+            "Argument \"passos\" manquant : au moins une étape.",
+            "缺少参数 \"passos\"：至少需要一个步骤。",
+            "引数 \"passos\" がありません。少なくとも 1 つの手順が必要です。"
         )
         .into());
     }
@@ -612,7 +688,10 @@ pub fn show_steps(args: &Value) -> Result<Value, String> {
         "observacao": tr!(
             "The steps are on screen as a list the person checks off while doing them. Don't repeat the list in the text: one sentence at most.",
             "Os passos já estão na tela como uma lista que a pessoa marca enquanto faz. Não repita a lista no texto: no máximo uma frase.",
-            "Los pasos ya están en pantalla como una lista que la persona marca mientras los hace. No repitas la lista en el texto: una frase como mucho."
+            "Los pasos ya están en pantalla como una lista que la persona marca mientras los hace. No repitas la lista en el texto: una frase como mucho.",
+            "Les étapes sont à l'écran sous forme de liste que la personne coche au fur et à mesure. Ne répète pas la liste dans le texte : une phrase au maximum.",
+            "步骤已经以清单形式显示在屏幕上，对方可以边做边勾选。不要在文字中重复这份清单：最多一句话。",
+            "手順は、本人が進めながらチェックできる一覧として画面に表示されています。テキストで一覧を繰り返さないでください。書くとしても 1 文までです。"
         ),
     }))
 }
@@ -633,7 +712,10 @@ pub fn show_file(raw: &str, open: bool) -> Result<(), String> {
         return Err(tr!(
             "OpenDoo only opens documents, pictures, music and videos. Use \"Show in folder\" for this one.",
             "O OpenDoo só abre documentos, fotos, músicas e vídeos. Use \"Mostrar na pasta\" para este.",
-            "OpenDoo solo abre documentos, fotos, música y videos. Usa \"Mostrar en la carpeta\" para este."
+            "OpenDoo solo abre documentos, fotos, música y videos. Usa \"Mostrar en la carpeta\" para este.",
+            "OpenDoo ouvre seulement les documents, photos, musiques et vidéos. Utilisez \"Afficher dans le dossier\" pour celui-ci.",
+            "OpenDoo 只能打开文档、照片、音乐和视频。这个文件请用“在文件夹中显示”。",
+            "OpenDoo で開けるのは文書、写真、音楽、動画だけです。このファイルには「フォルダーに表示」を使ってください。"
         )
         .into());
     }

@@ -5,6 +5,9 @@ const t = texts({
   en: { news: "News found", web: "What the search found" },
   "pt-BR": { news: "Notícias encontradas", web: "O que a busca encontrou" },
   es: { news: "Noticias encontradas", web: "Lo que encontró la búsqueda" },
+  fr: { news: "Actualités trouvées", web: "Ce que la recherche a trouvé" },
+  "zh-CN": { news: "找到的新闻", web: "搜索找到的内容" },
+  ja: { news: "見つかったニュース", web: "検索で見つかったもの" },
 });
 
 /** O OpenDoo roda o servidor com `DDG_OUTPUT_FORMAT=json`; o formato compacto também é lido. */

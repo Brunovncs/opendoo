@@ -20,6 +20,7 @@ mod redact;
 mod runs;
 mod shell;
 mod tools;
+mod usage;
 
 use tauri::{AppHandle, Manager, Runtime, webview::PageLoadEvent};
 
@@ -125,10 +126,12 @@ pub fn run() {
         .manage(agents::AgentHub::default())
         .manage(agent_install::Installs::default())
         .manage(node_runtime::NodeRuntime::default())
+        .manage(usage::UsageState::default())
         .setup(|app| {
             diagnostics::log_panics();
             cloud::init(&app.config().identifier);
             agent_install::init(app.handle());
+            usage::start(app.handle());
             #[cfg(desktop)]
             {
                 app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
@@ -187,6 +190,10 @@ pub fn run() {
             agent_install::agent_uninstall,
             node_runtime::node_prepare,
             diagnostics::diagnostics_report,
+            usage::usage_settings,
+            usage::usage_set,
+            usage::usage_note_run,
+            usage::usage_report,
         ])
         .build(context)
         .expect("error while building tauri application")

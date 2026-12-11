@@ -32,6 +32,30 @@ const t = texts({
     newer: "Estos datos los guardó una versión más nueva de OpenDoo. Para protegerlos, no se guarda nada de lo que cambies ahora. Actualiza OpenDoo para seguir usándolos.",
     cut: "[recortado para caber en el almacenamiento]",
   },
+  fr: {
+    damaged: "OpenDoo n'a pas pu enregistrer vos changements. Ce qui était déjà enregistré a été conservé.",
+    trimmed: "L'historique est devenu trop gros pour être enregistré en entier : les conversations les plus anciennes n'apparaîtront pas à la prochaine ouverture de l'application.",
+    failed: "OpenDoo n'a pas pu enregistrer vos changements sur cet ordinateur.",
+    full: "Il n'y a plus de place pour enregistrer vos changements. Effacer l'historique dans Historique libère de la place.",
+    newer: "Ces données ont été enregistrées par une version plus récente d'OpenDoo. Pour les protéger, rien de ce que vous changez maintenant n'est enregistré. Mettez OpenDoo à jour pour continuer à les utiliser.",
+    cut: "[coupé pour tenir dans le stockage]",
+  },
+  "zh-CN": {
+    damaged: "OpenDoo 没能保存你的更改。已经保存的内容都还在。",
+    trimmed: "历史记录太大，无法完整保存：下次打开应用时，最早的对话不会显示。",
+    failed: "OpenDoo 没能在这台电脑上保存你的更改。",
+    full: "没有空间保存你的更改了。在“历史记录”中清除历史记录可以腾出空间。",
+    newer: "这些数据是由更新版本的 OpenDoo 保存的。为了保护它们，你现在做的任何更改都不会保存。请更新 OpenDoo 后继续使用。",
+    cut: "[为节省存储空间已截断]",
+  },
+  ja: {
+    damaged: "OpenDooは変更を保存できませんでした。保存済みの内容はそのまま残っています。",
+    trimmed: "履歴が大きくなりすぎて全部は保存できません。次にアプリを開いたとき、古い会話は表示されません。",
+    failed: "OpenDooはこのPCに変更を保存できませんでした。",
+    full: "変更を保存する空き容量がありません。「履歴」で履歴を消去すると空きができます。",
+    newer: "このデータはOpenDooの新しいバージョンで保存されました。データを守るため、今の変更は保存されません。引き続き使うにはOpenDooを更新してください。",
+    cut: "[保存容量に収めるため省略]",
+  },
 });
 
 type Warning = "damaged" | "trimmed" | "failed" | "full" | "newer";

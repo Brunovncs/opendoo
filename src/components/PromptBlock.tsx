@@ -9,6 +9,9 @@ const t = texts({
   en: { copy: "Copy instructions", less: "Show less", all: "Show all" },
   "pt-BR": { copy: "Copiar instruções", less: "Mostrar menos", all: "Mostrar tudo" },
   es: { copy: "Copiar instrucciones", less: "Mostrar menos", all: "Mostrar todo" },
+  fr: { copy: "Copier les instructions", less: "Voir moins", all: "Tout voir" },
+  "zh-CN": { copy: "复制指令", less: "收起", all: "展开全部" },
+  ja: { copy: "指示をコピー", less: "折りたたむ", all: "すべて表示" },
 });
 
 export function PromptBlock({ text, maxLines, id: blockId }: { text: string; maxLines?: number; id?: string }) {

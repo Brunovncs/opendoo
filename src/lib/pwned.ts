@@ -16,6 +16,21 @@ const t = texts({
     clean: "No apareció en ninguna filtración conocida.",
     found: (count: string, n: number) => `Apareció ${count} ${n === 1 ? "vez" : "veces"} en filtraciones.`,
   },
+  fr: {
+    serviceError: (status: number) => `Le service des fuites a répondu ${status}.`,
+    clean: "Il n'apparaît dans aucune fuite connue.",
+    found: (count: string) => `Il apparaît ${count} fois dans des fuites.`,
+  },
+  "zh-CN": {
+    serviceError: (status: number) => `泄露查询服务返回了 ${status}。`,
+    clean: "没有出现在任何已知的泄露中。",
+    found: (count: string) => `在泄露数据中出现过 ${count} 次。`,
+  },
+  ja: {
+    serviceError: (status: number) => `流出チェックのサービスが${status}を返しました。`,
+    clean: "既知の流出には見つかりませんでした。",
+    found: (count: string) => `流出データに${count}回出てきました。`,
+  },
 });
 
 /** k-anonimato: só os 5 primeiros caracteres do SHA-1 saem do computador. */

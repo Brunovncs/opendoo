@@ -86,13 +86,19 @@ Var UiDesktopOn
 Var UiLaunch
 Var UiLaunchText
 Var UiLaunchOn
-; Tela de idioma: as três opções (imagem e texto) e o idioma marcado (o LCID: 1033, 1046 ou 1034).
+; Tela de idioma: as seis opções (imagem e texto) e o idioma marcado (o LCID: 1033, 1046, 1034, 1036, 2052 ou 1041).
 Var UiLangEn
 Var UiLangEnText
 Var UiLangPt
 Var UiLangPtText
 Var UiLangEs
 Var UiLangEsText
+Var UiLangFr
+Var UiLangFrText
+Var UiLangZh
+Var UiLangZhText
+Var UiLangJa
+Var UiLangJaText
 Var UiLangChoice
 ; 1 quando este instalador foi aberto de novo pela tela de idioma (/LANGID=): ela não aparece outra vez.
 Var UiRelaunched
@@ -209,6 +215,9 @@ Var UiMouseDown
   File "/oname=$PLUGINSDIR\${KEY}-pt.bmp" "${UI_ART}\${KEY}-pt-${DPI}.bmp"
   File "/oname=$PLUGINSDIR\${KEY}-en.bmp" "${UI_ART}\${KEY}-en-${DPI}.bmp"
   File "/oname=$PLUGINSDIR\${KEY}-es.bmp" "${UI_ART}\${KEY}-es-${DPI}.bmp"
+  File "/oname=$PLUGINSDIR\${KEY}-fr.bmp" "${UI_ART}\${KEY}-fr-${DPI}.bmp"
+  File "/oname=$PLUGINSDIR\${KEY}-zh.bmp" "${UI_ART}\${KEY}-zh-${DPI}.bmp"
+  File "/oname=$PLUGINSDIR\${KEY}-ja.bmp" "${UI_ART}\${KEY}-ja-${DPI}.bmp"
 !macroend
 
 ; Avança como o botão Próximo do NSIS, que fica fora da janela.
@@ -281,6 +290,12 @@ Function UiGuiInit
     StrCpy $UiLang pt
   ${ElseIf} $LANGUAGE = 1034
     StrCpy $UiLang es
+  ${ElseIf} $LANGUAGE = 1036
+    StrCpy $UiLang fr
+  ${ElseIf} $LANGUAGE = 2052
+    StrCpy $UiLang zh
+  ${ElseIf} $LANGUAGE = 1041
+    StrCpy $UiLang ja
   ${Else}
     StrCpy $UiLang en
   ${EndIf}
@@ -372,11 +387,14 @@ Function UiGuiInit
   ${EndIf}
 FunctionEnd
 
-; Opção da tela de idioma: o círculo e o nome do idioma, os dois clicáveis. Coluna estreita, centralizada.
-!macro UiOption Y TEXT BOX LABEL
-  !insertmacro UiPx $R1 170
+; Opção da tela de idioma: o círculo e o nome do idioma, os dois clicáveis. Duas colunas de 180 px, juntas
+; centralizadas: X é 0 na da esquerda e 180 na da direita.
+!macro UiOption X Y TEXT BOX LABEL
+  !insertmacro UiPx $R1 360
   IntOp $R3 $UiW - $R1
   IntOp $R3 $R3 / 2
+  !insertmacro UiPx $R1 ${X}
+  IntOp $R3 $R3 + $R1
   !insertmacro UiPx $R4 ${Y}
   !insertmacro UiPicture $R3 $R4 "$PLUGINSDIR\radio-off.bmp" ${BOX}
   ${NSD_OnClick} ${BOX} UiPickLanguage
@@ -384,7 +402,7 @@ FunctionEnd
   IntOp $R3 $R3 + $R5
   !insertmacro UiPx $R5 3
   IntOp $R4 $R4 - $R5
-  !insertmacro UiPx $R1 160
+  !insertmacro UiPx $R1 150
   !insertmacro UiPx $R2 24
   nsDialogs::CreateControl STATIC ${WS_CHILD}|${WS_VISIBLE}|${SS_NOTIFY}|${SS_NOPREFIX} 0 $R3 $R4 $R1 $R2 "${TEXT}"
   Pop ${LABEL}
@@ -410,9 +428,12 @@ Function UiLanguage
   !insertmacro UiCloseX UiCancel
   !insertmacro UiKey $UiPage 1 0
   !insertmacro UiCenteredLabel $UiPage 158 30 "$(uiLanguageTitle)" $UiFontTitle ${UI_INK} $0
-  !insertmacro UiOption 200 "$(uiLangEnglish)" $UiLangEn $UiLangEnText
-  !insertmacro UiOption 226 "$(uiLangPortuguese)" $UiLangPt $UiLangPtText
-  !insertmacro UiOption 252 "$(uiLangSpanish)" $UiLangEs $UiLangEsText
+  !insertmacro UiOption 0 200 "$(uiLangEnglish)" $UiLangEn $UiLangEnText
+  !insertmacro UiOption 0 226 "$(uiLangPortuguese)" $UiLangPt $UiLangPtText
+  !insertmacro UiOption 0 252 "$(uiLangSpanish)" $UiLangEs $UiLangEsText
+  !insertmacro UiOption 180 200 "$(uiLangFrench)" $UiLangFr $UiLangFrText
+  !insertmacro UiOption 180 226 "$(uiLangChinese)" $UiLangZh $UiLangZhText
+  !insertmacro UiOption 180 252 "$(uiLangJapanese)" $UiLangJa $UiLangJaText
   Call UiLanguageMarks
   !insertmacro UiButton uiContinueButton 292 UiNext
   !insertmacro UiDragArea
@@ -427,6 +448,15 @@ Function UiPickLanguage
   ${ElseIf} $0 == $UiLangEs
   ${OrIf} $0 == $UiLangEsText
     StrCpy $UiLangChoice 1034
+  ${ElseIf} $0 == $UiLangFr
+  ${OrIf} $0 == $UiLangFrText
+    StrCpy $UiLangChoice 1036
+  ${ElseIf} $0 == $UiLangZh
+  ${OrIf} $0 == $UiLangZhText
+    StrCpy $UiLangChoice 2052
+  ${ElseIf} $0 == $UiLangJa
+  ${OrIf} $0 == $UiLangJaText
+    StrCpy $UiLangChoice 1041
   ${Else}
     StrCpy $UiLangChoice 1033
   ${EndIf}
@@ -437,6 +467,9 @@ Function UiLanguageMarks
   !insertmacro UiRadio $UiLangEn 1033
   !insertmacro UiRadio $UiLangPt 1046
   !insertmacro UiRadio $UiLangEs 1034
+  !insertmacro UiRadio $UiLangFr 1036
+  !insertmacro UiRadio $UiLangZh 2052
+  !insertmacro UiRadio $UiLangJa 1041
 FunctionEnd
 
 ; O mesmo idioma segue em frente. Outro abre este instalador de novo com /LANGID=, já de administrador (sem outro

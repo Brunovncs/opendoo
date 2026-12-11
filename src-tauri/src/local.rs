@@ -39,10 +39,26 @@ impl Runtime {
 
 /// Recusa qualquer host que não seja este computador.
 pub fn loopback_root(base: &str) -> Result<String, String> {
-    let url = url::Url::parse(base.trim())
-        .map_err(|_| tr!(format!("Invalid address: {base}"), format!("Endereço inválido: {base}"), format!("Dirección no válida: {base}")))?;
+    let url = url::Url::parse(base.trim()).map_err(|_| {
+        tr!(
+            format!("Invalid address: {base}"),
+            format!("Endereço inválido: {base}"),
+            format!("Dirección no válida: {base}"),
+            format!("Adresse invalide : {base}"),
+            format!("无效的地址：{base}"),
+            format!("無効なアドレスです：{base}")
+        )
+    })?;
     if url.scheme() != "http" && url.scheme() != "https" {
-        return Err(tr!("The address must start with http://", "O endereço precisa começar com http://", "La dirección debe comenzar con http://").into());
+        return Err(tr!(
+            "The address must start with http://",
+            "O endereço precisa começar com http://",
+            "La dirección debe comenzar con http://",
+            "L'adresse doit commencer par http://",
+            "地址必须以 http:// 开头",
+            "アドレスは http:// で始まる必要があります"
+        )
+        .into());
     }
     let local = match url.host() {
         Some(url::Host::Domain(d)) => d.eq_ignore_ascii_case("localhost"),
@@ -54,7 +70,10 @@ pub fn loopback_root(base: &str) -> Result<String, String> {
         return Err(tr!(
             "For safety, OpenDoo only talks to AI running on this computer (127.0.0.1 or localhost).",
             "Por segurança, o OpenDoo só fala com IA que roda neste computador (127.0.0.1 ou localhost).",
-            "Por seguridad, OpenDoo solo se comunica con IA que se ejecuta en esta computadora (127.0.0.1 o localhost)."
+            "Por seguridad, OpenDoo solo se comunica con IA que se ejecuta en esta computadora (127.0.0.1 o localhost).",
+            "Par sécurité, OpenDoo ne communique qu'avec une IA qui tourne sur cet ordinateur (127.0.0.1 ou localhost).",
+            "出于安全考虑，OpenDoo 只与在这台电脑上运行的 AI 通信（127.0.0.1 或 localhost）。",
+            "安全のため、OpenDoo はこのコンピューターで動いている AI（127.0.0.1 または localhost）とだけ通信します。"
         )
         .into());
     }
@@ -62,7 +81,10 @@ pub fn loopback_root(base: &str) -> Result<String, String> {
         return Err(tr!(
             "The address can't include a username or password.",
             "O endereço não pode ter usuário ou senha.",
-            "La dirección no puede tener usuario ni contraseña."
+            "La dirección no puede tener usuario ni contraseña.",
+            "L'adresse ne peut pas contenir de nom d'utilisateur ni de mot de passe.",
+            "地址中不能包含用户名或密码。",
+            "アドレスにユーザー名やパスワードは入れられません。"
         )
         .into());
     }
@@ -77,10 +99,20 @@ fn unreachable(runtime: Runtime, root: &str, err: &reqwest::Error) -> String {
         tr!(
             format!("Couldn't find {name} at {root}. Is it open, with the server turned on?"),
             format!("Não encontrei o {name} em {root}. Ele está aberto, com o servidor ligado?"),
-            format!("No encontré {name} en {root}. ¿Está abierto, con el servidor encendido?")
+            format!("No encontré {name} en {root}. ¿Está abierto, con el servidor encendido?"),
+            format!("{name} est introuvable à {root}. Est-il ouvert, avec le serveur activé ?"),
+            format!("在 {root} 找不到 {name}。它是否已打开，并且开启了服务器？"),
+            format!("{root} で {name} が見つかりませんでした。起動していて、サーバーがオンになっていますか？")
         )
     } else {
-        tr!(format!("Error talking to {name}: {err}"), format!("Erro ao falar com o {name}: {err}"), format!("Error al comunicarse con {name}: {err}"))
+        tr!(
+            format!("Error talking to {name}: {err}"),
+            format!("Erro ao falar com o {name}: {err}"),
+            format!("Error al comunicarse con {name}: {err}"),
+            format!("Erreur en communiquant avec {name} : {err}"),
+            format!("与 {name} 通信时出错：{err}"),
+            format!("{name} との通信でエラーが発生しました：{err}")
+        )
     }
 }
 
@@ -368,7 +400,15 @@ pub async fn local_download(ai: State<'_, LocalAi>, base_url: String, model: Str
 pub async fn local_download_status(ai: State<'_, LocalAi>, base_url: String, job_id: String) -> Result<Value, String> {
     let root = loopback_root(&base_url)?;
     if job_id.is_empty() || !job_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
-        return Err(tr!("Invalid download ID.", "Identificador de download inválido.", "Identificador de descarga no válido.").into());
+        return Err(tr!(
+            "Invalid download ID.",
+            "Identificador de download inválido.",
+            "Identificador de descarga no válido.",
+            "Identifiant de téléchargement invalide.",
+            "无效的下载 ID。",
+            "ダウンロード ID が無効です。"
+        )
+        .into());
     }
     let resp = ai
         .http
@@ -502,7 +542,14 @@ impl Accumulator {
             return Ok(true);
         }
         let v: Value = serde_json::from_str(payload).map_err(|e| {
-            tr!(format!("Invalid response from the model: {e}"), format!("Resposta inválida do modelo: {e}"), format!("Respuesta no válida del modelo: {e}"))
+            tr!(
+                format!("Invalid response from the model: {e}"),
+                format!("Resposta inválida do modelo: {e}"),
+                format!("Respuesta no válida del modelo: {e}"),
+                format!("Réponse invalide du modèle : {e}"),
+                format!("模型返回了无效的响应：{e}"),
+                format!("モデルからの応答が無効です：{e}")
+            )
         })?;
         if let Some(err) = v.get("error") {
             let msg = err.get("message").and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| err.to_string());
@@ -659,7 +706,15 @@ async fn open_stream(ai: &LocalAi, request: &ChatRequest, root: &str, cancel: &C
         }
         return Ok(Some(resp));
     }
-    Err(tr!("The model refused the request.", "O modelo recusou o pedido.", "El modelo rechazó la solicitud.").into())
+    Err(tr!(
+        "The model refused the request.",
+        "O modelo recusou o pedido.",
+        "El modelo rechazó la solicitud.",
+        "Le modèle a refusé la demande.",
+        "模型拒绝了请求。",
+        "モデルがリクエストを拒否しました。"
+    )
+    .into())
 }
 
 async fn pump(
@@ -687,7 +742,10 @@ async fn pump(
                     tr!(
                         "The model stopped responding for 3 minutes.",
                         "O modelo parou de responder por 3 minutos.",
-                        "El modelo dejó de responder durante 3 minutos."
+                        "El modelo dejó de responder durante 3 minutos.",
+                        "Le modèle a cessé de répondre pendant 3 minutes.",
+                        "模型已有 3 分钟没有响应。",
+                        "モデルが 3 分間応答しませんでした。"
                     ),
                     FailCause::Timeout,
                 ));
@@ -698,7 +756,10 @@ async fn pump(
                     tr!(
                         format!("The connection to the model dropped: {e}"),
                         format!("A conexão com o modelo caiu: {e}"),
-                        format!("Se cayó la conexión con el modelo: {e}")
+                        format!("Se cayó la conexión con el modelo: {e}"),
+                        format!("La connexion avec le modèle a été coupée : {e}"),
+                        format!("与模型的连接中断了：{e}"),
+                        format!("モデルとの接続が切れました：{e}")
                     ),
                     FailCause::Interrupted,
                 ));

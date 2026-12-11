@@ -217,7 +217,10 @@ impl Ledger {
                 "criterio": tr!(
                     "the same description in 2 or more months, with amounts up to 15% apart",
                     "a mesma descrição em 2 ou mais meses, com valores até 15% diferentes",
-                    "la misma descripción en 2 o más meses, con valores hasta un 15% distintos"
+                    "la misma descripción en 2 o más meses, con valores hasta un 15% distintos",
+                    "la même description sur 2 mois ou plus, avec des montants qui diffèrent de 15 % au maximum",
+                    "同一描述出现在 2 个或更多月份中，金额相差不超过 15%",
+                    "同じ説明が 2 か月以上にわたって現れ、金額の差が 15% 以内のもの"
                 ),
             });
         }
@@ -398,7 +401,14 @@ impl Table {
     fn name(&self, i: usize) -> String {
         self.header.get(i).filter(|h| !h.is_empty()).cloned().unwrap_or_else(|| {
             let letter = letters(i);
-            tr!(format!("column {letter}"), format!("coluna {letter}"), format!("columna {letter}"))
+            tr!(
+                format!("column {letter}"),
+                format!("coluna {letter}"),
+                format!("columna {letter}"),
+                format!("colonne {letter}"),
+                format!("第 {letter} 列"),
+                format!("{letter} 列")
+            )
         })
     }
 

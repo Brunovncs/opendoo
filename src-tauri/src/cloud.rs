@@ -141,14 +141,24 @@ impl CloudAi {
 
 fn no_key(provider: Provider) -> String {
     if provider == Provider::Openrouter {
-        tr!("Sign in to your OpenRouter account first.", "Entre na sua conta do OpenRouter primeiro.", "Inicia sesión en tu cuenta de OpenRouter primero.")
-            .into()
+        tr!(
+            "Sign in to your OpenRouter account first.",
+            "Entre na sua conta do OpenRouter primeiro.",
+            "Inicia sesión en tu cuenta de OpenRouter primero.",
+            "Connectez-vous d'abord à votre compte OpenRouter.",
+            "请先登录你的 OpenRouter 账号。",
+            "先に OpenRouter のアカウントにサインインしてください。"
+        )
+        .into()
     } else {
         let name = provider.name();
         tr!(
             format!("Connect your {name} key first."),
             format!("Conecte a sua chave {} primeiro.", provider.with("do", "da")),
-            format!("Conecta tu clave de {name} primero.")
+            format!("Conecta tu clave de {name} primero."),
+            format!("Connectez d'abord votre clé {name}."),
+            format!("请先连接你的 {name} 密钥。"),
+            format!("先に {name} のキーを接続してください。")
         )
     }
 }
@@ -225,47 +235,74 @@ impl ProviderError {
             Self::Moderation(detail) => tr!(
                 format!("{name} refused the request through content moderation: {detail}"),
                 format!("{the} {name} recusou o pedido pela moderação de conteúdo: {detail}"),
-                format!("{name} rechazó la solicitud por la moderación de contenido: {detail}")
+                format!("{name} rechazó la solicitud por la moderación de contenido: {detail}"),
+                format!("{name} a refusé la demande par modération de contenu : {detail}"),
+                format!("{name} 因内容审核拒绝了请求：{detail}"),
+                format!("{name} がコンテンツ モデレーションによりリクエストを拒否しました：{detail}")
             ),
             Self::BadKey => tr!(
                 format!("The key was refused by {name}."),
                 format!("A chave foi recusada {}.", provider.with("pelo", "pela")),
-                format!("La clave fue rechazada por {name}.")
+                format!("La clave fue rechazada por {name}."),
+                format!("La clé a été refusée par {name}."),
+                format!("{name} 拒绝了这个密钥。"),
+                format!("{name} にキーが拒否されました。")
             ),
             Self::NoCredits => tr!(
                 format!("No credits on {name}. Add credits to your account and try again."),
                 format!("Sem créditos {}. Adicione créditos na conta e tente de novo.", provider.with("no", "na")),
-                format!("Sin créditos en {name}. Agrega créditos a la cuenta e inténtalo de nuevo.")
+                format!("Sin créditos en {name}. Agrega créditos a la cuenta e inténtalo de nuevo."),
+                format!("Plus de crédits sur {name}. Ajoutez des crédits à votre compte et réessayez."),
+                format!("{name} 上的额度用完了。请为账号充值后再试。"),
+                format!("{name} のクレジットがありません。アカウントにクレジットを追加して、もう一度お試しください。")
             ),
             Self::RateLimited => tr!(
                 format!("{name} usage limit reached; try again in a moment."),
                 format!("Limite de uso {} atingido; tente em instantes.", provider.with("do", "da")),
-                format!("Se alcanzó el límite de uso de {name}; inténtalo en unos instantes.")
+                format!("Se alcanzó el límite de uso de {name}; inténtalo en unos instantes."),
+                format!("Limite d'utilisation de {name} atteinte ; réessayez dans un instant."),
+                format!("已达到 {name} 的使用限制；请稍后再试。"),
+                format!("{name} の利用上限に達しました。少ししてからもう一度お試しください。")
             ),
             Self::Down => tr!(
                 format!("{name} is down or overloaded right now. Try again in a moment."),
                 format!("{the} {name} está fora do ar ou sobrecarregado agora. Tente de novo em instantes."),
-                format!("{name} está caído o sobrecargado ahora. Inténtalo de nuevo en unos instantes.")
+                format!("{name} está caído o sobrecargado ahora. Inténtalo de nuevo en unos instantes."),
+                format!("{name} est en panne ou surchargé en ce moment. Réessayez dans un instant."),
+                format!("{name} 目前宕机或过载。请稍后再试。"),
+                format!("{name} は今、停止しているか混み合っています。少ししてからもう一度お試しください。")
             ),
             Self::NoTools(model) => tr!(
                 format!("The model {model} doesn't support tools on OpenRouter. Choose another model."),
                 format!("O modelo {model} não aceita ferramentas no OpenRouter. Escolha outro modelo."),
-                format!("El modelo {model} no admite herramientas en OpenRouter. Elige otro modelo.")
+                format!("El modelo {model} no admite herramientas en OpenRouter. Elige otro modelo."),
+                format!("Le modèle {model} ne prend pas en charge les outils sur OpenRouter. Choisissez un autre modèle."),
+                format!("模型 {model} 在 OpenRouter 上不支持工具。请选择其他模型。"),
+                format!("モデル {model} は OpenRouter でツールに対応していません。別のモデルを選んでください。")
             ),
             Self::NoModel(model) => tr!(
                 format!("The model {model} doesn't exist on {name}, or your account doesn't have access to it."),
                 format!("O modelo {model} não existe {}, ou a sua conta não tem acesso a ele.", provider.with("no", "na")),
-                format!("El modelo {model} no existe en {name}, o tu cuenta no tiene acceso a él.")
+                format!("El modelo {model} no existe en {name}, o tu cuenta no tiene acceso a él."),
+                format!("Le modèle {model} n'existe pas sur {name}, ou votre compte n'y a pas accès."),
+                format!("模型 {model} 在 {name} 上不存在，或者你的账号无权使用。"),
+                format!("モデル {model} は {name} に存在しないか、あなたのアカウントでは使えません。")
             ),
             Self::Refused(detail) => tr!(
                 format!("{name} refused the request: {detail}"),
                 format!("{the} {name} recusou o pedido: {detail}"),
-                format!("{name} rechazó la solicitud: {detail}")
+                format!("{name} rechazó la solicitud: {detail}"),
+                format!("{name} a refusé la demande : {detail}"),
+                format!("{name} 拒绝了请求：{detail}"),
+                format!("{name} がリクエストを拒否しました：{detail}")
             ),
             Self::Other { detail, status } => tr!(
                 format!("{name} error: {detail} ({status})"),
                 format!("Erro {}: {detail} ({status})", provider.with("do", "da")),
-                format!("Error de {name}: {detail} ({status})")
+                format!("Error de {name}: {detail} ({status})"),
+                format!("Erreur de {name} : {detail} ({status})"),
+                format!("{name} 出错：{detail}（{status}）"),
+                format!("{name} のエラー：{detail}（{status}）")
             ),
         }
     }
@@ -309,19 +346,28 @@ fn net_error(provider: Provider, err: &reqwest::Error) -> String {
         tr!(
             format!("{name} took too long to respond. Try again."),
             format!("{the} {name} demorou demais para responder. Tente de novo."),
-            format!("{name} tardó demasiado en responder. Inténtalo de nuevo.")
+            format!("{name} tardó demasiado en responder. Inténtalo de nuevo."),
+            format!("{name} a mis trop de temps à répondre. Réessayez."),
+            format!("{name} 响应时间太长。请再试一次。"),
+            format!("{name} の応答に時間がかかりすぎました。もう一度お試しください。")
         )
     } else if err.is_connect() {
         tr!(
             format!("Couldn't reach {name}. Check your internet connection."),
             format!("Não consegui falar com {} {name}. Confira a internet.", the.to_lowercase()),
-            format!("No pude comunicarme con {name}. Revisa la conexión a internet.")
+            format!("No pude comunicarme con {name}. Revisa la conexión a internet."),
+            format!("Impossible de joindre {name}. Vérifiez votre connexion Internet."),
+            format!("无法连接到 {name}。请检查网络连接。"),
+            format!("{name} に接続できませんでした。インターネット接続を確認してください。")
         )
     } else {
         tr!(
             format!("Error talking to {name}: {err}"),
             format!("Erro ao falar com {} {name}: {err}", the.to_lowercase()),
-            format!("Error al comunicarse con {name}: {err}")
+            format!("Error al comunicarse con {name}: {err}"),
+            format!("Erreur en communiquant avec {name} : {err}"),
+            format!("与 {name} 通信时出错：{err}"),
+            format!("{name} との通信でエラーが発生しました：{err}")
         )
     }
 }
@@ -351,7 +397,10 @@ async fn get_json(provider: Provider, rb: reqwest::RequestBuilder) -> Result<Val
         tr!(
             format!("Invalid response from {name}: {e}"),
             format!("Resposta inválida {}: {e}", provider.with("do", "da")),
-            format!("Respuesta no válida de {name}: {e}")
+            format!("Respuesta no válida de {name}: {e}"),
+            format!("Réponse invalide de {name} : {e}"),
+            format!("{name} 返回了无效的响应：{e}"),
+            format!("{name} からの応答が無効です：{e}")
         )
     })
 }
@@ -383,7 +432,10 @@ fn keyring_error(e: keyring::v1::Error) -> String {
     tr!(
         format!("Couldn't use the system's password store: {e}"),
         format!("Não consegui usar o cofre de senhas do sistema: {e}"),
-        format!("No pude usar el almacén de contraseñas del sistema: {e}")
+        format!("No pude usar el almacén de contraseñas del sistema: {e}"),
+        format!("Impossible d'utiliser le coffre de mots de passe du système : {e}"),
+        format!("无法使用系统的密码存储：{e}"),
+        format!("システムのパスワード保管庫を使えませんでした：{e}")
     )
 }
 
@@ -432,14 +484,25 @@ async fn store_key(cloud: &CloudAi, provider: Provider, key: &str) -> Result<Key
 fn clean_key(key: &str) -> Result<&str, String> {
     let key = key.trim();
     if key.is_empty() {
-        return Err(tr!("Paste the API key.", "Cole a chave de API.", "Pega la clave de API.").into());
+        return Err(tr!(
+            "Paste the API key.",
+            "Cole a chave de API.",
+            "Pega la clave de API.",
+            "Collez la clé API.",
+            "请粘贴 API 密钥。",
+            "API キーを貼り付けてください。"
+        )
+        .into());
     }
     // Vai num cabeçalho HTTP: só ASCII visível, sem espaços no meio.
     if !key.chars().all(|c| c.is_ascii_graphic()) {
         return Err(tr!(
             "The key has characters that aren't part of an API key. Copy it again.",
             "A chave tem caracteres que não fazem parte de uma chave de API. Copie de novo.",
-            "La clave tiene caracteres que no forman parte de una clave de API. Cópiala de nuevo."
+            "La clave tiene caracteres que no forman parte de una clave de API. Cópiala de nuevo.",
+            "La clé contient des caractères qui ne font pas partie d'une clé API. Copiez-la à nouveau.",
+            "密钥中有不属于 API 密钥的字符。请重新复制。",
+            "キーに API キーではない文字が含まれています。もう一度コピーしてください。"
         )
         .into());
     }
@@ -495,8 +558,15 @@ pub fn pkce_challenge(verifier: &str) -> String {
 fn random_token(len: usize) -> Result<String, String> {
     let mut bytes = vec![0u8; len];
     ring::rand::SystemRandom::new().fill(&mut bytes).map_err(|_| {
-        tr!("The system didn't provide random numbers.", "O sistema não forneceu números aleatórios.", "El sistema no proporcionó números aleatorios.")
-            .to_owned()
+        tr!(
+            "The system didn't provide random numbers.",
+            "O sistema não forneceu números aleatórios.",
+            "El sistema no proporcionó números aleatorios.",
+            "Le système n'a pas fourni de nombres aléatoires.",
+            "系统没有提供随机数。",
+            "システムが乱数を返しませんでした。"
+        )
+        .to_owned()
     })?;
     Ok(b64url(&bytes))
 }
@@ -604,7 +674,10 @@ async fn exchange_code(cloud: &CloudAi, code: &str, verifier: &str) -> Result<St
             403 => tr!(
                 "OpenRouter didn't accept the authorization. Try signing in again.",
                 "O OpenRouter não aceitou a autorização. Tente entrar de novo.",
-                "OpenRouter no aceptó la autorización. Intenta iniciar sesión de nuevo."
+                "OpenRouter no aceptó la autorización. Intenta iniciar sesión de nuevo.",
+                "OpenRouter n'a pas accepté l'autorisation. Essayez de vous reconnecter.",
+                "OpenRouter 没有接受授权。请尝试重新登录。",
+                "OpenRouter が承認を受け付けませんでした。もう一度サインインしてみてください。"
             )
             .into(),
             s => http_error(Provider::Openrouter, s, &text, None),
@@ -614,13 +687,23 @@ async fn exchange_code(cloud: &CloudAi, code: &str, verifier: &str) -> Result<St
         tr!(
             format!("Invalid response from OpenRouter: {e}"),
             format!("Resposta inválida do OpenRouter: {e}"),
-            format!("Respuesta no válida de OpenRouter: {e}")
+            format!("Respuesta no válida de OpenRouter: {e}"),
+            format!("Réponse invalide d'OpenRouter : {e}"),
+            format!("OpenRouter 返回了无效的响应：{e}"),
+            format!("OpenRouter からの応答が無効です：{e}")
         )
     })?;
-    v.get("key")
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-        .ok_or_else(|| tr!("OpenRouter didn't return the key.", "O OpenRouter não devolveu a chave.", "OpenRouter no devolvió la clave.").into())
+    v.get("key").and_then(Value::as_str).map(str::to_owned).ok_or_else(|| {
+        tr!(
+            "OpenRouter didn't return the key.",
+            "O OpenRouter não devolveu a chave.",
+            "OpenRouter no devolvió la clave.",
+            "OpenRouter n'a pas renvoyé la clé.",
+            "OpenRouter 没有返回密钥。",
+            "OpenRouter がキーを返しませんでした。"
+        )
+        .into()
+    })
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -651,7 +734,10 @@ async fn sign_in_flow(cloud: &CloudAi, on_event: &Channel<SignInEvent>, cancel: 
             tr!(
                 format!("Couldn't wait for the sign-in to come back: {e}"),
                 format!("Não consegui esperar a volta do login: {e}"),
-                format!("No pude esperar la respuesta del inicio de sesión: {e}")
+                format!("No pude esperar la respuesta del inicio de sesión: {e}"),
+                format!("Impossible d'attendre le retour de la connexion : {e}"),
+                format!("无法等待登录结果返回：{e}"),
+                format!("サインインの結果を待てませんでした：{e}")
             )
         })?,
     };
@@ -671,7 +757,10 @@ async fn sign_in_flow(cloud: &CloudAi, on_event: &Channel<SignInEvent>, cancel: 
                 tr!(
                     format!("The sign-in response failed: {e}"),
                     format!("A volta do login falhou: {e}"),
-                    format!("La respuesta del inicio de sesión falló: {e}")
+                    format!("La respuesta del inicio de sesión falló: {e}"),
+                    format!("La réponse de connexion a échoué : {e}"),
+                    format!("登录响应失败：{e}"),
+                    format!("サインインの応答に失敗しました：{e}")
                 )
             })?;
             let Some(target) = read_target(&mut stream).await else { continue };
@@ -681,43 +770,89 @@ async fn sign_in_flow(cloud: &CloudAi, on_event: &Channel<SignInEvent>, cancel: 
                     let key = exchange_code(cloud, &code, &verifier).await;
                     let body = match &key {
                         Ok(_) => page(
-                            tr!("Done, you can go back to OpenDoo.", "Pronto, pode voltar ao OpenDoo.", "Listo, puedes volver a OpenDoo."),
+                            tr!(
+                                "Done, you can go back to OpenDoo.",
+                                "Pronto, pode voltar ao OpenDoo.",
+                                "Listo, puedes volver a OpenDoo.",
+                                "C'est fait, vous pouvez revenir à OpenDoo.",
+                                "完成了，你可以回到 OpenDoo 了。",
+                                "完了しました。OpenDoo に戻ってください。"
+                            ),
                             tr!(
                                 "Your OpenRouter account is connected. You can close this tab now.",
                                 "A sua conta do OpenRouter está conectada. Esta aba já pode ser fechada.",
-                                "Tu cuenta de OpenRouter está conectada. Ya puedes cerrar esta pestaña."
+                                "Tu cuenta de OpenRouter está conectada. Ya puedes cerrar esta pestaña.",
+                                "Votre compte OpenRouter est connecté. Vous pouvez fermer cet onglet.",
+                                "你的 OpenRouter 账号已连接。现在可以关闭这个标签页了。",
+                                "OpenRouter のアカウントが接続されました。このタブは閉じてかまいません。"
                             ),
                         ),
-                        Err(e) => page(tr!("That didn't work.", "Não deu certo.", "No funcionó."), e),
+                        Err(e) => {
+                            page(tr!("That didn't work.", "Não deu certo.", "No funcionó.", "Ça n'a pas marché.", "没有成功。", "うまくいきませんでした。"), e)
+                        }
                     };
                     respond(&mut stream, "200 OK", &body).await;
                     return key;
                 }
                 Callback::Denied => {
                     let body = page(
-                        tr!("Sign-in canceled.", "Login cancelado.", "Inicio de sesión cancelado."),
-                        tr!("Go back to OpenDoo to try again.", "Volte ao OpenDoo para tentar de novo.", "Vuelve a OpenDoo para intentarlo de nuevo."),
+                        tr!(
+                            "Sign-in canceled.",
+                            "Login cancelado.",
+                            "Inicio de sesión cancelado.",
+                            "Connexion annulée.",
+                            "登录已取消。",
+                            "サインインがキャンセルされました。"
+                        ),
+                        tr!(
+                            "Go back to OpenDoo to try again.",
+                            "Volte ao OpenDoo para tentar de novo.",
+                            "Vuelve a OpenDoo para intentarlo de nuevo.",
+                            "Revenez à OpenDoo pour réessayer.",
+                            "回到 OpenDoo 再试一次。",
+                            "もう一度試すには OpenDoo に戻ってください。"
+                        ),
                     );
                     respond(&mut stream, "200 OK", &body).await;
                     return Err(tr!(
                         "Access wasn't authorized on OpenRouter.",
                         "O acesso não foi autorizado no OpenRouter.",
-                        "El acceso no fue autorizado en OpenRouter."
+                        "El acceso no fue autorizado en OpenRouter.",
+                        "L'accès n'a pas été autorisé sur OpenRouter.",
+                        "OpenRouter 上未授权访问。",
+                        "OpenRouter でアクセスが許可されませんでした。"
                     )
                     .into());
                 }
                 Callback::Invalid => {
                     let body = page(
-                        tr!("Incomplete address.", "Endereço incompleto.", "Dirección incompleta."),
+                        tr!(
+                            "Incomplete address.",
+                            "Endereço incompleto.",
+                            "Dirección incompleta.",
+                            "Adresse incomplète.",
+                            "地址不完整。",
+                            "アドレスが不完全です。"
+                        ),
                         tr!(
                             "Go back to OpenDoo and use \"Open again\".",
                             "Volte ao OpenDoo e use \"Abrir de novo\".",
-                            "Vuelve a OpenDoo y usa \"Abrir de nuevo\"."
+                            "Vuelve a OpenDoo y usa \"Abrir de nuevo\".",
+                            "Revenez à OpenDoo et utilisez \"Rouvrir\".",
+                            "回到 OpenDoo，点击\"重新打开\"。",
+                            "OpenDoo に戻って \"もう一度開く\" を使ってください。"
                         ),
                     );
                     respond(&mut stream, "400 Bad Request", &body).await
                 }
-                Callback::NotFound => respond(&mut stream, "404 Not Found", &page(tr!("Nothing here.", "Nada aqui.", "Nada aquí."), "")).await,
+                Callback::NotFound => {
+                    respond(
+                        &mut stream,
+                        "404 Not Found",
+                        &page(tr!("Nothing here.", "Nada aqui.", "Nada aquí.", "Rien ici.", "这里什么都没有。", "ここには何もありません。"), ""),
+                    )
+                    .await
+                }
             }
         }
     };
@@ -726,7 +861,10 @@ async fn sign_in_flow(cloud: &CloudAi, on_event: &Channel<SignInEvent>, cancel: 
             Err(tr!(
                 "Sign-in took longer than 10 minutes and was canceled.",
                 "O login passou de 10 minutos e foi cancelado.",
-                "El inicio de sesión pasó de 10 minutos y se canceló."
+                "El inicio de sesión pasó de 10 minutos y se canceló.",
+                "La connexion a pris plus de 10 minutes et a été annulée.",
+                "登录超过了 10 分钟，已被取消。",
+                "サインインに 10 分以上かかったため、キャンセルされました。"
             )
             .into())
         }),
@@ -798,7 +936,15 @@ pub async fn openrouter_credits(cloud: State<'_, CloudAi>) -> Result<Credits, St
 }
 
 fn no_credits_info() -> String {
-    tr!("OpenRouter didn't report the credits.", "O OpenRouter não informou os créditos.", "OpenRouter no informó los créditos.").into()
+    tr!(
+        "OpenRouter didn't report the credits.",
+        "O OpenRouter não informou os créditos.",
+        "OpenRouter no informó los créditos.",
+        "OpenRouter n'a pas indiqué les crédits.",
+        "OpenRouter 没有提供额度信息。",
+        "OpenRouter がクレジットを返しませんでした。"
+    )
+    .into()
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq, Default)]
@@ -1149,7 +1295,11 @@ pub async fn cloud_chat(
     on_event: Channel<ChatEvent>,
 ) -> Result<ChatOutcome, CmdError> {
     if request.model.trim().is_empty() {
-        return Err(Failure::new(tr!("Choose a model.", "Escolha um modelo.", "Elige un modelo."), FailCause::NoModel).into());
+        return Err(Failure::new(
+            tr!("Choose a model.", "Escolha um modelo.", "Elige un modelo.", "Choisissez un modèle.", "请选择一个模型。", "モデルを選んでください。"),
+            FailCause::NoModel,
+        )
+        .into());
     }
     let cancel = CancelToken::default();
     let _running = chats.0.add(request.run_id.clone(), cancel.clone());

@@ -77,7 +77,7 @@ impl McpSpec {
     /// O webview não escolhe o comando: só nome de pacote e argumentos validados.
     pub fn launch(&self) -> Result<Launch<'_>, String> {
         if !valid_id(&self.id) {
-            return Err(tr!("Invalid tool.", "Ferramenta inválida.", "Herramienta no válida.").into());
+            return Err(tr!("Invalid tool.", "Ferramenta inválida.", "Herramienta no válida.", "Outil invalide.", "无效的工具。", "無効なツールです。").into());
         }
         let launch = match (self.package.as_deref(), self.builtin.as_deref()) {
             (Some(package), None) if valid_package(package) => {
@@ -86,7 +86,10 @@ impl McpSpec {
                     tr!(
                         format!("The tool {id} doesn't say which Node.js it needs."),
                         format!("A ferramenta {id} não diz qual Node.js precisa."),
-                        format!("La herramienta {id} no dice qué Node.js necesita.")
+                        format!("La herramienta {id} no dice qué Node.js necesita."),
+                        format!("L'outil {id} n'indique pas de quel Node.js il a besoin."),
+                        format!("工具 {id} 没有说明需要哪个 Node.js。"),
+                        format!("ツール {id} は必要な Node.js を示していません。")
                     )
                 })?;
                 Launch::Package { package, node }
@@ -99,7 +102,14 @@ impl McpSpec {
             }
             _ => {
                 let id = &self.id;
-                return Err(tr!(format!("Invalid tool: {id}"), format!("Ferramenta inválida: {id}"), format!("Herramienta no válida: {id}")));
+                return Err(tr!(
+                    format!("Invalid tool: {id}"),
+                    format!("Ferramenta inválida: {id}"),
+                    format!("Herramienta no válida: {id}"),
+                    format!("Outil invalide : {id}"),
+                    format!("无效的工具：{id}"),
+                    format!("無効なツールです：{id}")
+                ));
             }
         };
         if let Some(bad) = self.args.iter().find(|a| !valid_arg(a)) {
@@ -109,7 +119,10 @@ impl McpSpec {
             return Err(tr!(
                 format!("Environment variable not allowed: {k}. OpenDoo only passes on the known settings from the catalog."),
                 format!("Variável de ambiente não permitida: {k}. O OpenDoo só repassa as configurações conhecidas do catálogo."),
-                format!("Variable de entorno no permitida: {k}. OpenDoo solo pasa las configuraciones conocidas del catálogo.")
+                format!("Variable de entorno no permitida: {k}. OpenDoo solo pasa las configuraciones conocidas del catálogo."),
+                format!("Variable d'environnement non autorisée : {k}. OpenDoo ne transmet que les réglages connus du catalogue."),
+                format!("不允许的环境变量：{k}。OpenDoo 只会传递目录中已知的设置。"),
+                format!("許可されていない環境変数です：{k}。OpenDoo はカタログにある既知の設定だけを渡します。")
             ));
         }
         Ok(launch)
@@ -117,14 +130,24 @@ impl McpSpec {
 }
 
 fn arg_not_allowed(arg: &str) -> String {
-    tr!(format!("Argument not allowed: {arg}"), format!("Argumento não permitido: {arg}"), format!("Argumento no permitido: {arg}"))
+    tr!(
+        format!("Argument not allowed: {arg}"),
+        format!("Argumento não permitido: {arg}"),
+        format!("Argumento no permitido: {arg}"),
+        format!("Argument non autorisé : {arg}"),
+        format!("不允许的参数：{arg}"),
+        format!("許可されていない引数です：{arg}")
+    )
 }
 
 fn no_exe(e: std::io::Error) -> String {
     tr!(
         format!("Couldn't find the OpenDoo program file: {e}"),
         format!("Não achei o executável do OpenDoo: {e}"),
-        format!("No encontré el ejecutable de OpenDoo: {e}")
+        format!("No encontré el ejecutable de OpenDoo: {e}"),
+        format!("Impossible de trouver le fichier du programme OpenDoo : {e}"),
+        format!("找不到 OpenDoo 的程序文件：{e}"),
+        format!("OpenDoo のプログラム ファイルが見つかりませんでした：{e}")
     )
 }
 
@@ -251,12 +274,21 @@ impl Server {
                 tr!(
                     format!("The tool didn't respond within {secs} s ({method})."),
                     format!("A ferramenta não respondeu em {secs} s ({method})."),
-                    format!("La herramienta no respondió en {secs} s ({method}).")
+                    format!("La herramienta no respondió en {secs} s ({method})."),
+                    format!("L'outil n'a pas répondu dans les {secs} s ({method})."),
+                    format!("工具在 {secs} 秒内没有响应（{method}）。"),
+                    format!("ツールが {secs} 秒以内に応答しませんでした（{method}）。")
                 )
             }
-            RpcError::Remote { message, .. } if message.is_empty() => {
-                tr!("The tool responded with an error.", "A ferramenta respondeu com um erro.", "La herramienta respondió con un error.").into()
-            }
+            RpcError::Remote { message, .. } if message.is_empty() => tr!(
+                "The tool responded with an error.",
+                "A ferramenta respondeu com um erro.",
+                "La herramienta respondió con un error.",
+                "L'outil a répondu par une erreur.",
+                "工具返回了错误。",
+                "ツールがエラーを返しました。"
+            )
+            .into(),
             // O erro vem do pacote de terceiros e pode repetir a chave ou o token que ele recebeu.
             RpcError::Remote { message, .. } => crate::redact::redact(&message),
         })
@@ -265,11 +297,25 @@ impl Server {
     fn dead_message(&self) -> String {
         let tail = self.stderr.reason(6);
         if tail.is_empty() {
-            tr!("The tool closed without explaining why.", "A ferramenta fechou sem explicar o motivo.", "La herramienta se cerró sin explicar el motivo.")
-                .into()
+            tr!(
+                "The tool closed without explaining why.",
+                "A ferramenta fechou sem explicar o motivo.",
+                "La herramienta se cerró sin explicar el motivo.",
+                "L'outil s'est fermé sans expliquer pourquoi.",
+                "工具关闭了，没有说明原因。",
+                "ツールが理由を示さずに終了しました。"
+            )
+            .into()
         } else {
             let tail = tail.join(" | ");
-            tr!(format!("The tool closed: {tail}"), format!("A ferramenta fechou: {tail}"), format!("La herramienta se cerró: {tail}"))
+            tr!(
+                format!("The tool closed: {tail}"),
+                format!("A ferramenta fechou: {tail}"),
+                format!("La herramienta se cerró: {tail}"),
+                format!("L'outil s'est fermé : {tail}"),
+                format!("工具已关闭：{tail}"),
+                format!("ツールが終了しました：{tail}")
+            )
         }
     }
 
@@ -329,7 +375,14 @@ pub async fn dirs(app: &AppHandle, id: &str) -> Result<(PathBuf, PathBuf, PathBu
     for d in [&cache, &data, &base.join("installed")] {
         tokio::fs::create_dir_all(d).await.map_err(|e| {
             let d = d.display();
-            tr!(format!("Couldn't create {d}: {e}"), format!("Não consegui criar {d}: {e}"), format!("No pude crear {d}: {e}"))
+            tr!(
+                format!("Couldn't create {d}: {e}"),
+                format!("Não consegui criar {d}: {e}"),
+                format!("No pude crear {d}: {e}"),
+                format!("Impossible de créer {d} : {e}"),
+                format!("无法创建 {d}：{e}"),
+                format!("{d} を作成できませんでした：{e}")
+            )
         })?;
     }
     Ok((cache, data, marker))
@@ -370,7 +423,10 @@ fn spawn_builtin(group: Group, spec: &McpSpec) -> Result<Arc<Server>, String> {
         tr!(
             format!("Couldn't open one of OpenDoo's own tools: {e}"),
             format!("Não consegui abrir uma ferramenta do próprio OpenDoo: {e}"),
-            format!("No pude abrir una herramienta del propio OpenDoo: {e}")
+            format!("No pude abrir una herramienta del propio OpenDoo: {e}"),
+            format!("Impossible d'ouvrir l'un des outils d'OpenDoo : {e}"),
+            format!("无法打开 OpenDoo 自带的某个工具：{e}"),
+            format!("OpenDoo 自身のツールを開けませんでした：{e}")
         )
     })?;
     Server::attach(tree)
@@ -390,7 +446,14 @@ fn spawn_package(node: &Node, package: &str, spec: &McpSpec, cache: &Path, data:
     }
 
     let tree = Tree::spawn(&mut cmd).map_err(|e| {
-        tr!(format!("Couldn't open the tool: {e}"), format!("Não consegui abrir a ferramenta: {e}"), format!("No pude abrir la herramienta: {e}"))
+        tr!(
+            format!("Couldn't open the tool: {e}"),
+            format!("Não consegui abrir a ferramenta: {e}"),
+            format!("No pude abrir la herramienta: {e}"),
+            format!("Impossible d'ouvrir l'outil : {e}"),
+            format!("无法打开工具：{e}"),
+            format!("ツールを開けませんでした：{e}")
+        )
     })?;
     Server::attach(tree)
 }
@@ -506,7 +569,10 @@ async fn start(app: &AppHandle, hub: &McpHub, spec: &McpSpec) -> Result<StartInf
         return Err(tr!(
             "The tool was closed while it was starting.",
             "A ferramenta foi fechada enquanto iniciava.",
-            "La herramienta se cerró mientras se iniciaba."
+            "La herramienta se cerró mientras se iniciaba.",
+            "L'outil a été fermé pendant son démarrage.",
+            "工具在启动过程中被关闭了。",
+            "ツールは起動中に閉じられました。"
         )
         .into());
     }
@@ -518,7 +584,10 @@ pub async fn mcp_call(hub: State<'_, McpHub>, id: String, name: String, argument
     let server = hub.servers.lock().await.get(&id).map(|running| running.server.clone()).ok_or(tr!(
         "This tool isn't open.",
         "Esta ferramenta não está aberta.",
-        "Esta herramienta no está abierta."
+        "Esta herramienta no está abierta.",
+        "Cet outil n'est pas ouvert.",
+        "这个工具没有打开。",
+        "このツールは開いていません。"
     ))?;
     let arguments = if arguments.is_object() { arguments } else { json!({}) };
     let result = server.request("tools/call", json!({ "name": name, "arguments": arguments }), Duration::from_secs(300)).await?;

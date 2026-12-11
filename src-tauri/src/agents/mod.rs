@@ -183,11 +183,19 @@ pub struct Found {
 impl Found {
     /// Sem o caminho, que traz o nome da pessoa.
     pub fn summary(&self) -> String {
-        let source = if self.managed { tr!("installed by OpenDoo", "instalado pelo OpenDoo", "instalado por OpenDoo") } else { "PATH" };
+        let source = if self.managed {
+            tr!("installed by OpenDoo", "instalado pelo OpenDoo", "instalado por OpenDoo", "installé par OpenDoo", "由 OpenDoo 安装", "OpenDoo がインストール")
+        } else {
+            "PATH"
+        };
         match (&self.path, &self.version) {
-            (None, _) => format!("- {}: {}", self.id.slug(), tr!("not found", "não encontrado", "no encontrado")),
+            (None, _) => format!("- {}: {}", self.id.slug(), tr!("not found", "não encontrado", "no encontrado", "introuvable", "未找到", "見つかりません")),
             (Some(_), version) => {
-                let blocked = self.blocked.as_deref().map(|r| format!(" [{}: {r}]", tr!("blocked", "bloqueado", "bloqueado"))).unwrap_or_default();
+                let blocked = self
+                    .blocked
+                    .as_deref()
+                    .map(|r| format!(" [{}: {r}]", tr!("blocked", "bloqueado", "bloqueado", "bloqué", "已屏蔽", "ブロック済み")))
+                    .unwrap_or_default();
                 format!("- {}: {} ({source}){blocked}", self.id.slug(), version.as_deref().unwrap_or("?"))
             }
         }
@@ -214,7 +222,14 @@ pub(crate) async fn scan(hub: &AgentHub) -> Vec<Found> {
 
 fn not_installed() -> Failure {
     Failure::new(
-        tr!("This AI isn't installed on this computer.", "Esta IA não está instalada neste computador.", "Esta IA no está instalada en esta computadora."),
+        tr!(
+            "This AI isn't installed on this computer.",
+            "Esta IA não está instalada neste computador.",
+            "Esta IA no está instalada en esta computadora.",
+            "Cette IA n'est pas installée sur cet ordinateur.",
+            "这台电脑上没有安装这个 AI。",
+            "この AI はこのコンピューターにインストールされていません。"
+        ),
         FailCause::NotInstalled,
     )
 }
@@ -532,12 +547,18 @@ fn stalled(step: Option<String>, limit: Duration) -> Failure {
         Some(s) => tr!(
             format!("The AI went {minutes} minutes without any progress on “{s}” and was stopped."),
             format!("A IA ficou {minutes} minutos sem progresso em “{s}” e foi parada."),
-            format!("La IA pasó {minutes} minutos sin avanzar en “{s}” y se detuvo.")
+            format!("La IA pasó {minutes} minutos sin avanzar en “{s}” y se detuvo."),
+            format!("L'IA est restée {minutes} minutes sans avancer sur « {s} » et a été arrêtée."),
+            format!("AI 在“{s}”上已有 {minutes} 分钟没有任何进展，已被停止。"),
+            format!("AI が「{s}」で {minutes} 分間まったく進まなかったため、停止しました。")
         ),
         None => tr!(
             format!("The AI went {minutes} minutes without any progress and was stopped."),
             format!("A IA ficou {minutes} minutos sem progresso e foi parada."),
-            format!("La IA pasó {minutes} minutos sin avanzar y se detuvo.")
+            format!("La IA pasó {minutes} minutos sin avanzar y se detuvo."),
+            format!("L'IA est restée {minutes} minutes sans avancer et a été arrêtée."),
+            format!("AI 已有 {minutes} 分钟没有任何进展，已被停止。"),
+            format!("AI が {minutes} 分間まったく進まなかったため、停止しました。")
         ),
     };
     Failure::new(message, FailCause::Stalled { step })
@@ -547,7 +568,10 @@ fn looping(step: String) -> Failure {
     let message = tr!(
         format!("The AI repeated the same step that kept failing (“{step}”) and was stopped."),
         format!("A IA repetiu o mesmo passo que falhava (“{step}”) e foi parada."),
-        format!("La IA repitió el mismo paso que fallaba (“{step}”) y se detuvo.")
+        format!("La IA repitió el mismo paso que fallaba (“{step}”) y se detuvo."),
+        format!("L'IA a répété la même étape qui échouait sans cesse (« {step} ») et a été arrêtée."),
+        format!("AI 反复执行同一个一直失败的步骤（“{step}”），已被停止。"),
+        format!("AI が失敗し続ける同じ手順（「{step}」）を繰り返したため、停止しました。")
     );
     Failure::new(message, FailCause::Stalled { step: Some(step) })
 }
@@ -666,7 +690,10 @@ async fn run(app: &AppHandle, hub: &AgentHub, request: &RunRequest, on_event: &C
                     tr!(
                         "The AI ran for more than an hour without finishing and was stopped.",
                         "A IA passou de uma hora sem terminar e foi encerrada.",
-                        "La IA pasó más de una hora sin terminar y se detuvo."
+                        "La IA pasó más de una hora sin terminar y se detuvo.",
+                        "L'IA a tourné plus d'une heure sans terminer et a été arrêtée.",
+                        "AI 运行了一个多小时仍未完成，已被停止。",
+                        "AI が 1 時間以上たっても終わらなかったため、停止しました。"
                     ),
                     FailCause::Timeout,
                 ));
@@ -759,11 +786,21 @@ impl<F: Fn(AgentEvent)> Batcher<F> {
 
 #[tauri::command]
 pub async fn agent_permission(hub: State<'_, AgentHub>, run_id: String, request: u64, allow: bool) -> Result<(), String> {
-    let ctl = hub.runs.get(&run_id).pop().ok_or(tr!("This run has already finished.", "Esta execução já terminou.", "Esta ejecución ya terminó."))?;
+    let ctl = hub.runs.get(&run_id).pop().ok_or(tr!(
+        "This run has already finished.",
+        "Esta execução já terminou.",
+        "Esta ejecución ya terminó.",
+        "Cette exécution est déjà terminée.",
+        "这次运行已经结束了。",
+        "この実行はすでに終わっています。"
+    ))?;
     let sender = ctl.permissions.lock().ok().and_then(|mut p| p.remove(&request)).ok_or(tr!(
         "This request has already been answered.",
         "Este pedido já foi respondido.",
-        "Esta solicitud ya fue respondida."
+        "Esta solicitud ya fue respondida.",
+        "Cette demande a déjà reçu une réponse.",
+        "这个请求已经回复过了。",
+        "この依頼にはすでに回答済みです。"
     ))?;
     let _ = sender.send(allow);
     Ok(())
@@ -779,7 +816,14 @@ async fn workspace(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("agent").join("workspace");
     tokio::fs::create_dir_all(&dir).await.map_err(|e| {
         let dir = dir.display();
-        tr!(format!("Couldn't create {dir}: {e}"), format!("Não consegui criar {dir}: {e}"), format!("No pude crear {dir}: {e}"))
+        tr!(
+            format!("Couldn't create {dir}: {e}"),
+            format!("Não consegui criar {dir}: {e}"),
+            format!("No pude crear {dir}: {e}"),
+            format!("Impossible de créer {dir} : {e}"),
+            format!("无法创建 {dir}：{e}"),
+            format!("{dir} を作成できませんでした：{e}")
+        )
     })?;
     Ok(dir)
 }
@@ -831,7 +875,14 @@ async fn run_lines(
     emit: &impl Fn(AgentEvent),
 ) -> Result<RunOutcome, RunError> {
     let mut child = Tree::spawn(cmd).map_err(|e| {
-        let message = tr!(format!("Couldn't open {name}: {e}"), format!("Não consegui abrir o {name}: {e}"), format!("No pude abrir {name}: {e}"));
+        let message = tr!(
+            format!("Couldn't open {name}: {e}"),
+            format!("Não consegui abrir o {name}: {e}"),
+            format!("No pude abrir {name}: {e}"),
+            format!("Impossible d'ouvrir {name} : {e}"),
+            format!("无法打开 {name}：{e}"),
+            format!("{name} を開けませんでした：{e}")
+        );
         let cause = match e.kind() {
             std::io::ErrorKind::NotFound => FailCause::NotInstalled,
             std::io::ErrorKind::PermissionDenied => FailCause::Permission,
@@ -862,7 +913,14 @@ async fn run_lines(
     let exited_ok = status.is_some_and(|s| s.success());
     if !answered && outcome.error.is_none() && !outcome.sign_in_again && !ctl.is_cancelled() && !exited_ok {
         let message = tail_summary(&stderr).unwrap_or_else(|| {
-            tr!(format!("{name} closed without responding."), format!("O {name} fechou sem responder."), format!("{name} se cerró sin responder."))
+            tr!(
+                format!("{name} closed without responding."),
+                format!("O {name} fechou sem responder."),
+                format!("{name} se cerró sin responder."),
+                format!("{name} s'est fermé sans répondre."),
+                format!("{name} 没有响应就关闭了。"),
+                format!("{name} が応答せずに終了しました。")
+            )
         });
         let cause = text_cause(&message).unwrap_or(FailCause::EmptyAnswer);
         let mut failure = Failure::new(message, cause);
@@ -942,7 +1000,10 @@ fn sign_in_again_message() -> &'static str {
     tr!(
         "Your sign-in to this AI has expired. Sign in again to keep using it.",
         "O login desta IA venceu. Entre de novo na sua conta para continuar.",
-        "El inicio de sesión de esta IA venció. Vuelve a iniciar sesión para seguir usándola."
+        "El inicio de sesión de esta IA venció. Vuelve a iniciar sesión para seguir usándola.",
+        "Votre connexion à cette IA a expiré. Reconnectez-vous pour continuer à l'utiliser.",
+        "你在这个 AI 上的登录已过期。请重新登录以继续使用。",
+        "この AI のサインインの有効期限が切れました。続けて使うには、もう一度サインインしてください。"
     )
 }
 
@@ -969,19 +1030,19 @@ fn text_of(v: &Value) -> String {
 }
 
 fn tool_word() -> &'static str {
-    tr!("Tool", "Ferramenta", "Herramienta")
+    tr!("Tool", "Ferramenta", "Herramienta", "Outil", "工具", "ツール")
 }
 
 fn reading_word() -> &'static str {
-    tr!("Reading", "Lendo", "Leyendo")
+    tr!("Reading", "Lendo", "Leyendo", "Lecture de", "正在读取", "読み取り中")
 }
 
 fn editing_word() -> &'static str {
-    tr!("Editing", "Alterando", "Modificando")
+    tr!("Editing", "Alterando", "Modificando", "Modification de", "正在修改", "編集中")
 }
 
 fn searching_web_word() -> &'static str {
-    tr!("Searching", "Pesquisando", "Buscando")
+    tr!("Searching", "Pesquisando", "Buscando", "Recherche de", "正在搜索", "検索中")
 }
 
 fn mcp_output(text: String) -> Option<String> {

@@ -8,7 +8,7 @@ export function TechDetails({ children, label, className }: { children: ReactNod
     <details className={[styles.details, className].filter(Boolean).join(" ")}>
       <summary className={styles.summary}>
         <ChevronRight size={14} strokeWidth={1.75} className={styles.chevron} aria-hidden="true" />
-        {label ?? tr("Technical details", "Detalhes técnicos", "Detalles técnicos")}
+        {label ?? tr({ en: "Technical details", "pt-BR": "Detalhes técnicos", es: "Detalles técnicos", fr: "Détails techniques", "zh-CN": "技术细节", ja: "技術的な詳細" })}
       </summary>
       <div className={styles.body}>{children}</div>
     </details>

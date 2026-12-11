@@ -11,6 +11,9 @@ const t = texts({
   en: { default: "Default model", label: (agent: string, model: string) => `${agent} model: ${model}` },
   "pt-BR": { default: "Modelo padrão", label: (agent: string, model: string) => `Modelo do ${agent}: ${model}` },
   es: { default: "Modelo predeterminado", label: (agent: string, model: string) => `Modelo de ${agent}: ${model}` },
+  fr: { default: "Modèle par défaut", label: (agent: string, model: string) => `Modèle de ${agent} : ${model}` },
+  "zh-CN": { default: "默认模型", label: (agent: string, model: string) => `${agent} 模型：${model}` },
+  ja: { default: "既定のモデル", label: (agent: string, model: string) => `${agent}のモデル：${model}` },
 });
 
 export function ModelPicker({ agent, value, onChange, disabled = false }: { agent: AgentId; value?: string; onChange: (model: string) => void; disabled?: boolean }) {

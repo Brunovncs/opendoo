@@ -129,7 +129,7 @@ pub(super) async fn run_acp_with(
                         outcome.output_tokens = v.pointer("/usage/outputTokens").and_then(Value::as_u64);
                         match v["stopReason"].as_str() {
                             Some("refusal") => outcome.set_error(Failure::new(
-                                tr!("The AI refused the task.", "A IA recusou a tarefa.", "La IA rechazó la tarea."),
+                                tr!("The AI refused the task.", "A IA recusou a tarefa.", "La IA rechazó la tarea.", "L'IA a refusé la tâche.", "AI 拒绝了这项任务。", "AI がタスクを断りました。"),
                                 FailCause::Moderation,
                             )),
                             Some("max_tokens") => outcome.cause = Some(FailCause::CutOff),
@@ -222,7 +222,10 @@ async fn open_session(
                 text: tr!(
                     "Couldn't continue the previous conversation; the AI started a new one.",
                     "Não deu para continuar a conversa anterior; a IA começou uma nova.",
-                    "No se pudo continuar la conversación anterior; la IA empezó una nueva."
+                    "No se pudo continuar la conversación anterior; la IA empezó una nueva.",
+                    "Impossible de reprendre la conversation précédente ; l'IA en a commencé une nouvelle.",
+                    "无法继续之前的对话；AI 开始了一个新对话。",
+                    "前の会話を続けられなかったため、AI は新しい会話を始めました。"
                 )
                 .into(),
             }),
@@ -232,7 +235,10 @@ async fn open_session(
     let id = created["sessionId"].as_str().map(str::to_owned).ok_or(tr!(
         "The AI didn't open the conversation.",
         "A IA não abriu a conversa.",
-        "La IA no abrió la conversación."
+        "La IA no abrió la conversación.",
+        "L'IA n'a pas ouvert la conversation.",
+        "AI 没有打开对话。",
+        "AI が会話を開きませんでした。"
     ))?;
     Ok((id, created, previous.is_some()))
 }
@@ -245,7 +251,14 @@ async fn discard_replay(rpc: &Acp, incoming: &mut mpsc::UnboundedReceiver<Incomi
                 .respond_error(
                     id,
                     -32603,
-                    tr!("OpenDoo was still opening the session.", "O OpenDoo ainda estava abrindo a sessão.", "OpenDoo todavía estaba abriendo la sesión."),
+                    tr!(
+                        "OpenDoo was still opening the session.",
+                        "O OpenDoo ainda estava abrindo a sessão.",
+                        "OpenDoo todavía estaba abriendo la sesión.",
+                        "OpenDoo était encore en train d'ouvrir la session.",
+                        "OpenDoo 还在打开会话。",
+                        "OpenDoo はまだセッションを開いている途中でした。"
+                    ),
                 )
                 .await;
         }
@@ -270,7 +283,10 @@ async fn choose_acp_model(rpc: &Rpc, session: &str, opened: &Value, model: &str,
             text: tr!(
                 "The AI didn't accept the chosen model and used the default one.",
                 "A IA não aceitou o modelo escolhido e usou o padrão.",
-                "La IA no aceptó el modelo elegido y usó el predeterminado."
+                "La IA no aceptó el modelo elegido y usó el predeterminado.",
+                "L'IA n'a pas accepté le modèle choisi et a utilisé celui par défaut.",
+                "AI 没有接受所选的模型，改用了默认模型。",
+                "AI が選んだモデルを受け付けず、既定のモデルを使いました。"
             )
             .into(),
         });
@@ -335,7 +351,10 @@ async fn handle_acp_message(rpc: &Acp, message: Incoming, session: &str, grant: 
                         tr!(
                             "OpenDoo doesn't offer this feature to the AI.",
                             "O OpenDoo não oferece este recurso à IA.",
-                            "OpenDoo no ofrece esta función a la IA."
+                            "OpenDoo no ofrece esta función a la IA.",
+                            "OpenDoo ne propose pas cette fonction à l'IA.",
+                            "OpenDoo 不向 AI 提供这项功能。",
+                            "OpenDoo はこの機能を AI に提供していません。"
                         ),
                     )
                     .await;
@@ -413,8 +432,16 @@ impl Acp {
     }
 
     fn open(cmd: &mut Command) -> Result<(Acp, mpsc::UnboundedReceiver<Incoming>, Tree), String> {
-        let mut tree = Tree::spawn(cmd)
-            .map_err(|e| tr!(format!("Couldn't open the AI: {e}"), format!("Não consegui abrir a IA: {e}"), format!("No pude abrir la IA: {e}")))?;
+        let mut tree = Tree::spawn(cmd).map_err(|e| {
+            tr!(
+                format!("Couldn't open the AI: {e}"),
+                format!("Não consegui abrir a IA: {e}"),
+                format!("No pude abrir la IA: {e}"),
+                format!("Impossible d'ouvrir l'IA : {e}"),
+                format!("无法打开 AI：{e}"),
+                format!("AI を開けませんでした：{e}")
+            )
+        })?;
         let stdin = tree.stdin.take().ok_or("sem stdin")?;
         let stdout = tree.stdout.take().ok_or("sem stdout")?;
         let stderr = StderrTail::collect(&mut tree);
@@ -426,9 +453,18 @@ impl Acp {
         match e {
             RpcError::Closed => self.dead_message(),
             RpcError::Timeout { method } => {
-                tr!(format!("The AI didn't respond ({method})."), format!("A IA não respondeu ({method})."), format!("La IA no respondió ({method})."))
+                tr!(
+                    format!("The AI didn't respond ({method})."),
+                    format!("A IA não respondeu ({method})."),
+                    format!("La IA no respondió ({method})."),
+                    format!("L'IA n'a pas répondu ({method})."),
+                    format!("AI 没有响应（{method}）。"),
+                    format!("AI が応答しませんでした（{method}）。")
+                )
             }
-            RpcError::Remote { message, .. } if message.is_empty() => tr!("AI error", "erro da IA", "error de la IA").into(),
+            RpcError::Remote { message, .. } if message.is_empty() => {
+                tr!("AI error", "erro da IA", "error de la IA", "Erreur de l'IA", "AI 出错", "AI のエラー").into()
+            }
             RpcError::Remote { message, .. } => crate::redact::redact(&message),
         }
     }
@@ -459,8 +495,27 @@ impl Acp {
 
     fn dead_message(&self) -> String {
         tail_summary(&self.stderr)
-            .map(|t| tr!(format!("The AI closed: {t}"), format!("A IA fechou: {t}"), format!("La IA se cerró: {t}")))
-            .unwrap_or_else(|| tr!("The AI closed without responding.", "A IA fechou sem responder.", "La IA se cerró sin responder.").into())
+            .map(|t| {
+                tr!(
+                    format!("The AI closed: {t}"),
+                    format!("A IA fechou: {t}"),
+                    format!("La IA se cerró: {t}"),
+                    format!("L'IA s'est fermée : {t}"),
+                    format!("AI 已关闭：{t}"),
+                    format!("AI が終了しました：{t}")
+                )
+            })
+            .unwrap_or_else(|| {
+                tr!(
+                    "The AI closed without responding.",
+                    "A IA fechou sem responder.",
+                    "La IA se cerró sin responder.",
+                    "L'IA s'est fermée sans répondre.",
+                    "AI 没有响应就关闭了。",
+                    "AI が応答せずに終了しました。"
+                )
+                .into()
+            })
     }
 }
 

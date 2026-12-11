@@ -41,6 +41,33 @@ const t = texts({
     checking: "Revisando",
     notNow: "Ahora no",
   },
+  fr: {
+    notSent: "Vous ne l'avez pas envoyé.",
+    hidden: "Mot de passe masqué",
+    checkFailed: "Vérification impossible pour l'instant. Vérifiez votre connexion internet et réessayez.",
+    showPassword: "Afficher le mot de passe",
+    hidePassword: "Masquer le mot de passe",
+    checking: "Vérification",
+    notNow: "Pas maintenant",
+  },
+  "zh-CN": {
+    notSent: "你没有发送。",
+    hidden: "密码已隐藏",
+    checkFailed: "暂时无法查询。请检查网络后重试。",
+    showPassword: "显示密码",
+    hidePassword: "隐藏密码",
+    checking: "正在检查",
+    notNow: "以后再说",
+  },
+  ja: {
+    notSent: "送信しませんでした。",
+    hidden: "非表示のパスワード",
+    checkFailed: "今は確認できませんでした。インターネット接続を確認して、もう一度お試しください。",
+    showPassword: "パスワードを表示",
+    hidePassword: "パスワードを隠す",
+    checking: "確認中",
+    notNow: "今はしない",
+  },
 });
 
 type Request = Extract<RunMessage, { kind: "input" }>;

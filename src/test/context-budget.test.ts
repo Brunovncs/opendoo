@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { actionHistory } from "@/agent/modelRunner";
 import { toolsForAction } from "@/agent/tools";
 import { actions } from "@/data/catalog";
@@ -16,6 +16,10 @@ function measure(): Record<string, number> {
 }
 
 describe("orçamento de contexto por ação", () => {
+  // O prompt traz a data de hoje: um dia com dois dígitos somaria um caractere a todas as ações.
+  beforeAll(() => vi.setSystemTime(new Date("2026-12-08T12:00:00Z")));
+  afterAll(() => vi.useRealTimers());
+
   it("nenhuma ação passa do número gravado, e o ganho fica gravado", () => {
     const now = measure();
     const saved = baseline as Record<string, number>;

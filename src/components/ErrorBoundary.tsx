@@ -24,6 +24,24 @@ const t = texts({
     reload: "Recargar",
     home: "Volver al inicio",
   },
+  fr: {
+    title: "Un problème est survenu sur cet écran",
+    lead: "OpenDoo n'a pas réussi à afficher cette page. Vos actions, collections et votre historique sont toujours enregistrés.",
+    reload: "Recharger",
+    home: "Retour à l'accueil",
+  },
+  "zh-CN": {
+    title: "这个页面出了点问题",
+    lead: "OpenDoo 在显示这个页面时遇到了问题。你的操作、合集和历史记录都还在。",
+    reload: "重新加载",
+    home: "返回首页",
+  },
+  ja: {
+    title: "この画面で問題が起きました",
+    lead: "OpenDooでこのページを表示できませんでした。アクション、コレクション、履歴はそのまま保存されています。",
+    reload: "再読み込み",
+    home: "ホームに戻る",
+  },
 });
 
 export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {

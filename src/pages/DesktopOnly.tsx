@@ -16,6 +16,18 @@ const t = texts({
     title: "Abre la app de OpenDoo",
     lead: "OpenDoo resuelve tareas en tu computadora, así que solo funciona en la app para Windows. Esta página del navegador no ejecuta ninguna acción.",
   },
+  fr: {
+    title: "Ouvrez l'application OpenDoo",
+    lead: "OpenDoo règle des tâches sur votre ordinateur, il ne fonctionne donc que dans l'application pour Windows. Cette page du navigateur ne lance aucune action.",
+  },
+  "zh-CN": {
+    title: "请打开 OpenDoo 应用",
+    lead: "OpenDoo 在你的电脑上处理任务，所以只能在 Windows 应用里使用。这个浏览器页面不会运行任何操作。",
+  },
+  ja: {
+    title: "OpenDooアプリを開いてください",
+    lead: "OpenDooはPC上で作業するため、Windowsアプリでしか動きません。このブラウザーのページではアクションは実行されません。",
+  },
 });
 
 export function DesktopOnly() {

@@ -30,6 +30,27 @@ const t = texts({
     add: "Agregar colección",
     addMissing: (n: number) => `Agregar las ${n} que faltan`,
   },
+  fr: {
+    count: (n: number) => (n === 1 ? "1 action" : `${n} actions`),
+    listLabel: (name: string) => `Actions de ${name}`,
+    added: "Collection ajoutée",
+    add: "Ajouter la collection",
+    addMissing: (n: number) => (n === 1 ? "Ajouter celle qui manque" : `Ajouter les ${n} manquantes`),
+  },
+  "zh-CN": {
+    count: (n: number) => `${n} 个操作`,
+    listLabel: (name: string) => `${name} 中的操作`,
+    added: "已添加合集",
+    add: "添加合集",
+    addMissing: (n: number) => `添加缺少的 ${n} 个`,
+  },
+  ja: {
+    count: (n: number) => `${n}個のアクション`,
+    listLabel: (name: string) => `${name}のアクション`,
+    added: "追加済み",
+    add: "コレクションを追加",
+    addMissing: (n: number) => `足りない${n}個を追加`,
+  },
 });
 
 const collectionActions = (collection: Collection) => collection.actionIds.map(id => actionById.get(id)).filter((a): a is Action => a !== undefined);

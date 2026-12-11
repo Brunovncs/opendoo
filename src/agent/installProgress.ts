@@ -30,6 +30,33 @@ const t = texts({
     checking: "Probando el programa…",
     stopping: "Deteniendo…",
   },
+  fr: {
+    resolving: "Recherche de la dernière version…",
+    downloading: "Téléchargement…",
+    amount: (received: string, total: string) => `${received} sur ${total}`,
+    verifying: "Vérification du téléchargement…",
+    extracting: "Installation…",
+    checking: "Test du programme…",
+    stopping: "Arrêt…",
+  },
+  "zh-CN": {
+    resolving: "正在查找最新版本…",
+    downloading: "正在下载…",
+    amount: (received: string, total: string) => `${received} / ${total}`,
+    verifying: "正在检查下载内容…",
+    extracting: "正在安装…",
+    checking: "正在测试程序…",
+    stopping: "正在停止…",
+  },
+  ja: {
+    resolving: "最新バージョンを探しています…",
+    downloading: "ダウンロードしています…",
+    amount: (received: string, total: string) => `${received} / ${total}`,
+    verifying: "ダウンロードを確認しています…",
+    extracting: "インストールしています…",
+    checking: "プログラムをテストしています…",
+    stopping: "停止しています…",
+  },
 });
 
 /** Nunca chega a 100: a barra cheia só vem com o programa testado, e aí a janela já fechou. */

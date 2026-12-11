@@ -56,8 +56,17 @@ pub async fn agent_status(app: AppHandle, hub: State<'_, AgentHub>, id: AgentId)
             }
             Ok(Err(e)) => status.detail = Some(e),
             Err(_) => {
-                status.detail =
-                    Some(tr!("The AI took too long to respond.", "A IA demorou demais para responder.", "La IA tardó demasiado en responder.").into())
+                status.detail = Some(
+                    tr!(
+                        "The AI took too long to respond.",
+                        "A IA demorou demais para responder.",
+                        "La IA tardó demasiado en responder.",
+                        "L'IA a mis trop de temps à répondre.",
+                        "AI 响应时间太长。",
+                        "AI の応答に時間がかかりすぎました。"
+                    )
+                    .into(),
+                )
             }
         },
     }
@@ -70,7 +79,17 @@ async fn claude_status(agent: &Located, workspace: &Path, status: &mut Status) {
     let (auth, models) = tokio::join!(process::output(&mut cmd, STATUS_TIMEOUT), claude_models(agent, workspace));
     (status.models, status.default_model) = models;
     let Some(out) = auth else {
-        status.detail = Some(tr!("Claude Code didn't respond.", "O Claude Code não respondeu.", "Claude Code no respondió.").into());
+        status.detail = Some(
+            tr!(
+                "Claude Code didn't respond.",
+                "O Claude Code não respondeu.",
+                "Claude Code no respondió.",
+                "Claude Code n'a pas répondu.",
+                "Claude Code 没有响应。",
+                "Claude Code が応答しませんでした。"
+            )
+            .into(),
+        );
         return;
     };
     match serde_json::from_slice::<Value>(&out.stdout) {
@@ -91,14 +110,28 @@ async fn codex_status(agent: &Located, workspace: &Path, status: &mut Status) {
     let (auth, models) = tokio::join!(process::output(&mut cmd, STATUS_TIMEOUT), codex_models(agent, workspace));
     (status.models, status.default_model) = models;
     let Some(out) = auth else {
-        status.detail = Some(tr!("Codex didn't respond.", "O Codex não respondeu.", "Codex no respondió.").into());
+        status.detail = Some(
+            tr!(
+                "Codex didn't respond.",
+                "O Codex não respondeu.",
+                "Codex no respondió.",
+                "Codex n'a pas répondu.",
+                "Codex 没有响应。",
+                "Codex が応答しませんでした。"
+            )
+            .into(),
+        );
         return;
     };
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     let signed = out.status.success() && text.contains("Logged in");
     status.signed_in = Some(signed);
     if signed {
-        status.plan = Some(if text.contains("ChatGPT") { "ChatGPT".into() } else { tr!("API key", "Chave de API", "Clave de API").into() });
+        status.plan = Some(if text.contains("ChatGPT") {
+            "ChatGPT".into()
+        } else {
+            tr!("API key", "Chave de API", "Clave de API", "Clé API", "API 密钥", "API キー").into()
+        });
     }
 }
 
@@ -243,7 +276,10 @@ pub async fn agent_sign_in(app: AppHandle, hub: State<'_, AgentHub>, id: AgentId
     let agent = Located::find(id).await.ok_or(tr!(
         "The program isn't installed on this computer.",
         "O programa não está instalado neste computador.",
-        "El programa no está instalado en esta computadora."
+        "El programa no está instalado en esta computadora.",
+        "Le programme n'est pas installé sur cet ordinateur.",
+        "这台电脑上没有安装这个程序。",
+        "このプログラムはこのコンピューターにインストールされていません。"
     ))?;
     let (_running, cancel) = hub.sign_ins.start_alone(id);
     let spec = spec(id);
@@ -253,14 +289,20 @@ pub async fn agent_sign_in(app: AppHandle, hub: State<'_, AgentHub>, id: AgentId
             None => Err(tr!(
                 "This AI has no sign-in with an API account.",
                 "Esta IA não tem login com conta da API.",
-                "Esta IA no tiene inicio de sesión con cuenta de API."
+                "Esta IA no tiene inicio de sesión con cuenta de API.",
+                "Cette IA n'a pas de connexion avec un compte API.",
+                "这个 AI 不支持用 API 账号登录。",
+                "この AI には API アカウントでのサインインがありません。"
             )
             .to_owned()),
         },
         SignIn::External => Err(tr!(
             "This AI doesn't need to sign in through OpenDoo.",
             "Esta IA não precisa de login no OpenDoo.",
-            "Esta IA no necesita iniciar sesión en OpenDoo."
+            "Esta IA no necesita iniciar sesión en OpenDoo.",
+            "Cette IA n'a pas besoin de se connecter via OpenDoo.",
+            "这个 AI 不需要通过 OpenDoo 登录。",
+            "この AI は OpenDoo からサインインする必要はありません。"
         )
         .to_owned()),
         SignIn::Command(args) => sign_in_command(&agent, args, &on_event, &cancel).await,
@@ -279,7 +321,14 @@ async fn sign_in_command(agent: &Located, args: &[&str], on_event: &Channel<Sign
     let mut cmd = agent.command();
     cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = Tree::spawn(&mut cmd).map_err(|e| {
-        tr!(format!("Couldn't open the sign-in: {e}"), format!("Não consegui abrir o login: {e}"), format!("No pude abrir el inicio de sesión: {e}"))
+        tr!(
+            format!("Couldn't open the sign-in: {e}"),
+            format!("Não consegui abrir o login: {e}"),
+            format!("No pude abrir el inicio de sesión: {e}"),
+            format!("Impossible d'ouvrir la connexion : {e}"),
+            format!("无法打开登录：{e}"),
+            format!("サインインを開けませんでした：{e}")
+        )
     })?;
     let output = Arc::new(Mutex::new(String::new()));
     if let Some(stdout) = child.stdout.take() {
@@ -293,13 +342,16 @@ async fn sign_in_command(agent: &Located, args: &[&str], on_event: &Channel<Sign
             Ok(Ok(s)) if s.success() => Ok(()),
             Ok(Ok(_)) => {
                 let text = output.lock().map(|o| o.clone()).unwrap_or_default();
-                Err(last_lines(&text).unwrap_or_else(|| tr!("The sign-in didn't finish.", "O login não terminou.", "El inicio de sesión no terminó.").into()))
+                Err(last_lines(&text).unwrap_or_else(|| tr!("The sign-in didn't finish.", "O login não terminou.", "El inicio de sesión no terminó.", "La connexion ne s'est pas terminée.", "登录没有完成。", "サインインが完了しませんでした。").into()))
             }
             Ok(Err(e)) => Err(e.to_string()),
             Err(_) => Err(tr!(
                 "The sign-in took more than 10 minutes and was canceled.",
                 "O login passou de 10 minutos e foi cancelado.",
-                "El inicio de sesión superó los 10 minutos y se canceló."
+                "El inicio de sesión superó los 10 minutos y se canceló.",
+                "La connexion a pris plus de 10 minutes et a été annulée.",
+                "登录超过了 10 分钟，已被取消。",
+                "サインインに 10 分以上かかったため、キャンセルされました。"
             )
             .into()),
         },
@@ -334,7 +386,10 @@ async fn sign_in_acp(agent: &Located, method: &str, workspace: &Path, cancel: &C
         return Err(tr!(
             "This version of the program doesn't offer sign-in through the browser. Update the program and try again.",
             "Esta versão do programa não oferece o login pelo navegador. Atualize o programa e tente de novo.",
-            "Esta versión del programa no ofrece el inicio de sesión desde el navegador. Actualiza el programa e inténtalo de nuevo."
+            "Esta versión del programa no ofrece el inicio de sesión desde el navegador. Actualiza el programa e inténtalo de nuevo.",
+            "Cette version du programme ne propose pas la connexion par le navigateur. Mettez le programme à jour et réessayez.",
+            "这个版本的程序不支持通过浏览器登录。请更新程序后再试。",
+            "このバージョンのプログラムはブラウザーでのサインインに対応していません。プログラムを更新して、もう一度お試しください。"
         )
         .into());
     }
@@ -357,7 +412,8 @@ fn last_lines(text: &str) -> Option<String> {
 }
 
 fn tail_text(bytes: &[u8]) -> String {
-    last_lines(&String::from_utf8_lossy(bytes)).unwrap_or_else(|| tr!("No response.", "Sem resposta.", "Sin respuesta.").into())
+    last_lines(&String::from_utf8_lossy(bytes))
+        .unwrap_or_else(|| tr!("No response.", "Sem resposta.", "Sin respuesta.", "Pas de réponse.", "没有响应。", "応答がありません。").into())
 }
 
 #[cfg(test)]

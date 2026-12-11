@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 fn hidden() -> &'static str {
-    tr!("[hidden]", "[oculto]", "[oculto]")
+    tr!("[hidden]", "[oculto]", "[oculto]", "[masqué]", "[已隐藏]", "[非表示]")
 }
 
 const KEY_PREFIXES: &[&str] = &["sk-", "ghp_", "gho_", "ghu_", "ghs_", "github_pat_", "AIza", "xai-", "glpat-", "hf_", "ya29."];

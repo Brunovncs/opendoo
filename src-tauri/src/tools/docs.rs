@@ -31,7 +31,14 @@ pub fn list(args: &Value) -> Result<Value, String> {
             let p = check(raw, Access::Read)?;
             if !p.is_dir() {
                 let p = tidy(&p);
-                return Err(tr!(format!("{p} is not a folder."), format!("{p} não é uma pasta."), format!("{p} no es una carpeta.")));
+                return Err(tr!(
+                    format!("{p} is not a folder."),
+                    format!("{p} não é uma pasta."),
+                    format!("{p} no es una carpeta."),
+                    format!("{p} n'est pas un dossier."),
+                    format!("{p} 不是文件夹。"),
+                    format!("{p} はフォルダーではありません。")
+                ));
             }
             vec![p]
         }
@@ -79,7 +86,10 @@ pub fn list(args: &Value) -> Result<Value, String> {
         "observacao": tr!(
             "Newest first, up to 3 levels of subfolders, skipping hidden folders and AppData. To read one, use doc_read with the path. The ones marked so_na_nuvem are only in OneDrive: reading them makes Windows download the file.",
             "Os mais recentes primeiro, até 3 níveis de subpastas, fora pastas ocultas e AppData. Para ler um deles, use doc_read com o caminho. Os marcados com so_na_nuvem estão só no OneDrive: lê-los faz o Windows baixar o arquivo.",
-            "Los más recientes primero, hasta 3 niveles de subcarpetas, sin carpetas ocultas ni AppData. Para leer uno, usa doc_read con la ruta. Los marcados con so_na_nuvem están solo en OneDrive: leerlos hace que Windows descargue el archivo."
+            "Los más recientes primero, hasta 3 niveles de subcarpetas, sin carpetas ocultas ni AppData. Para leer uno, usa doc_read con la ruta. Los marcados con so_na_nuvem están solo en OneDrive: leerlos hace que Windows descargue el archivo.",
+            "Les plus récents d'abord, jusqu'à 3 niveaux de sous-dossiers, sans les dossiers cachés ni AppData. Pour en lire un, utilise doc_read avec le chemin. Ceux marqués so_na_nuvem sont seulement dans OneDrive : les lire fait télécharger le fichier par Windows.",
+            "最新的排在前面，最多 3 层子文件夹，跳过隐藏文件夹和 AppData。要读取其中一个，请用 doc_read 并传入路径。标记为 so_na_nuvem 的只在 OneDrive 中：读取它们会让 Windows 下载该文件。",
+            "新しい順に、サブフォルダー 3 階層まで表示し、隠しフォルダーと AppData は除いています。読むには doc_read にパスを渡してください。so_na_nuvem の付いたものは OneDrive にだけあり、読むと Windows がファイルをダウンロードします。"
         ),
     }))
 }
@@ -93,7 +103,14 @@ pub fn read(args: &Value) -> Result<Value, String> {
     let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
     if !meta.is_file() {
         let path = tidy(&path);
-        return Err(tr!(format!("{path} is not a file."), format!("{path} não é um arquivo."), format!("{path} no es un archivo.")));
+        return Err(tr!(
+            format!("{path} is not a file."),
+            format!("{path} não é um arquivo."),
+            format!("{path} no es un archivo."),
+            format!("{path} n'est pas un fichier."),
+            format!("{path} 不是文件。"),
+            format!("{path} はファイルではありません。")
+        ));
     }
     let max_rows = args["max_linhas"].as_u64().map(|n| n.clamp(1, 5000) as usize);
     let sheet = args["planilha"].as_str().map(str::trim).filter(|s| !s.is_empty());
@@ -105,7 +122,10 @@ pub fn read(args: &Value) -> Result<Value, String> {
         return Err(tr!(
             format!("The file is {size} MB; I read up to {cap} MB."),
             format!("O arquivo tem {size} MB; leio até {cap} MB."),
-            format!("El archivo tiene {size} MB; leo hasta {cap} MB.")
+            format!("El archivo tiene {size} MB; leo hasta {cap} MB."),
+            format!("Le fichier fait {size} Mo ; je lis jusqu'à {cap} Mo."),
+            format!("该文件有 {size} MB；我最多读取 {cap} MB。"),
+            format!("ファイルは {size} MB です。読み取れるのは {cap} MB までです。")
         ));
     }
     let mut extra = serde_json::Map::new();
@@ -142,7 +162,10 @@ pub fn read(args: &Value) -> Result<Value, String> {
                     tr!(
                         "Only the first rows of each sheet: ask for more with max_linhas, or for a single sheet with planilha.",
                         "Só as primeiras linhas de cada planilha: peça mais com max_linhas, ou uma planilha só com planilha.",
-                        "Solo las primeras filas de cada hoja: pide más con max_linhas, o una sola hoja con planilha."
+                        "Solo las primeras filas de cada hoja: pide más con max_linhas, o una sola hoja con planilha.",
+                        "Seulement les premières lignes de chaque feuille : demande-en plus avec max_linhas, ou une seule feuille avec planilha.",
+                        "每个工作表只显示前几行：用 max_linhas 获取更多行，或用 planilha 只看一个工作表。",
+                        "各シートの最初の行だけです。もっと必要なら max_linhas を、1 つのシートだけなら planilha を指定してください。"
                     )
                     .to_owned(),
                 );
@@ -155,6 +178,13 @@ pub fn read(args: &Value) -> Result<Value, String> {
                     format!("A planilha passou de {MAX_CELLS} células (ou dos limites do Excel) e parei de ler ali: o texto e as somas cobrem só o começo."),
                     format!(
                         "La hoja de cálculo supera las {MAX_CELLS} celdas (o los límites de Excel) y dejé de leer ahí: el texto y las sumas cubren solo el comienzo."
+                    ),
+                    format!(
+                        "Le tableur dépasse {MAX_CELLS} cellules (ou les limites d'Excel) et j'ai arrêté de lire là : le texte et les totaux ne couvrent que le début."
+                    ),
+                    format!("该表格超过 {MAX_CELLS} 个单元格（或超出了 Excel 的限制），我在那里停止了读取：文本和合计只涵盖开头部分。"),
+                    format!(
+                        "スプレッドシートが {MAX_CELLS} セル（または Excel の上限）を超えたため、そこで読み取りを止めました。テキストと合計は最初の部分だけのものです。"
                     )
                 ));
             }
@@ -172,7 +202,10 @@ pub fn read(args: &Value) -> Result<Value, String> {
                     tr!(
                         "This PDF has no text to read: it looks like a scanned image (photo or scanner). Getting the text out would need OCR.",
                         "Este PDF não tem texto para ler: parece ser uma imagem digitalizada (foto ou scanner). Seria preciso OCR para tirar o texto.",
-                        "Este PDF no tiene texto para leer: parece una imagen escaneada (foto o escáner). Haría falta OCR para sacar el texto."
+                        "Este PDF no tiene texto para leer: parece una imagen escaneada (foto o escáner). Haría falta OCR para sacar el texto.",
+                        "Ce PDF n'a pas de texte à lire : il semble être une image numérisée (photo ou scanner). Pour en extraire le texte, il faudrait de l'OCR.",
+                        "这个 PDF 没有可读取的文字：它看起来是扫描的图像（照片或扫描仪）。要提取文字需要 OCR。",
+                        "この PDF には読み取れるテキストがありません。スキャンした画像（写真やスキャナー）のようです。テキストを取り出すには OCR が必要です。"
                     )
                     .into(),
                 );
@@ -184,7 +217,10 @@ pub fn read(args: &Value) -> Result<Value, String> {
             return Err(tr!(
                 "I can't read .xls spreadsheets yet (Excel's old format). Open it in Excel and save it as .xlsx or .csv.",
                 "Ainda não leio planilhas .xls (o formato antigo do Excel). Abra no Excel e salve como .xlsx ou .csv.",
-                "Todavía no leo hojas de cálculo .xls (el formato antiguo de Excel). Ábrela en Excel y guárdala como .xlsx o .csv."
+                "Todavía no leo hojas de cálculo .xls (el formato antiguo de Excel). Ábrela en Excel y guárdala como .xlsx o .csv.",
+                "Je ne sais pas encore lire les feuilles de calcul .xls (l'ancien format d'Excel). Ouvrez-la dans Excel et enregistrez-la en .xlsx ou .csv.",
+                "我还不能读取 .xls 表格（Excel 的旧格式）。请在 Excel 中打开并另存为 .xlsx 或 .csv。",
+                ".xls のスプレッドシート（Excel の古い形式）はまだ読めません。Excel で開いて .xlsx か .csv で保存してください。"
             )
             .into());
         }
@@ -192,7 +228,10 @@ pub fn read(args: &Value) -> Result<Value, String> {
             return Err(tr!(
                 "I can't read .doc documents yet (Word's old format). Open it in Word and save it as .docx.",
                 "Ainda não leio documentos .doc (o formato antigo do Word). Abra no Word e salve como .docx.",
-                "Todavía no leo documentos .doc (el formato antiguo de Word). Ábrelo en Word y guárdalo como .docx."
+                "Todavía no leo documentos .doc (el formato antiguo de Word). Ábrelo en Word y guárdalo como .docx.",
+                "Je ne sais pas encore lire les documents .doc (l'ancien format de Word). Ouvrez-le dans Word et enregistrez-le en .docx.",
+                "我还不能读取 .doc 文档（Word 的旧格式）。请在 Word 中打开并另存为 .docx。",
+                ".doc の文書（Word の古い形式）はまだ読めません。Word で開いて .docx で保存してください。"
             )
             .into());
         }
@@ -200,7 +239,10 @@ pub fn read(args: &Value) -> Result<Value, String> {
             return Err(tr!(
                 "I can't read LibreOffice files (.odt, .ods) yet. Save it as .docx, .xlsx or PDF.",
                 "Ainda não leio arquivos do LibreOffice (.odt, .ods). Salve como .docx, .xlsx ou PDF.",
-                "Todavía no leo archivos de LibreOffice (.odt, .ods). Guárdalo como .docx, .xlsx o PDF."
+                "Todavía no leo archivos de LibreOffice (.odt, .ods). Guárdalo como .docx, .xlsx o PDF.",
+                "Je ne sais pas encore lire les fichiers LibreOffice (.odt, .ods). Enregistrez-le en .docx, .xlsx ou PDF.",
+                "我还不能读取 LibreOffice 文件（.odt、.ods）。请另存为 .docx、.xlsx 或 PDF。",
+                "LibreOffice のファイル（.odt、.ods）はまだ読めません。.docx、.xlsx、PDF のいずれかで保存してください。"
             )
             .into());
         }
@@ -208,7 +250,10 @@ pub fn read(args: &Value) -> Result<Value, String> {
             return Err(tr!(
                 format!("I don't know how to read .{other} files. I read PDF, .docx, .xlsx, .csv, .ofx, .txt, .md, .json and .xml."),
                 format!("Não sei ler arquivos .{other}. Leio PDF, .docx, .xlsx, .csv, .ofx, .txt, .md, .json e .xml."),
-                format!("No sé leer archivos .{other}. Leo PDF, .docx, .xlsx, .csv, .ofx, .txt, .md, .json y .xml.")
+                format!("No sé leer archivos .{other}. Leo PDF, .docx, .xlsx, .csv, .ofx, .txt, .md, .json y .xml."),
+                format!("Je ne sais pas lire les fichiers .{other}. Je lis les PDF, .docx, .xlsx, .csv, .ofx, .txt, .md, .json et .xml."),
+                format!("我不会读取 .{other} 文件。我能读取 PDF、.docx、.xlsx、.csv、.ofx、.txt、.md、.json 和 .xml。"),
+                format!(".{other} ファイルは読めません。読めるのは PDF、.docx、.xlsx、.csv、.ofx、.txt、.md、.json、.xml です。")
             ));
         }
     };
@@ -227,7 +272,10 @@ pub fn read(args: &Value) -> Result<Value, String> {
         t["observacao"] = json!(tr!(
             "Calculated by OpenDoo over every row of the file, not just the ones in the text (which may arrive cut off). Use these numbers instead of adding by hand; ready-made total or balance rows are left out of the sum so they aren't counted twice.",
             "Calculado pelo OpenDoo sobre todas as linhas do arquivo, não só as do texto (que pode chegar cortado). Use estes números em vez de somar à mão; linhas de total ou saldo já prontas ficam fora da soma para não contar duas vezes.",
-            "Calculado por OpenDoo sobre todas las filas del archivo, no solo las del texto (que puede llegar cortado). Usa estos números en lugar de sumar a mano; las filas de total o saldo ya hechas quedan fuera de la suma para no contarlas dos veces."
+            "Calculado por OpenDoo sobre todas las filas del archivo, no solo las del texto (que puede llegar cortado). Usa estos números en lugar de sumar a mano; las filas de total o saldo ya hechas quedan fuera de la suma para no contarlas dos veces.",
+            "Calculé par OpenDoo sur toutes les lignes du fichier, pas seulement celles du texte (qui peut arriver tronqué). Utilise ces nombres au lieu d'additionner à la main ; les lignes de total ou de solde déjà présentes sont exclues de la somme pour ne pas être comptées deux fois.",
+            "由 OpenDoo 根据文件的所有行计算，而不只是文本中的行（文本可能被截断）。请使用这些数字，不要手动相加；文件中已有的合计或余额行不计入总和，以免重复计算。",
+            "テキストに含まれる行だけでなく（テキストは途中で切れることがあります）、ファイルの全行をもとに OpenDoo が計算しました。手で足し算せずにこの数値を使ってください。すでにある合計や残高の行は、二重に数えないよう合計から除いています。"
         ));
         extra.insert("totais".into(), t);
     }
@@ -237,7 +285,10 @@ pub fn read(args: &Value) -> Result<Value, String> {
             tr!(
                 format!("Text cut at the first {TEXT_CAP} characters of {chars}."),
                 format!("Texto cortado nos primeiros {TEXT_CAP} caracteres de {chars}."),
-                format!("Texto cortado en los primeros {TEXT_CAP} caracteres de {chars}.")
+                format!("Texto cortado en los primeros {TEXT_CAP} caracteres de {chars}."),
+                format!("Texte coupé aux {TEXT_CAP} premiers caractères sur {chars}."),
+                format!("文本在 {chars} 个字符中的前 {TEXT_CAP} 个处截断。"),
+                format!("テキストは {chars} 文字のうち最初の {TEXT_CAP} 文字で切っています。")
             )
         });
         let notes: Vec<String> = cut.into_iter().chain(note).collect();
@@ -300,7 +351,10 @@ fn pdf_text(bytes: Vec<u8>) -> Result<PdfText, String> {
         Ok(Err(_)) => Err(tr!(
             "The PDF reader failed on this file (a format it doesn't understand). Try opening it and saving it again as PDF.",
             "O leitor de PDF falhou neste arquivo (formato que ele não entende). Tente abrir e salvar de novo como PDF.",
-            "El lector de PDF falló con este archivo (un formato que no entiende). Intenta abrirlo y guardarlo de nuevo como PDF."
+            "El lector de PDF falló con este archivo (un formato que no entiende). Intenta abrirlo y guardarlo de nuevo como PDF.",
+            "Le lecteur PDF a échoué sur ce fichier (un format qu'il ne comprend pas). Essayez de l'ouvrir et de l'enregistrer à nouveau en PDF.",
+            "PDF 阅读器处理这个文件时失败了（它不认识这种格式）。请尝试打开它并重新另存为 PDF。",
+            "PDF リーダーがこのファイルを処理できませんでした（理解できない形式です）。開いて PDF として保存し直してみてください。"
         )
         .into()),
         Err(_) => {
@@ -308,7 +362,10 @@ fn pdf_text(bytes: Vec<u8>) -> Result<PdfText, String> {
             Err(tr!(
                 format!("This PDF took too long to read (more than {secs} seconds) and I gave up on it."),
                 format!("Este PDF demorou demais para ler (mais de {secs} segundos) e desisti dele."),
-                format!("Este PDF tardó demasiado en leerse (más de {secs} segundos) y lo dejé.")
+                format!("Este PDF tardó demasiado en leerse (más de {secs} segundos) y lo dejé."),
+                format!("Ce PDF a mis trop de temps à lire (plus de {secs} secondes) et j'ai abandonné."),
+                format!("这个 PDF 读取时间太长（超过 {secs} 秒），我放弃了。"),
+                format!("この PDF は読み取りに時間がかかりすぎた（{secs} 秒以上）ため、中断しました。")
             ))
         }
     }
@@ -320,7 +377,10 @@ fn pdf_pages(bytes: &[u8], deadline: Instant) -> Result<PdfText, String> {
         return Err(tr!(
             "This PDF is password-protected: I can't read the text.",
             "Este PDF é protegido por senha: não consigo ler o texto.",
-            "Este PDF está protegido con contraseña: no puedo leer el texto."
+            "Este PDF está protegido con contraseña: no puedo leer el texto.",
+            "Ce PDF est protégé par un mot de passe : je ne peux pas lire le texte.",
+            "这个 PDF 受密码保护：我无法读取其中的文字。",
+            "この PDF はパスワードで保護されているため、テキストを読めません。"
         )
         .into());
     }
@@ -335,7 +395,10 @@ fn pdf_pages(bytes: &[u8], deadline: Instant) -> Result<PdfText, String> {
             stop = Some(tr!(
                 format!("I read only the first {PDF_PAGES} pages of {total}."),
                 format!("Li só as primeiras {PDF_PAGES} páginas de {total}."),
-                format!("Leí solo las primeras {PDF_PAGES} páginas de {total}.")
+                format!("Leí solo las primeras {PDF_PAGES} páginas de {total}."),
+                format!("J'ai lu seulement les {PDF_PAGES} premières pages sur {total}."),
+                format!("我只读取了 {total} 页中的前 {PDF_PAGES} 页。"),
+                format!("{total} ページのうち最初の {PDF_PAGES} ページだけを読みました。")
             ));
             break;
         }
@@ -344,7 +407,10 @@ fn pdf_pages(bytes: &[u8], deadline: Instant) -> Result<PdfText, String> {
             stop = Some(tr!(
                 format!("I read {read} of {total} pages: the rest went past the {secs}-second time limit."),
                 format!("Li {read} de {total} páginas: o resto passou do tempo limite de {secs} segundos."),
-                format!("Leí {read} de {total} páginas: el resto superó el tiempo límite de {secs} segundos.")
+                format!("Leí {read} de {total} páginas: el resto superó el tiempo límite de {secs} segundos."),
+                format!("J'ai lu {read} pages sur {total} : le reste a dépassé la limite de {secs} secondes."),
+                format!("我读取了 {total} 页中的 {read} 页：其余部分超过了 {secs} 秒的时间限制。"),
+                format!("{total} ページのうち {read} ページを読みました。残りは {secs} 秒の制限時間を超えました。")
             ));
             break;
         }
@@ -353,7 +419,10 @@ fn pdf_pages(bytes: &[u8], deadline: Instant) -> Result<PdfText, String> {
             stop = Some(tr!(
                 format!("The text went past the limit on page {read} of {total}; the rest wasn't read."),
                 format!("O texto passou do limite na página {read} de {total}; o resto não foi lido."),
-                format!("El texto superó el límite en la página {read} de {total}; el resto no se leyó.")
+                format!("El texto superó el límite en la página {read} de {total}; el resto no se leyó."),
+                format!("Le texte a dépassé la limite à la page {read} sur {total} ; le reste n'a pas été lu."),
+                format!("文本在第 {read} 页（共 {total} 页）超出限制；其余部分没有读取。"),
+                format!("{total} ページ中 {read} ページ目で文字数の上限を超えたため、残りは読んでいません。")
             ));
             break;
         }
@@ -386,7 +455,14 @@ fn pdf_pages(bytes: &[u8], deadline: Instant) -> Result<PdfText, String> {
 }
 
 fn unreadable_pdf(e: &dyn std::fmt::Display) -> String {
-    tr!(format!("Couldn't read this PDF: {e}"), format!("Não consegui ler este PDF: {e}"), format!("No pude leer este PDF: {e}"))
+    tr!(
+        format!("Couldn't read this PDF: {e}"),
+        format!("Não consegui ler este PDF: {e}"),
+        format!("No pude leer este PDF: {e}"),
+        format!("Impossible de lire ce PDF : {e}"),
+        format!("无法读取这个 PDF：{e}"),
+        format!("この PDF を読み取れませんでした：{e}")
+    )
 }
 
 #[derive(Debug, PartialEq)]
@@ -528,7 +604,10 @@ fn open_zip(bytes: &[u8]) -> Result<zip::ZipArchive<Cursor<&[u8]>>, String> {
         tr!(
             "The file is damaged or isn't an Office file (it didn't open as .docx/.xlsx).",
             "O arquivo está corrompido ou não é do Office (não abriu como .docx/.xlsx).",
-            "El archivo está dañado o no es de Office (no se abrió como .docx/.xlsx)."
+            "El archivo está dañado o no es de Office (no se abrió como .docx/.xlsx).",
+            "Le fichier est endommagé ou n'est pas un fichier Office (il ne s'est pas ouvert en .docx/.xlsx).",
+            "文件已损坏，或者不是 Office 文件（无法作为 .docx/.xlsx 打开）。",
+            "ファイルが壊れているか、Office のファイルではありません（.docx/.xlsx として開けませんでした）。"
         )
         .to_owned()
     })
@@ -539,7 +618,10 @@ pub fn docx_text(bytes: &[u8]) -> Result<String, String> {
     let doc = zip_entry(&mut archive, "word/document.xml").ok_or(tr!(
         "Couldn't find the text inside this .docx.",
         "Não achei o texto dentro deste .docx.",
-        "No encontré el texto dentro de este .docx."
+        "No encontré el texto dentro de este .docx.",
+        "Je n'ai pas trouvé le texte dans ce .docx.",
+        "我在这个 .docx 里没有找到文字。",
+        "この .docx の中にテキストが見つかりませんでした。"
     ))?;
     Ok(docx_xml_text(&doc))
 }
@@ -689,8 +771,8 @@ fn sheet_rows(xml_text: &str, shared: &[String], max_rows: usize, cells_left: &m
                     if let Some((col, kind, raw)) = cell.take() {
                         let value = match kind.as_str() {
                             "s" => raw.trim().parse::<usize>().ok().and_then(|i| shared.get(i)).cloned().unwrap_or_default(),
-                            "b" if raw.trim() == "1" => tr!("TRUE", "VERDADEIRO", "VERDADERO").to_owned(),
-                            "b" => tr!("FALSE", "FALSO", "FALSO").to_owned(),
+                            "b" if raw.trim() == "1" => tr!("TRUE", "VERDADEIRO", "VERDADERO", "VRAI", "TRUE", "TRUE").to_owned(),
+                            "b" => tr!("FALSE", "FALSO", "FALSO", "FAUX", "FALSE", "FALSE").to_owned(),
                             _ => raw,
                         };
                         let value = value.replace(['\t', '\r', '\n'], " ");
@@ -732,7 +814,10 @@ pub fn xlsx_read(bytes: &[u8], only: Option<&str>, max_rows: usize, categories: 
     let workbook = zip_entry(&mut archive, "xl/workbook.xml").ok_or(tr!(
         "Couldn't find the sheets inside this .xlsx.",
         "Não achei as planilhas dentro deste .xlsx.",
-        "No encontré las hojas dentro de este .xlsx."
+        "No encontré las hojas dentro de este .xlsx.",
+        "Je n'ai pas trouvé les feuilles dans ce .xlsx.",
+        "我在这个 .xlsx 里没有找到工作表。",
+        "この .xlsx の中にシートが見つかりませんでした。"
     ))?;
     let rels = zip_entry(&mut archive, "xl/_rels/workbook.xml.rels").unwrap_or_default();
     let targets: HashMap<String, String> = xml(&rels)
@@ -763,7 +848,10 @@ pub fn xlsx_read(bytes: &[u8], only: Option<&str>, max_rows: usize, categories: 
                 tr!(
                     format!("Couldn't find the sheet \"{want}\". The ones that exist: {names}."),
                     format!("Não achei a planilha \"{want}\". As que existem: {names}."),
-                    format!("No encontré la hoja \"{want}\". Las que existen: {names}.")
+                    format!("No encontré la hoja \"{want}\". Las que existen: {names}."),
+                    format!("Je n'ai pas trouvé la feuille \"{want}\". Celles qui existent : {names}."),
+                    format!("没有找到工作表 \"{want}\"。现有的工作表：{names}。"),
+                    format!("シート \"{want}\" が見つかりませんでした。存在するシート：{names}。")
                 )
             })?]
         }
@@ -789,7 +877,14 @@ pub fn xlsx_read(bytes: &[u8], only: Option<&str>, max_rows: usize, categories: 
         }
         cut |= sheet.more;
         total += sheet.rows.len();
-        text.push_str(&tr!(format!("## Sheet: {name}\n"), format!("## Planilha: {name}\n"), format!("## Hoja: {name}\n")));
+        text.push_str(&tr!(
+            format!("## Sheet: {name}\n"),
+            format!("## Planilha: {name}\n"),
+            format!("## Hoja: {name}\n"),
+            format!("## Feuille : {name}\n"),
+            format!("## 工作表：{name}\n"),
+            format!("## シート：{name}\n")
+        ));
         for row in sheet.rows {
             text.push_str(&row.join("\t"));
             text.push('\n');

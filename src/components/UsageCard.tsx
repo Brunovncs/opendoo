@@ -29,6 +29,27 @@ const t = texts({
     ofCap: (spent: string, cap: string) => `${spent} de ${cap}`,
     spent: (spent: string) => `${spent} gastados este mes`,
   },
+  fr: {
+    label: "Utilisation actuelle",
+    change: "Changer",
+    monthSpend: "Dépensé ce mois-ci",
+    ofCap: (spent: string, cap: string) => `${spent} sur ${cap}`,
+    spent: (spent: string) => `${spent} dépensés ce mois-ci`,
+  },
+  "zh-CN": {
+    label: "当前用量",
+    change: "更换",
+    monthSpend: "本月花费",
+    ofCap: (spent: string, cap: string) => `${spent} / ${cap}`,
+    spent: (spent: string) => `本月已花费 ${spent}`,
+  },
+  ja: {
+    label: "現在の使用量",
+    change: "変更",
+    monthSpend: "今月の支出",
+    ofCap: (spent: string, cap: string) => `${spent} / ${cap}`,
+    spent: (spent: string) => `今月の支出：${spent}`,
+  },
 });
 
 export function UsageCard() {

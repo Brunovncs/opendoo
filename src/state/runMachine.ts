@@ -5,6 +5,9 @@ const t = texts({
   en: { notRun: "Cancelled before running." },
   "pt-BR": { notRun: "Cancelado antes de rodar." },
   es: { notRun: "Cancelado antes de ejecutarse." },
+  fr: { notRun: "Annulé avant de s'exécuter." },
+  "zh-CN": { notRun: "运行前已取消。" },
+  ja: { notRun: "実行前にキャンセルされました。" },
 });
 
 /** Ninguém escreve `status` direto: o reducer aplica um evento e esta tabela diz o destino. */

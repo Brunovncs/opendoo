@@ -54,6 +54,45 @@ const t = texts({
     noTool: "Esta herramienta no está en esta versión de OpenDoo.",
     notStarted: "La herramienta no se inició",
   },
+  fr: {
+    note: (picked: string, result: string) =>
+      `[Note d'OpenDoo : dans le bloc du plan à l'écran, la personne a coché ${picked}, et OpenDoo a déjà exécuté pc_preview et pc_apply avec exactement cela. Ne l'applique pas à nouveau. pc_apply a renvoyé : ${result}]`,
+    recycleNote: (picked: string, result: string) =>
+      `[Note d'OpenDoo : dans le bloc des fichiers à l'écran, la personne a coché ${picked}, et OpenDoo a déjà envoyé exactement ceux-là à la Corbeille avec files_to_recycle_bin. Ne le refais pas. Cela a renvoyé : ${result}]`,
+    moveNote: (picked: string, result: string) =>
+      `[Note d'OpenDoo : dans le bloc des Téléchargements à l'écran, la personne a coché ${picked}, et OpenDoo a déjà déplacé exactement ces fichiers avec files_move. Ne les déplace pas à nouveau. Cela a renvoyé : ${result}]`,
+    undoNote: (result: string) => `[Note d'OpenDoo : la personne a cliqué sur Annuler à l'écran, et OpenDoo a déjà remis les fichiers en place avec files_move. Cela a renvoyé : ${result}]`,
+    copyNote: (picked: string, dest: string, result: string) =>
+      `[Note d'OpenDoo : dans le bloc de la sauvegarde à l'écran, la personne a coché ${picked}, et OpenDoo a déjà copié exactement ces dossiers vers ${dest} avec files_copy. Ne copie pas à nouveau. Cela a renvoyé : ${result}]`,
+    noTool: "Cet outil n'est pas dans cette version d'OpenDoo.",
+    notStarted: "L'outil n'a pas démarré",
+  },
+  "zh-CN": {
+    note: (picked: string, result: string) =>
+      `[OpenDoo 备注：在屏幕上的计划区块中，这个人勾选了 ${picked}，OpenDoo 已经按这些内容运行了 pc_preview 和 pc_apply。不要再次应用。pc_apply 返回：${result}]`,
+    recycleNote: (picked: string, result: string) =>
+      `[OpenDoo 备注：在屏幕上的文件区块中，这个人勾选了 ${picked}，OpenDoo 已经用 files_to_recycle_bin 把这些文件送到回收站。不要再做一次。返回：${result}]`,
+    moveNote: (picked: string, result: string) =>
+      `[OpenDoo 备注：在屏幕上的“下载”区块中，这个人勾选了 ${picked}，OpenDoo 已经用 files_move 移动了这些文件。不要再次移动。返回：${result}]`,
+    undoNote: (result: string) => `[OpenDoo 备注：这个人在屏幕上点击了“撤销”，OpenDoo 已经用 files_move 把文件移回原处。返回：${result}]`,
+    copyNote: (picked: string, dest: string, result: string) =>
+      `[OpenDoo 备注：在屏幕上的备份区块中，这个人勾选了 ${picked}，OpenDoo 已经用 files_copy 把这些文件夹复制到 ${dest}。不要再次复制。返回：${result}]`,
+    noTool: "这个版本的 OpenDoo 中没有这个工具。",
+    notStarted: "工具没有启动",
+  },
+  ja: {
+    note: (picked: string, result: string) =>
+      `[OpenDoo からのメモ：画面のプラン ブロックで、その人は ${picked} を選びました。OpenDoo はそのとおりに pc_preview と pc_apply をすでに実行しています。もう一度適用しないでください。pc_apply の結果：${result}]`,
+    recycleNote: (picked: string, result: string) =>
+      `[OpenDoo からのメモ：画面のファイル ブロックで、その人は ${picked} を選びました。OpenDoo は files_to_recycle_bin でそれらをすでにごみ箱に送っています。もう一度行わないでください。結果：${result}]`,
+    moveNote: (picked: string, result: string) =>
+      `[OpenDoo からのメモ：画面の「ダウンロード」ブロックで、その人は ${picked} を選びました。OpenDoo は files_move でそれらのファイルをすでに移動しています。もう一度移動しないでください。結果：${result}]`,
+    undoNote: (result: string) => `[OpenDoo からのメモ：その人は画面で「元に戻す」をクリックしました。OpenDoo は files_move でファイルをすでに元の場所に戻しています。結果：${result}]`,
+    copyNote: (picked: string, dest: string, result: string) =>
+      `[OpenDoo からのメモ：画面のバックアップ ブロックで、その人は ${picked} を選びました。OpenDoo は files_copy でそれらのフォルダーをすでに ${dest} にコピーしています。もう一度コピーしないでください。結果：${result}]`,
+    noTool: "このツールはこのバージョンの OpenDoo にはありません。",
+    notStarted: "ツールが起動しませんでした",
+  },
 });
 
 const MAX_NOTE_RESULT = 4_000;

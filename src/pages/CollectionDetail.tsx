@@ -32,6 +32,27 @@ const t = texts({
     collections: "Colecciones",
     count: (n: number) => (n === 1 ? "1 acción" : `${n} acciones`),
   },
+  fr: {
+    notFound: "Collection introuvable",
+    notFoundDetail: "Le lien est peut-être incomplet.",
+    seeCollections: "Voir les collections",
+    collections: "Collections",
+    count: (n: number) => (n === 1 ? "1 action" : `${n} actions`),
+  },
+  "zh-CN": {
+    notFound: "找不到这个合集",
+    notFoundDetail: "链接可能不完整。",
+    seeCollections: "查看合集",
+    collections: "合集",
+    count: (n: number) => `${n} 个操作`,
+  },
+  ja: {
+    notFound: "コレクションが見つかりません",
+    notFoundDetail: "リンクが不完全かもしれません。",
+    seeCollections: "コレクションを見る",
+    collections: "コレクション",
+    count: (n: number) => `${n}個のアクション`,
+  },
 });
 
 export function CollectionDetail({ id }: { id: string }) {

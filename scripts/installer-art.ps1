@@ -6,7 +6,7 @@
 #     demonstração: a tecla desce, o visto some, ela volta com uma mola leve e o visto se desenha; 2,6 s por volta;
 #   - lines-<dpi>.avi: as linhas da marca correndo sem parar, na faixa embaixo da barra de progresso (440 x 72 a 100%),
 #     em RLE8 para ficar leve;
-#   - <texto>-<idioma>-<dpi>.bmp: os botões, com o texto lido de PortugueseBR.nsh, English.nsh e Spanish.nsh;
+#   - <texto>-<idioma>-<dpi>.bmp: os botões, com o texto lido dos arquivos de idioma (English.nsh, PortugueseBR.nsh...);
 #   - check-on/check-off-<dpi>.bmp: as caixas de marcar; radio-on/radio-off: a escolha do idioma; close: o X.
 #
 # O instalador é só escuro, como a versão da tecla para fundo escuro: tecla clara, D escuro. As imagens já vêm com o
@@ -469,7 +469,7 @@ $dir = (Resolve-Path $dir).Path
 
 # Os textos dos botões vêm dos arquivos de idioma do instalador, para não haver duas cópias.
 $buttons = "uiContinueButton", "uiInstallButton", "uiUpdateButton", "uiFinishButton", "uiCloseButton"
-$langs = @{ pt = "PortugueseBR.nsh"; en = "English.nsh"; es = "Spanish.nsh" }
+$langs = @{ pt = "PortugueseBR.nsh"; en = "English.nsh"; es = "Spanish.nsh"; fr = "French.nsh"; zh = "SimpChinese.nsh"; ja = "Japanese.nsh" }
 $texts = @{}
 foreach ($lang in $langs.Keys) {
     $file = Join-Path $windows $langs[$lang]

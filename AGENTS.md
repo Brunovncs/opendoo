@@ -26,8 +26,8 @@ ready-made actions with an AI the person already has. Read first:
 - **Content-Security-Policy.** The webview calls no host except the leaked-password range lookup. Widening the CSP in
   `src-tauri/tauri.conf.json` or the capabilities in `src-tauri/capabilities/` needs a decision entry.
 - **`src/components/arc/` is vendored.** Wrap it; don't edit it.
-- **UI text in three languages, next to the code**: `texts({ en, "pt-BR", es })` in TypeScript, `tr!(en, pt, es)` in
-  Rust ([decision 7](docs/decisions.md#7-english-portuguese-and-spanish)). Prototype a visual change and get it
+- **UI text in six languages, next to the code**: `texts({ en, "pt-BR", es, fr, "zh-CN", ja })` in TypeScript,
+  `tr!(en, pt, es, fr, zh, ja)` in Rust ([decision 31](docs/decisions.md#31-six-languages)). Prototype a visual change and get it
   approved before coding it; reuse existing components and styles.
 - **Never commit, push, stash, reset or restore** unless the person asked for exactly that in the same message: the
   working tree often holds their uncommitted work.

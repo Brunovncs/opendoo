@@ -87,7 +87,7 @@ cd src-tauri; cargo fmt --check; cargo clippy --locked --all-targets -- -D warni
 
 ## Privacy
 
-No server, no account, no telemetry. Fonts and icons ship with the app. What leaves your computer depends on what
+No server, no account. Fonts and icons ship with the app. What leaves your computer depends on what
 you use:
 
 - Conversations: the AI you connected, under its provider's terms.

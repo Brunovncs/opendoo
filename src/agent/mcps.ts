@@ -7,6 +7,9 @@ const t = texts({
   en: { removedWhileStarting: (name: string) => `${name} was removed while it was starting.` },
   "pt-BR": { removedWhileStarting: (name: string) => `O ${name} foi removido enquanto iniciava.` },
   es: { removedWhileStarting: (name: string) => `${name} se quitó mientras se iniciaba.` },
+  fr: { removedWhileStarting: (name: string) => `${name} a été retiré pendant son démarrage.` },
+  "zh-CN": { removedWhileStarting: (name: string) => `${name} 在启动时被移除了。` },
+  ja: { removedWhileStarting: (name: string) => `${name} は起動中に削除されました。` },
 });
 
 export function mcpSpec(mcp: Mcp): McpSpec {

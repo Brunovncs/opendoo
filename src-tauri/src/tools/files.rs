@@ -108,7 +108,7 @@ pub fn duplicates(args: &Value) -> Result<Value, String> {
         for raw in &asked {
             match check(raw, Access::Read) {
                 Ok(p) if p.is_dir() => roots.push(p),
-                Ok(p) => skipped.push(json!({ "pasta": tidy(&p), "motivo": tr!("not a folder", "não é uma pasta", "no es una carpeta") })),
+                Ok(p) => skipped.push(json!({ "pasta": tidy(&p), "motivo": tr!("not a folder", "não é uma pasta", "no es una carpeta", "n'est pas un dossier", "不是文件夹", "フォルダーではありません") })),
                 Err(e) => skipped.push(json!({ "pasta": raw, "motivo": e })),
             }
         }
@@ -117,7 +117,10 @@ pub fn duplicates(args: &Value) -> Result<Value, String> {
         return Err(tr!(
             "None of the requested folders can be checked.",
             "Nenhuma das pastas pedidas pode ser analisada.",
-            "Ninguna de las carpetas pedidas se puede analizar."
+            "Ninguna de las carpetas pedidas se puede analizar.",
+            "Aucun des dossiers demandés ne peut être analysé.",
+            "请求的文件夹都无法检查。",
+            "指定されたフォルダーはどれも調べられません。"
         )
         .into());
     }
@@ -206,7 +209,10 @@ pub fn duplicates(args: &Value) -> Result<Value, String> {
         "fora_da_analise": tr!(
             "hidden folders, AppData, node_modules and program caches",
             "pastas ocultas, AppData, node_modules e caches de programas",
-            "carpetas ocultas, AppData, node_modules y cachés de programas"
+            "carpetas ocultas, AppData, node_modules y cachés de programas",
+            "dossiers cachés, AppData, node_modules et caches de programmes",
+            "隐藏文件夹、AppData、node_modules 和程序缓存",
+            "隠しフォルダー、AppData、node_modules、プログラムのキャッシュ"
         ),
         "itens_privados_pulados": end.private_skipped,
         "tamanho_minimo_mb": min_mb,
@@ -216,7 +222,10 @@ pub fn duplicates(args: &Value) -> Result<Value, String> {
         "sobre_as_nao_conferidas": tr!(
             "They involve files that are only in the cloud (OneDrive): opening them to compare the contents would download the whole file, so they were compared only by name and size. They are not guaranteed copies.",
             "Envolvem arquivos que estão só na nuvem (OneDrive): abrir para comparar o conteúdo baixaria o arquivo inteiro, então foram comparados só pelo nome e pelo tamanho. Não são cópias garantidas.",
-            "Incluyen archivos que están solo en la nube (OneDrive): abrirlos para comparar el contenido descargaría el archivo entero, así que se compararon solo por nombre y tamaño. No son copias seguras."
+            "Incluyen archivos que están solo en la nube (OneDrive): abrirlos para comparar el contenido descargaría el archivo entero, así que se compararon solo por nombre y tamaño. No son copias seguras.",
+            "Ils concernent des fichiers qui sont seulement dans le cloud (OneDrive) : les ouvrir pour comparer leur contenu téléchargerait le fichier entier, ils ont donc été comparés seulement par nom et par taille. Ce ne sont pas des copies certaines.",
+            "它们涉及只在云端（OneDrive）的文件：打开它们比较内容会下载整个文件，所以只按名称和大小比较。不能确定是副本。",
+            "クラウド（OneDrive）にだけあるファイルが含まれています。中身を比べるために開くとファイル全体がダウンロードされるので、名前とサイズだけで比較しました。確実なコピーとは言えません。"
         ),
         "listagem_completa": listed,
         "segundos_listando": listing_secs,
@@ -235,19 +244,28 @@ fn duplicates_note(complete: bool, inconclusive: bool) -> &'static str {
         tr!(
             "Identical copies, checked byte by byte (SHA-256). Read-only: nothing was deleted.",
             "Cópias idênticas, conferidas byte a byte (SHA-256). Somente leitura: nada foi apagado.",
-            "Copias idénticas, comprobadas byte a byte (SHA-256). Solo lectura: no se borró nada."
+            "Copias idénticas, comprobadas byte a byte (SHA-256). Solo lectura: no se borró nada.",
+            "Copies identiques, vérifiées octet par octet (SHA-256). Lecture seule : rien n'a été supprimé.",
+            "完全相同的副本，已逐字节核对（SHA-256）。只读：没有删除任何东西。",
+            "1 バイトずつ確認した（SHA-256）同一のコピーです。読み取り専用で、何も削除していません。"
         )
     } else if inconclusive {
         tr!(
             "The check went past 60 seconds and stopped before comparing everything. No copy turned up in what was compared, but that does not mean there are none: say so, and offer to check one folder at a time (pastas). Read-only: nothing was deleted.",
             "A análise passou de 60 segundos e parou antes de comparar tudo. Nenhuma cópia apareceu no que foi comparado, mas isso não quer dizer que não haja: diga isso e ofereça analisar uma pasta por vez (pastas). Somente leitura: nada foi apagado.",
-            "El análisis superó los 60 segundos y se detuvo antes de comparar todo. No apareció ninguna copia en lo comparado, pero eso no quiere decir que no las haya: dilo y ofrece analizar una carpeta a la vez (pastas). Solo lectura: no se borró nada."
+            "El análisis superó los 60 segundos y se detuvo antes de comparar todo. No apareció ninguna copia en lo comparado, pero eso no quiere decir que no las haya: dilo y ofrece analizar una carpeta a la vez (pastas). Solo lectura: no se borró nada.",
+            "L'analyse a dépassé 60 secondes et s'est arrêtée avant de tout comparer. Aucune copie n'est apparue dans ce qui a été comparé, mais cela ne veut pas dire qu'il n'y en a pas : dis-le, et propose d'analyser un dossier à la fois (pastas). Lecture seule : rien n'a été supprimé.",
+            "检查超过了 60 秒，在比较完所有内容之前就停止了。已比较的部分中没有发现副本，但这并不代表没有：请说明这一点，并提议一次检查一个文件夹（pastas）。只读：没有删除任何东西。",
+            "確認が 60 秒を超えたため、すべてを比較する前に止まりました。比較した範囲ではコピーは見つかりませんでしたが、ないとは限りません。そのことを伝え、フォルダーを 1 つずつ調べること（pastas）を提案してください。読み取り専用で、何も削除していません。"
         )
     } else {
         tr!(
             "The check went past 60 seconds and stopped partway: the groups shown are real, but there may be more copies. Read-only: nothing was deleted.",
             "A análise passou de 60 segundos e parou no meio: os grupos mostrados são reais, mas pode haver mais cópias. Somente leitura: nada foi apagado.",
-            "El análisis superó los 60 segundos y se detuvo a medias: los grupos mostrados son reales, pero puede haber más copias. Solo lectura: no se borró nada."
+            "El análisis superó los 60 segundos y se detuvo a medias: los grupos mostrados son reales, pero puede haber más copias. Solo lectura: no se borró nada.",
+            "L'analyse a dépassé 60 secondes et s'est arrêtée en cours de route : les groupes affichés sont réels, mais il peut y avoir d'autres copies. Lecture seule : rien n'a été supprimé.",
+            "检查超过了 60 秒，中途停止了：显示的分组是真实的，但可能还有更多副本。只读：没有删除任何东西。",
+            "確認が 60 秒を超えたため、途中で止まりました。表示されたグループは本物ですが、ほかにもコピーがあるかもしれません。読み取り専用で、何も削除していません。"
         )
     }
 }
@@ -308,7 +326,10 @@ fn outcome(path: &Path, code: i32, aborted: bool) -> Result<(), String> {
         return Err(tr!(
             "canceled (the file didn't fit in the Recycle Bin and wasn't deleted)",
             "cancelado (o arquivo não cabia na Lixeira e não foi apagado)",
-            "cancelado (el archivo no cabía en la Papelera de reciclaje y no se borró)"
+            "cancelado (el archivo no cabía en la Papelera de reciclaje y no se borró)",
+            "annulé (le fichier ne tenait pas dans la Corbeille et n'a pas été supprimé)",
+            "已取消（文件放不进回收站，没有被删除）",
+            "キャンセルしました（ファイルがごみ箱に入りきらないため、削除していません）"
         )
         .into());
     }
@@ -317,25 +338,47 @@ fn outcome(path: &Path, code: i32, aborted: bool) -> Result<(), String> {
             0x20 | 0x05 => tr!(
                 "the file is open in another program or there's no permission",
                 "o arquivo está aberto em outro programa ou sem permissão",
-                "el archivo está abierto en otro programa o no hay permiso"
+                "el archivo está abierto en otro programa o no hay permiso",
+                "le fichier est ouvert dans un autre programme ou l'autorisation manque",
+                "文件在其他程序中打开，或者没有权限",
+                "ファイルがほかのプログラムで開かれているか、アクセス許可がありません"
             )
             .into(),
             other => tr!(
                 format!("Windows refused (code {other:#x})"),
                 format!("o Windows recusou (código {other:#x})"),
-                format!("Windows lo rechazó (código {other:#x})")
+                format!("Windows lo rechazó (código {other:#x})"),
+                format!("Windows a refusé (code {other:#x})"),
+                format!("Windows 拒绝了（代码 {other:#x}）"),
+                format!("Windows に拒否されました（コード {other:#x}）")
             ),
         });
     }
     if path.exists() {
-        return Err(tr!("Windows didn't move the file", "o Windows não moveu o arquivo", "Windows no movió el archivo").into());
+        return Err(tr!(
+            "Windows didn't move the file",
+            "o Windows não moveu o arquivo",
+            "Windows no movió el archivo",
+            "Windows n'a pas déplacé le fichier",
+            "Windows 没有移动该文件",
+            "Windows がファイルを移動しませんでした"
+        )
+        .into());
     }
     Ok(())
 }
 
 #[cfg(not(windows))]
 fn recycle(_: &Path) -> Result<(), String> {
-    Err(tr!("Only available on Windows in this version.", "Disponível só no Windows nesta versão.", "Disponible solo en Windows en esta versión.").into())
+    Err(tr!(
+        "Only available on Windows in this version.",
+        "Disponível só no Windows nesta versão.",
+        "Disponible solo en Windows en esta versión.",
+        "Disponible uniquement sous Windows dans cette version.",
+        "此版本仅支持 Windows。",
+        "このバージョンでは Windows でのみ利用できます。"
+    )
+    .into())
 }
 
 #[cfg(not(windows))]
@@ -361,7 +404,10 @@ pub fn to_recycle_bin(args: &Value) -> Result<Value, String> {
         return Err(tr!(
             "Missing argument \"arquivos\": the list of files to send to the Recycle Bin.",
             "Falta o argumento \"arquivos\": a lista de arquivos a mandar para a Lixeira.",
-            "Falta el argumento \"arquivos\": la lista de archivos para enviar a la Papelera de reciclaje."
+            "Falta el argumento \"arquivos\": la lista de archivos para enviar a la Papelera de reciclaje.",
+            "Argument \"arquivos\" manquant : la liste des fichiers à envoyer dans la Corbeille.",
+            "缺少参数 \"arquivos\"：要移到回收站的文件列表。",
+            "引数 \"arquivos\" がありません。ごみ箱に移すファイルの一覧です。"
         )
         .into());
     }
@@ -369,7 +415,10 @@ pub fn to_recycle_bin(args: &Value) -> Result<Value, String> {
         return Err(tr!(
             "That's too many files at once: send at most 500 per call.",
             "São muitos arquivos de uma vez: mande no máximo 500 por chamada.",
-            "Son demasiados archivos a la vez: envía como máximo 500 por llamada."
+            "Son demasiados archivos a la vez: envía como máximo 500 por llamada.",
+            "Cela fait trop de fichiers à la fois : envoyez-en au maximum 500 par appel.",
+            "一次的文件太多了：每次调用最多发送 500 个。",
+            "一度に指定するファイルが多すぎます。1 回の呼び出しで 500 個までにしてください。"
         )
         .into());
     }
@@ -395,7 +444,17 @@ pub fn to_recycle_bin(args: &Value) -> Result<Value, String> {
         let result = match item {
             Recycling::Ready(path, size, only_cloud) => outcomes
                 .next()
-                .unwrap_or_else(|| Err(tr!("Windows didn't move the file", "o Windows não moveu o arquivo", "Windows no movió el archivo").into()))
+                .unwrap_or_else(|| {
+                    Err(tr!(
+                        "Windows didn't move the file",
+                        "o Windows não moveu o arquivo",
+                        "Windows no movió el archivo",
+                        "Windows n'a pas déplacé le fichier",
+                        "Windows 没有移动该文件",
+                        "Windows がファイルを移動しませんでした"
+                    )
+                    .into())
+                })
                 .map(|_| (path, size, only_cloud)),
             Recycling::Refused(reason) => Err(reason),
             Recycling::Repeated => check(raw, Access::HomeFile).and_then(|path| {
@@ -422,7 +481,10 @@ pub fn to_recycle_bin(args: &Value) -> Result<Value, String> {
         "observacao": tr!(
             "The files went to the Recycle Bin, not deleted for good: you can restore them from there. The space only comes back when the Recycle Bin is emptied.",
             "Os arquivos foram para a Lixeira, não apagados de vez: dá para restaurar por lá. O espaço só volta quando a Lixeira for esvaziada.",
-            "Los archivos fueron a la Papelera de reciclaje, no se borraron para siempre: puedes restaurarlos desde ahí. El espacio solo se recupera cuando se vacía la Papelera de reciclaje."
+            "Los archivos fueron a la Papelera de reciclaje, no se borraron para siempre: puedes restaurarlos desde ahí. El espacio solo se recupera cuando se vacía la Papelera de reciclaje.",
+            "Les fichiers sont allés dans la Corbeille, ils ne sont pas supprimés définitivement : vous pouvez les restaurer depuis là. L'espace ne revient que lorsque la Corbeille est vidée.",
+            "文件已移到回收站，并没有被彻底删除：你可以从那里还原。只有清空回收站后才会腾出空间。",
+            "ファイルは完全に削除されたのではなく、ごみ箱に移りました。ごみ箱から元に戻せます。空き容量が増えるのは、ごみ箱を空にしたときです。"
         ),
     });
     if !cloud.is_empty() {
@@ -430,7 +492,10 @@ pub fn to_recycle_bin(args: &Value) -> Result<Value, String> {
         out["sobre_a_nuvem"] = json!(tr!(
             "These files were only in OneDrive, with no copy on this computer: they go to the OneDrive Recycle Bin (at onedrive.com), where you can restore them for a while, and they don't free up disk space.",
             "Estes arquivos estavam só no OneDrive, sem cópia neste computador: vão para a Lixeira do OneDrive (em onedrive.com), onde dá para restaurar por um tempo, e não liberam espaço no disco.",
-            "Estos archivos estaban solo en OneDrive, sin copia en esta computadora: van a la Papelera de reciclaje de OneDrive (en onedrive.com), donde se pueden restaurar por un tiempo, y no liberan espacio en el disco."
+            "Estos archivos estaban solo en OneDrive, sin copia en esta computadora: van a la Papelera de reciclaje de OneDrive (en onedrive.com), donde se pueden restaurar por un tiempo, y no liberan espacio en el disco.",
+            "Ces fichiers étaient seulement dans OneDrive, sans copie sur cet ordinateur : ils vont dans la Corbeille de OneDrive (sur onedrive.com), où vous pouvez les restaurer pendant un certain temps, et ils ne libèrent pas d'espace disque.",
+            "这些文件只在 OneDrive 中，这台电脑上没有副本：它们会进入 OneDrive 的回收站（在 onedrive.com），在一段时间内可以还原，而且不会释放磁盘空间。",
+            "これらのファイルは OneDrive にだけあり、このコンピューターにはコピーがありません。OneDrive のごみ箱（onedrive.com）に移り、しばらくの間は元に戻せます。ディスクの空き容量は増えません。"
         ));
     }
     Ok(out)
@@ -500,7 +565,14 @@ fn make_dir(src: &Path, target: PathBuf, stats: &mut CopyStats) -> Option<PathBu
         let Some(free) = free_name(&target) else {
             stats.fail(
                 src,
-                tr!("couldn't find a free name at the destination", "não achei um nome livre no destino", "no encontré un nombre libre en el destino"),
+                tr!(
+                    "couldn't find a free name at the destination",
+                    "não achei um nome livre no destino",
+                    "no encontré un nombre libre en el destino",
+                    "je n'ai pas trouvé de nom libre à la destination",
+                    "在目标位置找不到可用的名称",
+                    "移動先で使える名前が見つかりませんでした"
+                ),
             );
             return None;
         };
@@ -515,7 +587,10 @@ fn make_dir(src: &Path, target: PathBuf, stats: &mut CopyStats) -> Option<PathBu
             tr!(
                 format!("couldn't create the folder at the destination: {e}"),
                 format!("não consegui criar a pasta no destino: {e}"),
-                format!("no pude crear la carpeta en el destino: {e}")
+                format!("no pude crear la carpeta en el destino: {e}"),
+                format!("impossible de créer le dossier à la destination : {e}"),
+                format!("无法在目标位置创建文件夹：{e}"),
+                format!("移動先にフォルダーを作成できませんでした：{e}")
             ),
         );
         return None;
@@ -586,14 +661,19 @@ fn copy_file(src: &Path, meta: &std::fs::Metadata, dest_dir: &Path, stats: &mut 
 }
 
 fn copy_into(src: &Path, dest_dir: &Path, stats: &mut CopyStats, deadline: Instant) {
-    let Ok(meta) = std::fs::symlink_metadata(src) else { return stats.fail(src, tr!("not found", "não achei", "no lo encontré")) };
+    let Ok(meta) = std::fs::symlink_metadata(src) else {
+        return stats.fail(src, tr!("not found", "não achei", "no lo encontré", "introuvable", "找不到", "見つかりません"));
+    };
     if is_link(&meta) {
         return stats.fail(
             src,
             tr!(
                 "it's a folder shortcut (link); I don't follow links",
                 "é um atalho de pasta (link); não sigo links",
-                "es un acceso directo a carpeta (enlace); no sigo enlaces"
+                "es un acceso directo a carpeta (enlace); no sigo enlaces",
+                "c'est un raccourci de dossier (lien) ; je ne suis pas les liens",
+                "这是文件夹快捷方式（链接）；我不会跟随链接",
+                "フォルダーのショートカット（リンク）です。リンク先はたどりません"
             ),
         );
     }
@@ -636,7 +716,10 @@ pub fn copy(args: &Value) -> Result<Value, String> {
         return Err(tr!(
             "Missing argument \"arquivos\": the files or folders to copy.",
             "Falta o argumento \"arquivos\": os arquivos ou pastas a copiar.",
-            "Falta el argumento \"arquivos\": los archivos o carpetas que se van a copiar."
+            "Falta el argumento \"arquivos\": los archivos o carpetas que se van a copiar.",
+            "Argument \"arquivos\" manquant : les fichiers ou dossiers à copier.",
+            "缺少参数 \"arquivos\"：要复制的文件或文件夹。",
+            "引数 \"arquivos\" がありません。コピーするファイルやフォルダーです。"
         )
         .into());
     }
@@ -644,7 +727,10 @@ pub fn copy(args: &Value) -> Result<Value, String> {
         return Err(tr!(
             format!("That's too many items at once: send at most {MAX_COPY} per call."),
             format!("São muitos itens de uma vez: mande no máximo {MAX_COPY} por chamada."),
-            format!("Son demasiados elementos a la vez: envía como máximo {MAX_COPY} por llamada.")
+            format!("Son demasiados elementos a la vez: envía como máximo {MAX_COPY} por llamada."),
+            format!("Cela fait trop d'éléments à la fois : envoyez-en au maximum {MAX_COPY} par appel."),
+            format!("一次的项目太多了：每次调用最多发送 {MAX_COPY} 个。"),
+            format!("一度に指定する項目が多すぎます。1 回の呼び出しで {MAX_COPY} 個までにしてください。")
         ));
     }
     let dest = check(required(&destino, "destino")?, Access::CopyDest)?;
@@ -673,7 +759,10 @@ fn copy_paths_until(sources: &[PathBuf], dest: &Path, mut stats: CopyStats, dead
                 tr!(
                     "the destination is inside this folder; copying would loop forever",
                     "o destino fica dentro desta pasta; copiar daria uma volta sem fim",
-                    "el destino está dentro de esta carpeta; copiar daría vueltas sin fin"
+                    "el destino está dentro de esta carpeta; copiar daría vueltas sin fin",
+                    "la destination est à l'intérieur de ce dossier ; la copie tournerait en boucle sans fin",
+                    "目标位置在这个文件夹内部；复制会无限循环",
+                    "コピー先がこのフォルダーの中にあるため、コピーが終わらなくなります"
                 ),
             );
             continue;
@@ -686,14 +775,20 @@ fn copy_paths_until(sources: &[PathBuf], dest: &Path, mut stats: CopyStats, dead
     let mut note = tr!(
         "Nothing was overwritten: whatever already existed unchanged at the destination was skipped, and anything with the same name but different content got a \" (2)\" added to its name. The originals are still where they were.",
         "Nada foi sobrescrito: o que já existia igual no destino foi pulado, e o que tinha o mesmo nome mas era diferente ganhou um \" (2)\" no nome. Os originais continuam onde estavam.",
-        "No se sobrescribió nada: lo que ya existía igual en el destino se omitió, y lo que tenía el mismo nombre pero era distinto recibió un \" (2)\" en el nombre. Los originales siguen donde estaban."
+        "No se sobrescribió nada: lo que ya existía igual en el destino se omitió, y lo que tenía el mismo nombre pero era distinto recibió un \" (2)\" en el nombre. Los originales siguen donde estaban.",
+        "Rien n'a été écrasé : ce qui existait déjà à l'identique à la destination a été ignoré, et ce qui avait le même nom mais un contenu différent a reçu \" (2)\" dans son nom. Les originaux sont toujours à leur place.",
+        "没有覆盖任何东西：目标位置已有的相同内容被跳过，名称相同但内容不同的则在名称中加上了 \" (2)\"。原件仍在原来的位置。",
+        "何も上書きしていません。コピー先にすでに同じものがある場合は飛ばし、名前が同じで中身が違うものは名前に \" (2)\" を付けました。元のファイルはそのまま残っています。"
     )
     .to_owned();
     if stats.private_skipped > 0 || stats.links_skipped > 0 {
         note.push_str(tr!(
             " Private folders (AppData, hidden, .ssh and the like) and links were left out on purpose.",
             " Pastas privadas (AppData, ocultas, .ssh e afins) e links ficaram de fora de propósito.",
-            " Las carpetas privadas (AppData, ocultas, .ssh y similares) y los enlaces quedaron fuera a propósito."
+            " Las carpetas privadas (AppData, ocultas, .ssh y similares) y los enlaces quedaron fuera a propósito.",
+            " Les dossiers privés (AppData, cachés, .ssh et autres) et les liens ont été laissés de côté exprès.",
+            " 私密文件夹（AppData、隐藏文件夹、.ssh 等）和链接被有意排除在外。",
+            " 個人用のフォルダー（AppData、隠しフォルダー、.ssh など）とリンクは、意図的に除外しました。"
         ));
     }
     if stats.timed_out {
@@ -707,6 +802,15 @@ fn copy_paths_until(sources: &[PathBuf], dest: &Path, mut stats: CopyStats, dead
             ),
             format!(
                 "La copia superó los {minutes} minutos y se detuvo a medias, para no trabar las otras herramientas. Lo que ya se copió está en el destino; llama a files_copy de nuevo con los mismos argumentos para continuar (lo que ya está ahí se omite). {note}"
+            ),
+            format!(
+                "La copie a dépassé {minutes} minutes et s'est arrêtée en cours de route, pour ne pas bloquer les autres outils. Ce qui a déjà été copié est à la destination ; appelle à nouveau files_copy avec les mêmes arguments pour continuer (ce qui y est déjà est ignoré). {note}"
+            ),
+            format!(
+                "复制超过了 {minutes} 分钟，中途停止了，以免卡住其他工具。已复制的内容在目标位置；用相同的参数再次调用 files_copy 即可继续（已存在的内容会被跳过）。{note}"
+            ),
+            format!(
+                "コピーが {minutes} 分を超えたため、ほかのツールを止めないよう途中で中断しました。コピー済みのものはコピー先にあります。同じ引数で files_copy をもう一度呼ぶと続きから再開します（すでにあるものは飛ばします）。{note}"
             )
         );
     }

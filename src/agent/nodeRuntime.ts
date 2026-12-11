@@ -26,6 +26,24 @@ const t = texts({
     failed: "No se pudieron preparar las herramientas",
     retry: (reason: string) => `${reason} OpenDoo lo intenta de nuevo en la próxima acción.`,
   },
+  fr: {
+    preparing: "Préparation des outils",
+    ready: "Outils prêts",
+    failed: "Impossible de préparer les outils",
+    retry: (reason: string) => `${reason} OpenDoo réessaiera à la prochaine action.`,
+  },
+  "zh-CN": {
+    preparing: "正在准备工具",
+    ready: "工具已就绪",
+    failed: "无法准备工具",
+    retry: (reason: string) => `${reason} OpenDoo 会在下一个操作时重试。`,
+  },
+  ja: {
+    preparing: "ツールを準備しています",
+    ready: "ツールの準備ができました",
+    failed: "ツールを準備できませんでした",
+    retry: (reason: string) => `${reason} OpenDoo は次のアクションでもう一度試します。`,
+  },
 });
 
 /** Os MCPs do npm rodam no Node.js que o OpenDoo baixa sozinho; os embutidos não precisam dele. */

@@ -9,6 +9,9 @@ const t = texts({
   en: { copy: "Copy", copied: "Copied", error: "Couldn't copy" },
   "pt-BR": { copy: "Copiar", copied: "Copiado", error: "Não deu para copiar" },
   es: { copy: "Copiar", copied: "Copiado", error: "No se pudo copiar" },
+  fr: { copy: "Copier", copied: "Copié", error: "Copie impossible" },
+  "zh-CN": { copy: "复制", copied: "已复制", error: "无法复制" },
+  ja: { copy: "コピー", copied: "コピーしました", error: "コピーできません" },
 });
 
 /** O do Arc responde "Copied" e não aceita outros textos. */

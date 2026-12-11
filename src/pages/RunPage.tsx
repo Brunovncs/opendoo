@@ -45,6 +45,8 @@ const t = texts({
     askMore: "Ask for something else",
     send: "Send",
     disclaimer: "AI can make mistakes. Double-check anything important.",
+    minSec: (min: number, sec: number) => `${min} min ${sec} s`,
+    sec: (sec: number) => `${sec} s`,
   },
   "pt-BR": {
     notFound: "Conversa não encontrada",
@@ -70,6 +72,8 @@ const t = texts({
     askMore: "Peça mais alguma coisa",
     send: "Enviar",
     disclaimer: "A IA pode cometer erros. Confira o que for importante.",
+    minSec: (min: number, sec: number) => `${min} min ${sec} s`,
+    sec: (sec: number) => `${sec} s`,
   },
   es: {
     notFound: "No se encontró la conversación",
@@ -95,12 +99,95 @@ const t = texts({
     askMore: "Pide algo más",
     send: "Enviar",
     disclaimer: "La IA puede cometer errores. Revisa lo que sea importante.",
+    minSec: (min: number, sec: number) => `${min} min ${sec} s`,
+    sec: (sec: number) => `${sec} s`,
+  },
+  fr: {
+    notFound: "Conversation introuvable",
+    notFoundDetail: "Elle a peut-être été supprimée de l'historique.",
+    seeHistory: "Voir l'historique",
+    history: "Historique",
+    cameFrom: (title: string) => `Venue de ${title}`,
+    cancel: "Annuler",
+    seeAction: "Voir l'action",
+    startAgain: "Recommencer",
+    working: "En cours",
+    waitingInput: "Attend que vous remplissiez",
+    waitingApproval: "Attend votre accord",
+    cancelled: "Vous avez annulé cette conversation.",
+    interrupted: "L'application a été fermée pendant cette conversation.",
+    jumpToEnd: "Aller à la fin de la conversation",
+    answerAbove: "Répondez à la demande ci-dessus",
+    waitAi: "Écrivez maintenant, ce sera envoyé quand l'IA aura fini",
+    answerOrWrite: "Répondez à la demande ci-dessus, ou écrivez autre chose",
+    queued: (n: number) => (n === 1 ? "1 message partira quand l'IA aura fini." : `${n} messages partiront quand l'IA aura fini.`),
+    memory: (pct: number) => `mémoire de la conversation ${pct} %`,
+    notStarted: "Cette conversation n'a pas démarré",
+    askMore: "Demander autre chose",
+    send: "Envoyer",
+    disclaimer: "L'IA peut se tromper. Vérifiez ce qui est important.",
+    minSec: (min: number, sec: number) => `${min} min ${sec} s`,
+    sec: (sec: number) => `${sec} s`,
+  },
+  "zh-CN": {
+    notFound: "找不到这个对话",
+    notFoundDetail: "它可能已从历史记录中删除。",
+    seeHistory: "查看历史记录",
+    history: "历史记录",
+    cameFrom: (title: string) => `来自 ${title}`,
+    cancel: "取消",
+    seeAction: "查看操作",
+    startAgain: "重新开始",
+    working: "处理中",
+    waitingInput: "等你填写",
+    waitingApproval: "等你确认",
+    cancelled: "你取消了这个对话。",
+    interrupted: "对话进行时应用被关闭了。",
+    jumpToEnd: "跳到对话末尾",
+    answerAbove: "请回答上面的请求",
+    waitAi: "现在就可以写，AI 完成后会发送",
+    answerOrWrite: "回答上面的请求，或者写点别的",
+    queued: (n: number) => `AI 完成后会发送 ${n} 条消息。`,
+    memory: (pct: number) => `对话记忆 ${pct}%`,
+    notStarted: "这个对话没有开始",
+    askMore: "提出别的请求",
+    send: "发送",
+    disclaimer: "AI 可能会出错。重要的事情请再核实一下。",
+    minSec: (min: number, sec: number) => `${min} 分 ${sec} 秒`,
+    sec: (sec: number) => `${sec} 秒`,
+  },
+  ja: {
+    notFound: "会話が見つかりません",
+    notFoundDetail: "履歴から削除された可能性があります。",
+    seeHistory: "履歴を見る",
+    history: "履歴",
+    cameFrom: (title: string) => `${title}から`,
+    cancel: "キャンセル",
+    seeAction: "アクションを見る",
+    startAgain: "もう一度開始",
+    working: "作業中",
+    waitingInput: "入力を待っています",
+    waitingApproval: "あなたの確認待ち",
+    cancelled: "この会話はキャンセルされました。",
+    interrupted: "この会話の途中でアプリが閉じられました。",
+    jumpToEnd: "会話の最後へ移動",
+    answerAbove: "上のリクエストに答えてください",
+    waitAi: "今書いておけば、AIが終わったら送信されます",
+    answerOrWrite: "上のリクエストに答えるか、別のことを書いてください",
+    queued: (n: number) => `AIが終わったら${n}件のメッセージが送信されます。`,
+    memory: (pct: number) => `会話の記憶 ${pct}%`,
+    notStarted: "この会話は始まりませんでした",
+    askMore: "別のことを頼む",
+    send: "送信",
+    disclaimer: "AIは間違えることがあります。大事なことは確認してください。",
+    minSec: (min: number, sec: number) => `${min}分${sec}秒`,
+    sec: (sec: number) => `${sec}秒`,
   },
 });
 
 /** Execuções antigas guardavam "IA local · modelo" em `via`. */
-const localLabels = ["IA local", "Local AI"];
-const localPrefix = /^(IA local|Local AI)\s*·\s*/;
+const localLabels = ["IA local", "Local AI", "IA locale", "本地 AI", "ローカルAI"];
+const localPrefix = /^(IA local|Local AI|IA locale|本地 AI|ローカルAI)\s*·\s*/;
 
 export function RunPage({ id }: { id: string }) {
   const run = useStoreSelector(s => s.runs.find(r => r.id === id));
@@ -273,5 +360,5 @@ function memory(stats?: RunStats): string {
 
 function duration(stats?: RunStats): string {
   const seconds = stats ? Math.round(stats.elapsedMs / 1000) : 0;
-  return seconds >= 60 ? `${Math.floor(seconds / 60)} min ${seconds % 60} s` : seconds ? `${seconds} s` : "";
+  return seconds >= 60 ? t().minSec(Math.floor(seconds / 60), seconds % 60) : seconds ? t().sec(seconds) : "";
 }

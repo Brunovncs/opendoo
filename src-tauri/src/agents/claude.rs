@@ -19,7 +19,7 @@ async fn claude_command(agent: &Located, req: &RunRequest, workspace: &Path, ser
     cmd.args(["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "default"]);
     if let Some(session) = &req.session {
         if !valid_session(session) {
-            return Err(tr!("Invalid session.", "Sessão inválida.", "Sesión no válida.").into());
+            return Err(tr!("Invalid session.", "Sessão inválida.", "Sesión no válida.", "Session invalide.", "无效的会话。", "無効なセッションです。").into());
         }
         cmd.args(["--resume", session]);
     }
@@ -214,19 +214,28 @@ fn claude_error(code: &str, limited_until: Option<i64>) -> Failure {
         "rate_limit" => tr!(
             "You've reached your Claude plan's usage limit for now. Try again later.",
             "Você chegou ao limite de uso do seu plano Claude por agora. Tente de novo mais tarde.",
-            "Llegaste al límite de uso de tu plan de Claude por ahora. Inténtalo de nuevo más tarde."
+            "Llegaste al límite de uso de tu plan de Claude por ahora. Inténtalo de nuevo más tarde.",
+            "Vous avez atteint la limite d'utilisation de votre forfait Claude pour le moment. Réessayez plus tard.",
+            "你暂时已达到 Claude 套餐的使用上限。请稍后再试。",
+            "Claude のプランの利用上限に今は達しています。しばらくしてからもう一度お試しください。"
         )
         .into(),
         "billing_error" => tr!(
             "Your Claude account's plan doesn't cover this usage.",
             "O plano da sua conta Claude não cobre este uso.",
-            "El plan de tu cuenta de Claude no cubre este uso."
+            "El plan de tu cuenta de Claude no cubre este uso.",
+            "Le forfait de votre compte Claude ne couvre pas cette utilisation.",
+            "你的 Claude 账号套餐不包含这种用法。",
+            "お使いの Claude アカウントのプランは、この使い方に対応していません。"
         )
         .into(),
         other => tr!(
             format!("Claude Code responded with an error ({other})."),
             format!("O Claude Code respondeu com erro ({other})."),
-            format!("Claude Code respondió con un error ({other}).")
+            format!("Claude Code respondió con un error ({other})."),
+            format!("Claude Code a répondu par une erreur ({other})."),
+            format!("Claude Code 返回了错误（{other}）。"),
+            format!("Claude Code がエラーを返しました（{other}）。")
         ),
     };
     Failure::new(message, cause)
@@ -247,9 +256,27 @@ fn claude_tool(name: &str, input: &Value) -> (String, ToolKind) {
         "Write" | "Edit" | "MultiEdit" | "Read" => {
             field("file_path").map(|p| format!("{} {}", if kind == ToolKind::Read { reading_word() } else { editing_word() }, p))
         }
-        "Glob" | "Grep" => field("pattern").map(|p| tr!(format!("Searching for {p}"), format!("Procurando {p}"), format!("Buscando {p}"))),
+        "Glob" | "Grep" => field("pattern").map(|p| {
+            tr!(
+                format!("Searching for {p}"),
+                format!("Procurando {p}"),
+                format!("Buscando {p}"),
+                format!("Recherche de {p}"),
+                format!("正在搜索 {p}"),
+                format!("{p} を検索中")
+            )
+        }),
         "WebSearch" => field("query").map(|q| format!("{} {q}", searching_web_word())),
-        "WebFetch" => field("url").map(|u| tr!(format!("Opening {u}"), format!("Abrindo {u}"), format!("Abriendo {u}"))),
+        "WebFetch" => field("url").map(|u| {
+            tr!(
+                format!("Opening {u}"),
+                format!("Abrindo {u}"),
+                format!("Abriendo {u}"),
+                format!("Ouverture de {u}"),
+                format!("正在打开 {u}"),
+                format!("{u} を開いています")
+            )
+        }),
         _ => None,
     };
     let fallback = match name.strip_prefix("mcp__") {

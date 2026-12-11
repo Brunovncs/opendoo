@@ -20,7 +20,8 @@ export interface Release {
   notes: string;
 }
 
-export const changelogs: Record<Lang, string> = { "pt-BR": changelog, en: changelogEn, es: changelogEs };
+/** O changelog só existe em português, inglês e espanhol: francês, chinês e japonês leem o inglês. */
+export const changelogs: Record<Lang, string> = { "pt-BR": changelog, en: changelogEn, es: changelogEs, fr: changelogEn, "zh-CN": changelogEn, ja: changelogEn };
 
 export function parseChangelog(text: string): Release[] {
   const out: Release[] = [];

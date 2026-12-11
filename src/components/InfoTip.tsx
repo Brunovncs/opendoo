@@ -8,6 +8,9 @@ const t = texts({
   en: { more: "More info", about: (title: string) => `About: ${title}` },
   "pt-BR": { more: "Mais informações", about: (title: string) => `Sobre: ${title}` },
   es: { more: "Más información", about: (title: string) => `Acerca de: ${title}` },
+  fr: { more: "Plus d'infos", about: (title: string) => `À propos : ${title}` },
+  "zh-CN": { more: "更多信息", about: (title: string) => `关于：${title}` },
+  ja: { more: "詳細", about: (title: string) => `${title}について` },
 });
 
 /** Abre no clique, não no hover: funciona no toque e no teclado. */

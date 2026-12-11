@@ -30,6 +30,30 @@ const t = texts({
     ok: "Entendido",
     notNow: "Ahora no",
   },
+  fr: {
+    title: (v: string) => `Nouveautés de la version ${v}`,
+    updated: (from: string) => `OpenDoo a été mis à jour depuis la version ${from}.`,
+    coming: "Voici ce qu'apporte la mise à jour.",
+    version: (v: string) => `Version ${v}`,
+    ok: "Compris",
+    notNow: "Pas maintenant",
+  },
+  "zh-CN": {
+    title: (v: string) => `${v} 版新功能`,
+    updated: (from: string) => `OpenDoo 已从 ${from} 版更新。`,
+    coming: "这次更新带来了这些内容。",
+    version: (v: string) => `${v} 版`,
+    ok: "知道了",
+    notNow: "以后再说",
+  },
+  ja: {
+    title: (v: string) => `バージョン${v}の新機能`,
+    updated: (from: string) => `OpenDooはバージョン${from}から更新されました。`,
+    coming: "今回の更新の内容です。",
+    version: (v: string) => `バージョン${v}`,
+    ok: "OK",
+    notNow: "今はしない",
+  },
 });
 
 export function WhatsNew({

@@ -11,6 +11,9 @@ const t = texts({
   en: { approval: "OpenDoo is waiting for your OK", input: "OpenDoo is waiting for you to fill in", done: "Finished", failed: "Didn't finish" },
   "pt-BR": { approval: "O OpenDoo espera a sua confirmação", input: "O OpenDoo espera você preencher", done: "Terminou", failed: "Não terminou" },
   es: { approval: "OpenDoo espera tu confirmación", input: "OpenDoo espera que completes", done: "Terminó", failed: "No terminó" },
+  fr: { approval: "OpenDoo attend votre accord", input: "OpenDoo attend que vous remplissiez", done: "Terminé", failed: "Pas terminé" },
+  "zh-CN": { approval: "OpenDoo 正在等你确认", input: "OpenDoo 正在等你填写", done: "已完成", failed: "未完成" },
+  ja: { approval: "OpenDoo があなたの確認を待っています", input: "OpenDoo があなたの入力を待っています", done: "完了しました", failed: "完了しませんでした" },
 });
 
 /** O corpo é uma frase fixa: nunca o conteúdo de arquivo ou resultado. */

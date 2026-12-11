@@ -223,7 +223,10 @@ pub(in crate::tools) fn local_real(raw: &str) -> Result<PathBuf, String> {
         return Err(tr!(
             format!("I need the full path (like C:\\Users\\... or ~\\Documents\\...), not \"{raw}\"."),
             format!("Preciso do caminho completo (como C:\\Users\\... ou ~\\Documents\\...), não \"{raw}\"."),
-            format!("Necesito la ruta completa (como C:\\Users\\... o ~\\Documents\\...), no \"{raw}\".")
+            format!("Necesito la ruta completa (como C:\\Users\\... o ~\\Documents\\...), no \"{raw}\"."),
+            format!("J'ai besoin du chemin complet (comme C:\\Users\\... ou ~\\Documents\\...), pas \"{raw}\"."),
+            format!("我需要完整路径（比如 C:\\Users\\... 或 ~\\Documents\\...），而不是 \"{raw}\"。"),
+            format!("\"{raw}\" ではなく、完全なパス（C:\\Users\\... や ~\\Documents\\... など）が必要です。")
         ));
     }
     if is_network(&path) || reaches_network(&path) {
@@ -231,7 +234,14 @@ pub(in crate::tools) fn local_real(raw: &str) -> Result<PathBuf, String> {
     }
     let real = canonical(&path).map_err(|_| {
         let shown = tidy(&path);
-        tr!(format!("I couldn't find {shown}."), format!("Não achei {shown}."), format!("No encontré {shown}."))
+        tr!(
+            format!("I couldn't find {shown}."),
+            format!("Não achei {shown}."),
+            format!("No encontré {shown}."),
+            format!("Je n'ai pas trouvé {shown}."),
+            format!("我没有找到 {shown}。"),
+            format!("{shown} が見つかりませんでした。")
+        )
     })?;
     // Uma unidade mapeada (Z: → \\servidor) só aparece como rede depois de resolvida.
     if is_network(&real) {
@@ -243,7 +253,14 @@ pub(in crate::tools) fn local_real(raw: &str) -> Result<PathBuf, String> {
 pub(in crate::tools) fn forbidden_place(real: &Path) -> Option<String> {
     if system_dirs().iter().any(|d| is_within(real, d)) {
         let shown = tidy(real);
-        return Some(tr!(format!("system folders ({shown})"), format!("pastas do sistema ({shown})"), format!("carpetas del sistema ({shown})")));
+        return Some(tr!(
+            format!("system folders ({shown})"),
+            format!("pastas do sistema ({shown})"),
+            format!("carpetas del sistema ({shown})"),
+            format!("les dossiers système ({shown})"),
+            format!("系统文件夹（{shown}）"),
+            format!("システム フォルダー（{shown}）")
+        ));
     }
     let home = real_home();
     if is_within(real, home) {
@@ -251,7 +268,10 @@ pub(in crate::tools) fn forbidden_place(real: &Path) -> Option<String> {
             tr!(
                 "AppData or hidden folders: that's where programs keep passwords and settings",
                 "AppData nem pastas ocultas: lá ficam senhas e configurações dos programas",
-                "AppData ni carpetas ocultas: ahí se guardan contraseñas y configuraciones de los programas"
+                "AppData ni carpetas ocultas: ahí se guardan contraseñas y configuraciones de los programas",
+                "AppData ni les dossiers cachés : c'est là que les programmes gardent mots de passe et paramètres",
+                "AppData 或隐藏文件夹：程序会把密码和设置存放在那里",
+                "AppData や隠しフォルダー（プログラムがパスワードや設定を保存する場所）"
             )
             .to_owned()
         });
@@ -262,7 +282,10 @@ pub(in crate::tools) fn forbidden_place(real: &Path) -> Option<String> {
         return Some(tr!(
             format!("{shown} (on the system disk, only your user folder)"),
             format!("{shown} (no disco do sistema, só a sua pasta de usuário)"),
-            format!("{shown} (en el disco del sistema, solo tu carpeta de usuario)")
+            format!("{shown} (en el disco del sistema, solo tu carpeta de usuario)"),
+            format!("{shown} (sur le disque système, seulement votre dossier utilisateur)"),
+            format!("{shown}（在系统磁盘上，只限你的用户文件夹）"),
+            format!("{shown}（システム ディスクでは、あなたのユーザー フォルダーのみ）")
         ));
     }
     let text = real.to_string_lossy();
@@ -271,7 +294,10 @@ pub(in crate::tools) fn forbidden_place(real: &Path) -> Option<String> {
         tr!(
             "hidden or system folders on this disk (like $RECYCLE.BIN and .ssh)",
             "pastas ocultas ou do sistema deste disco (como $RECYCLE.BIN e .ssh)",
-            "carpetas ocultas o del sistema de este disco (como $RECYCLE.BIN y .ssh)"
+            "carpetas ocultas o del sistema de este disco (como $RECYCLE.BIN y .ssh)",
+            "les dossiers cachés ou système de ce disque (comme $RECYCLE.BIN et .ssh)",
+            "这个磁盘上的隐藏文件夹或系统文件夹（比如 $RECYCLE.BIN 和 .ssh）",
+            "このディスクの隠しフォルダーやシステム フォルダー（$RECYCLE.BIN や .ssh など）"
         )
         .to_owned()
     })
@@ -280,7 +306,14 @@ pub(in crate::tools) fn forbidden_place(real: &Path) -> Option<String> {
 pub(in crate::tools) fn readable(raw: &str) -> Result<PathBuf, String> {
     let real = local_real(raw)?;
     if let Some(why) = forbidden_place(&real) {
-        return Err(tr!(format!("For safety, I don't read {why}."), format!("Por segurança, não leio {why}."), format!("Por seguridad, no leo {why}.")));
+        return Err(tr!(
+            format!("For safety, I don't read {why}."),
+            format!("Por segurança, não leio {why}."),
+            format!("Por seguridad, no leo {why}."),
+            format!("Par sécurité, je ne lis pas {why}."),
+            format!("为了安全，我不会读取 {why}。"),
+            format!("安全のため、{why}は読み取りません。")
+        ));
     }
     let ext = real.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     if matches!(ext.as_str(), "lnk" | "url") && real.is_file() {
@@ -296,34 +329,69 @@ pub(in crate::tools) fn readable(raw: &str) -> Result<PathBuf, String> {
 pub(in crate::tools) fn home_file(raw: &str, home: &Path) -> Result<PathBuf, String> {
     let path = user_path(raw);
     if !path.is_absolute() {
-        return Err(tr!("I need the full path", "preciso do caminho completo", "necesito la ruta completa").into());
+        return Err(tr!(
+            "I need the full path",
+            "preciso do caminho completo",
+            "necesito la ruta completa",
+            "j'ai besoin du chemin complet",
+            "我需要完整路径",
+            "完全なパスが必要です"
+        )
+        .into());
     }
     if reaches_network(&path) {
         return Err(tr!(
             "it's a network path (or goes through a link that leads to the network)",
             "é um caminho de rede (ou passa por um link que leva à rede)",
-            "es una ruta de red (o pasa por un enlace que lleva a la red)"
+            "es una ruta de red (o pasa por un enlace que lleva a la red)",
+            "c'est un chemin réseau (ou il passe par un lien qui mène au réseau)",
+            "这是网络路径（或者经过一个指向网络的链接）",
+            "ネットワーク パスです（またはネットワークにつながるリンクを経由しています）"
         )
         .into());
     }
-    let meta = std::fs::symlink_metadata(&path).map_err(|_| tr!("couldn't find the file", "não achei o arquivo", "no encontré el archivo").to_owned())?;
+    let meta = std::fs::symlink_metadata(&path).map_err(|_| {
+        tr!(
+            "couldn't find the file",
+            "não achei o arquivo",
+            "no encontré el archivo",
+            "je n'ai pas trouvé le fichier",
+            "找不到该文件",
+            "ファイルが見つかりませんでした"
+        )
+        .to_owned()
+    })?;
     if meta.is_dir() || is_link(&meta) {
         return Err(tr!(
             "it's not a file (folders and folder shortcuts don't go to the Recycle Bin this way)",
             "não é um arquivo (pastas e atalhos de pasta não vão para a Lixeira por aqui)",
-            "no es un archivo (las carpetas y los accesos directos a carpetas no van a la Papelera de reciclaje por aquí)"
+            "no es un archivo (las carpetas y los accesos directos a carpetas no van a la Papelera de reciclaje por aquí)",
+            "ce n'est pas un fichier (les dossiers et les raccourcis de dossier ne vont pas dans la Corbeille par ce moyen)",
+            "这不是文件（文件夹和文件夹快捷方式不能通过这种方式移到回收站）",
+            "ファイルではありません（フォルダーやフォルダーのショートカットは、この方法ではごみ箱に移せません）"
         )
         .into());
     }
     let real = canonical(&path).map_err(|e| e.to_string())?;
     if !is_within(&real, home) {
-        return Err(tr!("it's outside your user folder", "está fora da sua pasta de usuário", "está fuera de tu carpeta de usuario").into());
+        return Err(tr!(
+            "it's outside your user folder",
+            "está fora da sua pasta de usuário",
+            "está fuera de tu carpeta de usuario",
+            "il est en dehors de votre dossier utilisateur",
+            "它在你的用户文件夹之外",
+            "ユーザー フォルダーの外にあります"
+        )
+        .into());
     }
     if is_private_config(&real, home) {
         return Err(tr!(
             "it's in AppData or in a hidden folder, where programs keep their settings",
             "está em AppData ou numa pasta oculta, onde ficam as configurações dos programas",
-            "está en AppData o en una carpeta oculta, donde los programas guardan su configuración"
+            "está en AppData o en una carpeta oculta, donde los programas guardan su configuración",
+            "il est dans AppData ou dans un dossier caché, où les programmes gardent leurs paramètres",
+            "它在 AppData 或隐藏文件夹中，程序会把设置存放在那里",
+            "AppData または隠しフォルダー（プログラムが設定を保存する場所）にあります"
         )
         .into());
     }
@@ -339,7 +407,10 @@ pub(in crate::tools) fn copy_destination(raw: &str) -> Result<PathBuf, String> {
             tr!(
                 format!("The destination folder {path} doesn't exist."),
                 format!("A pasta de destino {path} não existe."),
-                format!("La carpeta de destino {path} no existe.")
+                format!("La carpeta de destino {path} no existe."),
+                format!("Le dossier de destination {path} n'existe pas."),
+                format!("目标文件夹 {path} 不存在。"),
+                format!("コピー先のフォルダー {path} は存在しません。")
             )
         } else {
             e
@@ -350,14 +421,20 @@ pub(in crate::tools) fn copy_destination(raw: &str) -> Result<PathBuf, String> {
         return Err(tr!(
             format!("The destination {dest} is not a folder."),
             format!("O destino {dest} não é uma pasta."),
-            format!("El destino {dest} no es una carpeta.")
+            format!("El destino {dest} no es una carpeta."),
+            format!("La destination {dest} n'est pas un dossier."),
+            format!("目标位置 {dest} 不是文件夹。"),
+            format!("コピー先 {dest} はフォルダーではありません。")
         ));
     }
     if is_startup(&dest) {
         return Err(tr!(
             "For safety, I don't copy anything into the Windows Startup folder: whatever is there opens by itself every time the computer starts.",
             "Por segurança, não copio nada para a pasta Inicializar do Windows: o que fica lá abre sozinho toda vez que o computador liga.",
-            "Por seguridad, no copio nada en la carpeta Inicio de Windows: lo que está ahí se abre solo cada vez que se enciende la computadora."
+            "Por seguridad, no copio nada en la carpeta Inicio de Windows: lo que está ahí se abre solo cada vez que se enciende la computadora.",
+            "Par sécurité, je ne copie rien dans le dossier Démarrage de Windows : ce qui s'y trouve s'ouvre tout seul à chaque démarrage de l'ordinateur.",
+            "为了安全，我不会往 Windows 的启动文件夹里复制任何东西：放在那里的东西每次开机都会自动打开。",
+            "安全のため、Windows のスタートアップ フォルダーには何もコピーしません。そこにあるものは、コンピューターを起動するたびに自動で開きます。"
         )
         .into());
     }
@@ -365,7 +442,10 @@ pub(in crate::tools) fn copy_destination(raw: &str) -> Result<PathBuf, String> {
         return Err(tr!(
             format!("For safety, I don't copy anything into {why}."),
             format!("Por segurança, não copio nada para {why}."),
-            format!("Por seguridad, no copio nada en {why}.")
+            format!("Por seguridad, no copio nada en {why}."),
+            format!("Par sécurité, je ne copie rien dans {why}."),
+            format!("为了安全，我不会往 {why} 里复制任何东西。"),
+            format!("安全のため、{why}には何もコピーしません。")
         ));
     }
     Ok(dest)
@@ -374,7 +454,15 @@ pub(in crate::tools) fn copy_destination(raw: &str) -> Result<PathBuf, String> {
 fn move_target(raw: &str, home: &Path) -> Result<PathBuf, String> {
     let path = user_path(raw);
     let outside = || {
-        tr!("the folder is outside your user folder", "a pasta fica fora da sua pasta de usuário", "la carpeta está fuera de tu carpeta de usuario").to_owned()
+        tr!(
+            "the folder is outside your user folder",
+            "a pasta fica fora da sua pasta de usuário",
+            "la carpeta está fuera de tu carpeta de usuario",
+            "le dossier est en dehors de votre dossier utilisateur",
+            "该文件夹在你的用户文件夹之外",
+            "フォルダーがユーザー フォルダーの外にあります"
+        )
+        .to_owned()
     };
     if !path.is_absolute() || path.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
         return Err(outside());
@@ -387,13 +475,23 @@ fn move_target(raw: &str, home: &Path) -> Result<PathBuf, String> {
     }
     if !path.exists() {
         if path.components().any(|c| is_private_name(&c.as_os_str().to_string_lossy())) {
-            return Err(tr!("hidden or private folder", "pasta oculta ou privada", "carpeta oculta o privada").into());
+            return Err(tr!(
+                "hidden or private folder",
+                "pasta oculta ou privada",
+                "carpeta oculta o privada",
+                "dossier caché ou privé",
+                "隐藏或私密文件夹",
+                "隠しフォルダーまたは個人用フォルダー"
+            )
+            .into());
         }
         std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
     }
     let real = canonical(&path).map_err(|e| e.to_string())?;
     if !real.is_dir() {
-        return Err(tr!("it's not a folder", "não é uma pasta", "no es una carpeta").into());
+        return Err(
+            tr!("it's not a folder", "não é uma pasta", "no es una carpeta", "ce n'est pas un dossier", "这不是文件夹", "フォルダーではありません").into()
+        );
     }
     if !is_within(&real, home) {
         return Err(outside());
@@ -402,7 +500,10 @@ fn move_target(raw: &str, home: &Path) -> Result<PathBuf, String> {
         return Err(tr!(
             "it's AppData, a hidden folder or the Startup folder",
             "é AppData, uma pasta oculta ou a pasta Inicializar",
-            "es AppData, una carpeta oculta o la carpeta Inicio"
+            "es AppData, una carpeta oculta o la carpeta Inicio",
+            "c'est AppData, un dossier caché ou le dossier Démarrage",
+            "这是 AppData、隐藏文件夹或启动文件夹",
+            "AppData、隠しフォルダー、またはスタートアップ フォルダーです"
         )
         .into());
     }

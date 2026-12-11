@@ -50,7 +50,7 @@ Test it with at least one cloud and one local model, and name them in the pull r
 
 ## Conventions
 
-- **Language.** Docs in English. UI text in English, Portuguese and Spanish. Code comments in Brazilian Portuguese,
+- **Language.** Docs in English. UI text in English, Portuguese, Spanish, French, Simplified Chinese and Japanese. Code comments in Brazilian Portuguese,
   identifiers in English.
 - **Names.** PascalCase for React components and their CSS modules (`ActionCard.tsx`, `ActionCard.module.css`),
   camelCase for other TypeScript (`useLocal.ts`). Rust follows `rustfmt` and Clippy.

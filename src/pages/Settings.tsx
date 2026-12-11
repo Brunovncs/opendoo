@@ -6,7 +6,10 @@ import { TitleWithInfo } from "@/components/InfoTip";
 import { UsageCard } from "@/components/UsageCard";
 import { LocalSetup } from "@/components/local/LocalSetup";
 import { UpdateSettings } from "@/update/UpdateSettings";
-import { cloudKeyDelete, desktop, diagnosticsReport } from "@/agent/bridge";
+import { useEffect, useState } from "react";
+import { cloudKeyDelete, desktop, diagnosticsReport, setUsage, usageSettings } from "@/agent/bridge";
+import { ReportDialog } from "@/components/ReportDialog";
+import { Button } from "@/components/arc/button/button";
 import { stopAllMcps, stopMcp } from "@/agent/mcps";
 import { Input } from "@/components/arc/input/input";
 import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
@@ -54,6 +57,12 @@ const t = texts({
     notifyDetail: "When OpenDoo is in the background: a conversation needs your OK or finishes.",
     copyDiagnostics: "Copy diagnostics",
     diagnosticsNote: "App and Windows versions, the AIs found and the end of the log, without keys or passwords. It only goes to your clipboard: nothing leaves your computer unless you paste it somewhere.",
+    help: "Help and privacy",
+    reportTitle: "Report a problem",
+    reportDetail: "Tell us what went wrong. It goes straight to the people who make OpenDoo.",
+    report: "Report",
+    usage: "Send anonymous usage",
+    usageDetail: "Once a day: version, language, Windows and how many actions ran or failed. Never what you asked, the answers or your files.",
     you: "You",
     nameLabel: "What should we call you",
     nameDetail: "Shows up in the greeting on the home screen.",
@@ -94,6 +103,12 @@ const t = texts({
     notifyDetail: "Com o OpenDoo em segundo plano: uma conversa pede a sua confirmação ou termina.",
     copyDiagnostics: "Copiar diagnóstico",
     diagnosticsNote: "Versões do app e do Windows, as IAs encontradas e o fim do log, sem chaves nem senhas. Vai só para a área de transferência: nada sai do computador, a não ser que você cole em algum lugar.",
+    help: "Ajuda e privacidade",
+    reportTitle: "Relatar um problema",
+    reportDetail: "Conte o que deu errado. Chega direto para quem faz o OpenDoo.",
+    report: "Relatar",
+    usage: "Enviar uso anônimo",
+    usageDetail: "Uma vez por dia: versão, idioma, Windows e quantas ações rodaram ou falharam. Nunca o que você pediu, as respostas ou seus arquivos.",
     you: "Você",
     nameLabel: "Como devemos te chamar",
     nameDetail: "Aparece na saudação do início.",
@@ -134,6 +149,12 @@ const t = texts({
     notifyDetail: "Con OpenDoo en segundo plano: una conversación pide tu confirmación o termina.",
     copyDiagnostics: "Copiar diagnóstico",
     diagnosticsNote: "Versiones de la app y de Windows, las IA encontradas y el final del registro, sin claves ni contraseñas. Solo va al portapapeles: nada sale de tu computadora a menos que lo pegues en algún lugar.",
+    help: "Ayuda y privacidad",
+    reportTitle: "Informar un problema",
+    reportDetail: "Cuéntanos qué salió mal. Llega directo a quienes hacen OpenDoo.",
+    report: "Informar",
+    usage: "Enviar uso anónimo",
+    usageDetail: "Una vez al día: versión, idioma, Windows y cuántas acciones se ejecutaron o fallaron. Nunca lo que pediste, las respuestas ni tus archivos.",
     you: "Tú",
     nameLabel: "Cómo debemos llamarte",
     nameDetail: "Aparece en el saludo del inicio.",
@@ -143,6 +164,144 @@ const t = texts({
     resetButton: "Empezar de cero",
     resetPrompt: "¿Borrar todo, incluso las claves de API?",
     done: "Listo",
+  },
+  fr: {
+    title: "Paramètres",
+    yourAi: "Votre IA",
+    localAi: "IA locale",
+    tools: "Outils",
+    toolsInfo: "Les outils que vos actions ont déjà utilisés. En retirer un ne retire aucune action : l'outil sera préparé de nouveau si besoin.",
+    remove: "Retirer",
+    removePrompt: "Retirer l'outil ?",
+    removed: "Retiré",
+    noTools: "Aucun pour l'instant. Ils apparaissent ici quand une action les utilise.",
+    language: "Langue",
+    languageDetail: "La langue de l'application, des actions et des réponses de l'IA.",
+    appearance: "Apparence",
+    theme: "Thème",
+    dark: "Sombre",
+    light: "Clair",
+    useLight: "Utiliser le thème clair",
+    useDark: "Utiliser le thème sombre",
+    accent: "Couleur d'accent",
+    violet: "Violet",
+    blue: "Bleu",
+    green: "Vert",
+    coral: "Corail",
+    neutral: "Neutre",
+    keySound: "Son des touches",
+    keySoundDetail: "Un petit clic de clavier quand vous autorisez un changement.",
+    notify: "Notifications Windows",
+    notifyDetail: "Quand OpenDoo est en arrière-plan : une conversation attend votre accord ou se termine.",
+    copyDiagnostics: "Copier le diagnostic",
+    diagnosticsNote: "Versions de l'application et de Windows, les IA trouvées et la fin du journal, sans clés ni mots de passe. Il va seulement dans le presse-papiers : rien ne quitte votre ordinateur, sauf si vous le collez quelque part.",
+    help: "Aide et confidentialité",
+    reportTitle: "Signaler un problème",
+    reportDetail: "Dites-nous ce qui n'a pas marché. Le message arrive directement à l'équipe d'OpenDoo.",
+    report: "Signaler",
+    usage: "Envoyer l'usage anonyme",
+    usageDetail: "Une fois par jour : version, langue, Windows et combien d'actions ont tourné ou échoué. Jamais ce que vous avez demandé, les réponses ou vos fichiers.",
+    you: "Vous",
+    nameLabel: "Comment vous appeler",
+    nameDetail: "Apparaît dans le message d'accueil.",
+    namePlaceholder: "Votre prénom",
+    reset: "Tout recommencer",
+    resetDetail: "Déconnecte l'IA, supprime les clés d'API enregistrées dans Windows, l'historique et vos catégories, et réinitialise les actions et les paramètres.",
+    resetButton: "Tout recommencer",
+    resetPrompt: "Tout supprimer, même les clés d'API ?",
+    done: "Terminé",
+  },
+  "zh-CN": {
+    title: "设置",
+    yourAi: "你的 AI",
+    localAi: "本地 AI",
+    tools: "工具",
+    toolsInfo: "你的操作已经用过的工具。移除工具不会移除任何操作：需要时会重新准备。",
+    remove: "移除",
+    removePrompt: "移除这个工具？",
+    removed: "已移除",
+    noTools: "还没有。操作用到工具时，它们会显示在这里。",
+    language: "语言",
+    languageDetail: "应用、操作和 AI 回答所用的语言。",
+    appearance: "外观",
+    theme: "主题",
+    dark: "深色",
+    light: "浅色",
+    useLight: "使用浅色主题",
+    useDark: "使用深色主题",
+    accent: "强调色",
+    violet: "紫色",
+    blue: "蓝色",
+    green: "绿色",
+    coral: "珊瑚色",
+    neutral: "中性",
+    keySound: "按键声音",
+    keySoundDetail: "允许更改时发出一声短促的键盘音。",
+    notify: "Windows 通知",
+    notifyDetail: "OpenDoo 在后台时：对话需要你确认或已经完成。",
+    copyDiagnostics: "复制诊断信息",
+    diagnosticsNote: "应用和 Windows 的版本、找到的 AI 以及日志末尾，不含密钥和密码。只会复制到剪贴板：除非你把它粘贴到别处，否则什么都不会离开你的电脑。",
+    help: "帮助与隐私",
+    reportTitle: "报告问题",
+    reportDetail: "告诉我们哪里出了问题。消息会直接发给 OpenDoo 的开发者。",
+    report: "报告",
+    usage: "发送匿名使用情况",
+    usageDetail: "每天一次：版本、语言、Windows 以及运行或失败了多少个操作。绝不包括你的请求、回答或你的文件。",
+    you: "你",
+    nameLabel: "怎么称呼你",
+    nameDetail: "显示在首页的问候语中。",
+    namePlaceholder: "你的名字",
+    reset: "从头开始",
+    resetDetail: "断开 AI 连接，删除保存在 Windows 中的 API 密钥、历史记录和你的分类，并重置操作和设置。",
+    resetButton: "从头开始",
+    resetPrompt: "全部删除，包括 API 密钥？",
+    done: "完成",
+  },
+  ja: {
+    title: "設定",
+    yourAi: "あなたのAI",
+    localAi: "ローカルAI",
+    tools: "ツール",
+    toolsInfo: "アクションがこれまでに使ったツールです。ツールを削除してもアクションは消えません。必要になったらまた準備されます。",
+    remove: "削除",
+    removePrompt: "ツールを削除しますか？",
+    removed: "削除しました",
+    noTools: "まだありません。アクションがツールを使うと、ここに表示されます。",
+    language: "言語",
+    languageDetail: "アプリ、アクション、AIの回答の言語です。",
+    appearance: "外観",
+    theme: "テーマ",
+    dark: "ダーク",
+    light: "ライト",
+    useLight: "ライトテーマを使う",
+    useDark: "ダークテーマを使う",
+    accent: "アクセントカラー",
+    violet: "バイオレット",
+    blue: "ブルー",
+    green: "グリーン",
+    coral: "コーラル",
+    neutral: "ニュートラル",
+    keySound: "キーの音",
+    keySoundDetail: "変更を許可したときに、短いキーボードのクリック音を鳴らします。",
+    notify: "Windowsの通知",
+    notifyDetail: "OpenDooがバックグラウンドにあるとき、会話があなたの確認を必要とするか、完了したときに通知します。",
+    copyDiagnostics: "診断情報をコピー",
+    diagnosticsNote: "アプリとWindowsのバージョン、見つかったAI、ログの末尾です。キーやパスワードは含みません。クリップボードにコピーされるだけで、どこかに貼り付けない限りPCの外には出ません。",
+    help: "ヘルプとプライバシー",
+    reportTitle: "問題を報告",
+    reportDetail: "うまくいかなかったことを教えてください。OpenDooの開発者に直接届きます。",
+    report: "報告",
+    usage: "匿名の利用状況を送信",
+    usageDetail: "1日1回：バージョン、言語、Windows、実行・失敗したアクションの数。依頼内容、回答、ファイルは送りません。",
+    you: "あなた",
+    nameLabel: "なんとお呼びしますか",
+    nameDetail: "ホーム画面のあいさつに表示されます。",
+    namePlaceholder: "あなたの名前",
+    reset: "最初からやり直す",
+    resetDetail: "AIの接続を解除し、Windowsに保存したAPIキー、履歴、カテゴリーを削除して、アクションと設定をリセットします。",
+    resetButton: "やり直す",
+    resetPrompt: "APIキーも含めて、すべて削除しますか？",
+    done: "完了",
   },
 });
 
@@ -305,6 +464,8 @@ export function Settings() {
         </div>
       </section>
 
+      {desktop && <HelpSection />}
+
       {diagnostics && (
         <TechDetails>
           <p className={page.sectionHint}>{s.diagnosticsNote}</p>
@@ -341,5 +502,55 @@ export function Settings() {
         </div>
       </section>
     </div>
+  );
+}
+
+/** Relatar um problema e a chave do sinal diário anônimo (`usage.rs`, decisão 32). Só no app: no navegador não há Rust. */
+function HelpSection() {
+  const [reporting, setReporting] = useState(false);
+  const [usageOn, setUsageOn] = useState<boolean | null>(null);
+  const s = t();
+
+  useEffect(() => {
+    usageSettings().then(
+      settings => setUsageOn(settings.on),
+      () => setUsageOn(null),
+    );
+  }, []);
+
+  return (
+    <section className={page.section} aria-labelledby="help">
+      <h2 id="help" className={page.sectionTitle}>
+        {s.help}
+      </h2>
+      <div className={rows.group}>
+        <div className={rows.row}>
+          <div className={rows.rowMain}>
+            <span className={rows.rowTitle}>{s.reportTitle}</span>
+            <span className={rows.rowDetail}>{s.reportDetail}</span>
+          </div>
+          <Button variant="secondary" onClick={() => setReporting(true)}>
+            {s.report}
+          </Button>
+        </div>
+        {usageOn !== null && (
+          <div className={rows.row}>
+            <div className={rows.rowMain}>
+              <span className={rows.rowTitle}>{s.usage}</span>
+              <span className={rows.rowDetail}>{s.usageDetail}</span>
+            </div>
+            <Switch
+              checked={usageOn}
+              onCheckedChange={on => {
+                setUsageOn(on);
+                void setUsage(on).catch(() => setUsageOn(!on));
+              }}
+              aria-label={s.usage}
+            />
+          </div>
+        )}
+      </div>
+      <ReportDialog open={reporting} onClose={() => setReporting(false)} />
+    </section>
   );
 }

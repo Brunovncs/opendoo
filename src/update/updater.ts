@@ -84,6 +84,30 @@ const t = texts({
     runActive: "Hay una conversación en curso: reinicia cuando termine.",
     agentInstalling: "Se está instalando una IA: reinicia cuando termine.",
   },
+  fr: {
+    noServer: "le serveur de mises à jour n'a pas répondu.",
+    badSignature: "la signature de la mise à jour ne correspond pas, elle n'a donc pas été installée.",
+    timeout: "la connexion a pris trop de temps.",
+    offline: "pas de connexion internet.",
+    runActive: "Une conversation est en cours : redémarrez quand elle sera finie.",
+    agentInstalling: "Une IA est en cours d'installation : redémarrez quand ce sera fini.",
+  },
+  "zh-CN": {
+    noServer: "更新服务器没有响应。",
+    badSignature: "更新的签名不匹配，所以没有安装。",
+    timeout: "连接超时。",
+    offline: "没有网络连接。",
+    runActive: "有对话正在进行：等它结束后再重启。",
+    agentInstalling: "正在安装一个 AI：等安装完成后再重启。",
+  },
+  ja: {
+    noServer: "更新サーバーが応答しませんでした。",
+    badSignature: "更新の署名が一致しないため、インストールしませんでした。",
+    timeout: "接続に時間がかかりすぎました。",
+    offline: "インターネットに接続されていません。",
+    runActive: "会話の途中です。終わってから再起動してください。",
+    agentInstalling: "AIをインストール中です。終わってから再起動してください。",
+  },
 });
 
 function friendly(error: unknown): string {

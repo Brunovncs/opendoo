@@ -29,9 +29,17 @@ pub async fn agent_usage(app: AppHandle, id: AgentId) -> Result<Usage, String> {
         AgentId::Antigravity => agy_usage(&agent).await,
         _ => return Ok(Usage::default()),
     };
-    windows
-        .map(|windows| Usage { supported: true, windows })
-        .ok_or_else(|| tr!("The AI didn't report its usage.", "A IA não respondeu sobre o uso.", "La IA no informó su uso.").into())
+    windows.map(|windows| Usage { supported: true, windows }).ok_or_else(|| {
+        tr!(
+            "The AI didn't report its usage.",
+            "A IA não respondeu sobre o uso.",
+            "La IA no informó su uso.",
+            "L'IA n'a pas indiqué son utilisation.",
+            "AI 没有报告它的用量。",
+            "AI が使用量を返しませんでした。"
+        )
+        .into()
+    })
 }
 
 async fn claude_usage(agent: &Located, workspace: &Path) -> Option<Vec<UsageWindow>> {

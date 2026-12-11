@@ -8,7 +8,7 @@ import { isActive } from "@/state/runMachine";
 import { enqueue } from "@/state/queue";
 import { onStoreChange, store } from "@/state/storeRef";
 import type { ApprovalMessage, ApprovalScope, Run, RunMessage, RunStats, RunTrust } from "@/state/types";
-import { cancelAgentRun } from "./bridge";
+import { cancelAgentRun, noteRun } from "./bridge";
 import { fixFor, friendlyError, isContextError, type FixTarget } from "./errors";
 import { failureOf, type FailCause } from "./failure";
 import { port } from "./port";
@@ -28,6 +28,21 @@ const t = texts({
     stopped: "Está bien, me detuve aquí. Cuando quieras, solo vuelve a ejecutarla.",
     communityTitle: (names: string[]) => (names.length === 1 ? `¿Usar ${names[0]}, una herramienta hecha por la comunidad?` : `¿Usar ${names.length} herramientas hechas por la comunidad?`),
     typedInstead: (text: string) => `La persona no respondió la tarjeta de confirmación de OpenDoo, así que no se hizo nada, y escribió: ${text}`,
+  },
+  fr: {
+    stopped: "D'accord, je me suis arrêté ici. Quand vous voulez, relancez-la.",
+    communityTitle: (names: string[]) => (names.length === 1 ? `Utiliser ${names[0]}, un outil créé par la communauté ?` : `Utiliser ${names.length} outils créés par la communauté ?`),
+    typedInstead: (text: string) => `La personne n'a pas répondu à la carte de confirmation d'OpenDoo, donc rien n'a été fait, et elle a écrit à la place : ${text}`,
+  },
+  "zh-CN": {
+    stopped: "好的，我先停在这里。想继续时，再运行一次就行。",
+    communityTitle: (names: string[]) => (names.length === 1 ? `要使用社区制作的工具 ${names[0]} 吗？` : `要使用 ${names.length} 个社区制作的工具吗？`),
+    typedInstead: (text: string) => `这个人没有回应 OpenDoo 的确认卡片，所以什么都没做，而是写了：${text}`,
+  },
+  ja: {
+    stopped: "わかりました。ここで止めました。必要なときに、もう一度実行してください。",
+    communityTitle: (names: string[]) => (names.length === 1 ? `コミュニティが作ったツール ${names[0]} を使いますか？` : `コミュニティが作ったツール ${names.length} 個を使いますか？`),
+    typedInstead: (text: string) => `その人は OpenDoo の確認カードに答えなかったため、何も行われていません。代わりにこう書きました：${text}`,
   },
 });
 
@@ -165,7 +180,15 @@ function end(control: Control, event: "finish" | "fail") {
   if (owns(control)) controls.delete(control.runId);
   const typed = takeTyped(control);
   if (typed && alive(control)) enqueue(control.runId, { text: typed, shown: true });
-  if (alive(control)) store().dispatch({ type: "runEvent", runId: control.runId, event });
+  if (!alive(control)) return;
+  store().dispatch({ type: "runEvent", runId: control.runId, event });
+  noteRun(event === "fail" ? failKind(control.runId) : null);
+}
+
+/** O tipo da última falha mostrada na conversa; sem um, "unknown". */
+function failKind(runId: string) {
+  const error = runOf(runId)?.messages.findLast(m => m.kind === "error");
+  return (error?.kind === "error" && error.cause) || "unknown";
 }
 
 export const append = (runId: string, message: RunMessage) => store().dispatch({ type: "runAppend", runId, message });

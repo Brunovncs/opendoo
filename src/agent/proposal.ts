@@ -4,6 +4,9 @@ const t = texts({
   en: { heading: "## Proposed changes" },
   "pt-BR": { heading: "## Mudanças propostas" },
   es: { heading: "## Cambios propuestos" },
+  fr: { heading: "## Modifications proposées" },
+  "zh-CN": { heading: "## 拟进行的更改" },
+  ja: { heading: "## 提案する変更" },
 });
 
 export const proposalHeading = () => t().heading;

@@ -78,7 +78,10 @@ fn network_refused() -> String {
     tr!(
         "For safety, I don't open network paths (\\\\server\\...) or shortcuts that lead to them: opening one hands your Windows identity to whoever controls the server.",
         "Por segurança, não abro caminhos de rede (\\\\servidor\\...) nem atalhos que levam a eles: abrir um deles entrega a identidade do Windows a quem controla o servidor.",
-        "Por seguridad, no abro rutas de red (\\\\servidor\\...) ni accesos directos que lleven a ellas: abrir una entrega la identidad de Windows a quien controla el servidor."
+        "Por seguridad, no abro rutas de red (\\\\servidor\\...) ni accesos directos que lleven a ellas: abrir una entrega la identidad de Windows a quien controla el servidor.",
+        "Par sécurité, je n'ouvre pas les chemins réseau (\\\\serveur\\...) ni les raccourcis qui y mènent : en ouvrir un donne votre identité Windows à celui qui contrôle le serveur.",
+        "为了安全，我不会打开网络路径（\\\\服务器\\...）或指向它们的快捷方式：打开它们会把你的 Windows 身份交给控制该服务器的人。",
+        "安全のため、ネットワーク パス（\\\\サーバー\\...）やそこを指すショートカットは開きません。開くと、サーバーを管理している人にあなたの Windows の資格情報が渡ってしまいます。"
     )
     .to_owned()
 }
@@ -199,7 +202,10 @@ pub fn pc_startup() -> Result<Value, String> {
     use winreg::{RegKey, enums::*};
 
     let run = r"Software\Microsoft\Windows\CurrentVersion\Run";
-    let (this_user, all_users) = (tr!("this user only", "só este usuário", "solo este usuario"), tr!("all users", "todos os usuários", "todos los usuarios"));
+    let (this_user, all_users) = (
+        tr!("this user only", "só este usuário", "solo este usuario", "cet utilisateur uniquement", "仅当前用户", "このユーザーのみ"),
+        tr!("all users", "todos os usuários", "todos los usuarios", "tous les utilisateurs", "所有用户", "すべてのユーザー"),
+    );
     let sources = [
         (HKEY_CURRENT_USER, run, this_user, r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"),
         (HKEY_LOCAL_MACHINE, run, all_users, r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"),
@@ -238,7 +244,7 @@ pub fn pc_startup() -> Result<Value, String> {
             if name.eq_ignore_ascii_case("desktop.ini") {
                 continue;
             }
-            items.push(json!({ "programa": name.trim_end_matches(".lnk"), "comando": tidy(&entry.path()), "para": tr!("Startup folder", "pasta Inicializar", "carpeta Inicio"), "ativo": true }));
+            items.push(json!({ "programa": name.trim_end_matches(".lnk"), "comando": tidy(&entry.path()), "para": tr!("Startup folder", "pasta Inicializar", "carpeta Inicio", "dossier Démarrage", "启动文件夹", "スタートアップ フォルダー"), "ativo": true }));
         }
     }
     let active = items.iter().filter(|i| i["ativo"] == json!(true)).count();
@@ -260,7 +266,17 @@ fn system_output(exe: &str, args: &[&str], timeout: Duration) -> Option<std::pro
 #[cfg(windows)]
 fn wevtutil(log: &str, query: &str, max: u32) -> Result<String, String> {
     let out = system_output("wevtutil.exe", &["qe", log, &format!("/q:{query}"), &format!("/c:{max}"), "/rd:true", "/f:xml"], Duration::from_secs(60))
-        .ok_or_else(|| tr!("I couldn't read the event log.", "Não consegui ler o log de eventos.", "No pude leer el registro de eventos.").to_owned())?;
+        .ok_or_else(|| {
+            tr!(
+                "I couldn't read the event log.",
+                "Não consegui ler o log de eventos.",
+                "No pude leer el registro de eventos.",
+                "Je n'ai pas pu lire le journal des événements.",
+                "我没能读取事件日志。",
+                "イベント ログを読み取れませんでした。"
+            )
+            .to_owned()
+        })?;
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
     }
@@ -316,7 +332,7 @@ pub fn pc_stability() -> Result<Value, String> {
     crashes.sort_by_key(|c| std::cmp::Reverse(c.1));
 
     Ok(json!({
-        "periodo": tr!("last 90 days", "últimos 90 dias", "últimos 90 días"),
+        "periodo": tr!("last 90 days", "últimos 90 dias", "últimos 90 días", "90 derniers jours", "最近 90 天", "過去 90 日間"),
         "telas_azuis": count(1001),
         "datas_telas_azuis": dates(1001),
         "desligamentos_inesperados": count(41),
@@ -326,7 +342,10 @@ pub fn pc_stability() -> Result<Value, String> {
         "explicacao": tr!(
             "desligamentos_inesperados: the PC came back without having shut down properly (it froze, the power went out or the button was held down). avisos_de_desligamento_anterior_inesperado: the record Windows makes when it starts after that, usually paired with the previous one (don't add the two). desligamentos_ou_reinicios_pedidos: requested by the person or by a program, like Windows Update; these are normal.",
             "desligamentos_inesperados: o PC voltou sem ter desligado direito (travou, faltou energia ou o botão foi segurado). avisos_de_desligamento_anterior_inesperado: o registro que o Windows faz ao ligar depois disso, normalmente em par com o anterior (não some os dois). desligamentos_ou_reinicios_pedidos: pedidos pela pessoa ou por um programa, como o Windows Update; são normais.",
-            "desligamentos_inesperados: la PC volvió sin haberse apagado bien (se colgó, se fue la luz o se mantuvo presionado el botón). avisos_de_desligamento_anterior_inesperado: el registro que hace Windows al encenderse después de eso, normalmente en par con el anterior (no sumes los dos). desligamentos_ou_reinicios_pedidos: pedidos por la persona o por un programa, como Windows Update; son normales."
+            "desligamentos_inesperados: la PC volvió sin haberse apagado bien (se colgó, se fue la luz o se mantuvo presionado el botón). avisos_de_desligamento_anterior_inesperado: el registro que hace Windows al encenderse después de eso, normalmente en par con el anterior (no sumes los dos). desligamentos_ou_reinicios_pedidos: pedidos por la persona o por un programa, como Windows Update; son normales.",
+            "desligamentos_inesperados : le PC a redémarré sans s'être éteint correctement (il a planté, le courant a été coupé ou le bouton a été maintenu enfoncé). avisos_de_desligamento_anterior_inesperado : l'enregistrement que Windows fait en démarrant après cela, en général en paire avec le précédent (n'additionnez pas les deux). desligamentos_ou_reinicios_pedidos : demandés par la personne ou par un programme, comme Windows Update ; ils sont normaux.",
+            "desligamentos_inesperados：电脑没有正常关机就重新启动了（死机、停电或长按了电源键）。avisos_de_desligamento_anterior_inesperado：Windows 在这之后启动时留下的记录，通常和前一项成对出现（不要把两者相加）。desligamentos_ou_reinicios_pedidos：由用户或程序（如 Windows Update）请求的关机或重启，属于正常情况。",
+            "desligamentos_inesperados：正しくシャットダウンされずに PC が再起動した回数です（フリーズ、停電、電源ボタンの長押し）。avisos_de_desligamento_anterior_inesperado：その後の起動時に Windows が残す記録で、通常は前の項目と対になります（2 つを足さないでください）。desligamentos_ou_reinicios_pedidos：本人や Windows Update などのプログラムが求めたシャットダウンや再起動で、正常なものです。"
         ),
         "programas_que_mais_fecharam_com_erro_30_dias": crashes.into_iter().take(5).map(|(p, n)| json!({ "programa": p, "vezes": n })).collect::<Vec<_>>(),
     }))
@@ -339,7 +358,15 @@ pub fn pc_stability() -> Result<Value, String> {
 
 #[cfg(not(windows))]
 fn windows_only() -> String {
-    tr!("Only available on Windows in this version.", "Disponível só no Windows nesta versão.", "Disponible solo en Windows en esta versión.").into()
+    tr!(
+        "Only available on Windows in this version.",
+        "Disponível só no Windows nesta versão.",
+        "Disponible solo en Windows en esta versión.",
+        "Disponible uniquement sous Windows dans cette version.",
+        "此版本仅支持 Windows。",
+        "このバージョンでは Windows でのみ利用できます。"
+    )
+    .into()
 }
 
 const SHOWN_INSTALLERS: usize = 25;
@@ -403,7 +430,10 @@ pub fn files_scan() -> Value {
         .map(|f| (f.name(), known(f)))
         .collect();
     if let Ok(temp) = std::env::var("TEMP") {
-        folders.push((tr!("Temporary files (TEMP)", "Temporários (TEMP)", "Temporales (TEMP)"), PathBuf::from(temp)));
+        folders.push((
+            tr!("Temporary files (TEMP)", "Temporários (TEMP)", "Temporales (TEMP)", "Fichiers temporaires (TEMP)", "临时文件（TEMP）", "一時ファイル（TEMP）"),
+            PathBuf::from(temp),
+        ));
     }
     let mut out = vec![];
     let mut largest = vec![];
@@ -449,21 +479,32 @@ pub fn files_scan() -> Value {
         "instaladores_antigos_em_downloads": {
             "quantidade": installers.len(),
             "tamanho_gb": gb(installer_bytes),
-            "criterio": tr!("exe, msi, zip, rar, 7z and iso older than 90 days", "exe, msi, zip, rar, 7z e iso com mais de 90 dias", "exe, msi, zip, rar, 7z e iso con más de 90 días"),
+            "criterio": tr!("exe, msi, zip, rar, 7z and iso older than 90 days", "exe, msi, zip, rar, 7z e iso com mais de 90 dias", "exe, msi, zip, rar, 7z e iso con más de 90 días", "exe, msi, zip, rar, 7z et iso de plus de 90 jours", "超过 90 天的 exe、msi、zip、rar、7z 和 iso", "90 日より古い exe、msi、zip、rar、7z、iso"),
             "arquivos": shown,
             "mostrando": shown.len(),
         },
         "observacao": tr!(
             "Read-only: nothing was deleted. The paths in \"arquivos\" are the real ones; use exactly those. Hidden folders, AppData and files that are only in the cloud are left out of the totals (what is only in the cloud shows up in so_na_nuvem_gb and doesn't take up disk space).",
             "Somente leitura: nada foi apagado. Os caminhos de \"arquivos\" são os de verdade; use exatamente esses. Pastas ocultas, AppData e arquivos que estão só na nuvem ficam fora das contas (o que está só na nuvem aparece em so_na_nuvem_gb e não ocupa o disco).",
-            "Solo lectura: no se borró nada. Las rutas de \"arquivos\" son las reales; usa exactamente esas. Las carpetas ocultas, AppData y los archivos que están solo en la nube quedan fuera de las cuentas (lo que está solo en la nube aparece en so_na_nuvem_gb y no ocupa el disco)."
+            "Solo lectura: no se borró nada. Las rutas de \"arquivos\" son las reales; usa exactamente esas. Las carpetas ocultas, AppData y los archivos que están solo en la nube quedan fuera de las cuentas (lo que está solo en la nube aparece en so_na_nuvem_gb y no ocupa el disco).",
+            "Lecture seule : rien n'a été supprimé. Les chemins dans \"arquivos\" sont les vrais ; utilise exactement ceux-là. Les dossiers cachés, AppData et les fichiers qui sont seulement dans le cloud ne sont pas comptés (ce qui est seulement dans le cloud apparaît dans so_na_nuvem_gb et n'occupe pas le disque).",
+            "只读：没有删除任何东西。\"arquivos\" 里的路径是真实路径，请原样使用。隐藏文件夹、AppData 和只在云端的文件不计入统计（只在云端的内容显示在 so_na_nuvem_gb 中，不占用磁盘空间）。",
+            "読み取り専用です。何も削除していません。\"arquivos\" のパスは実際のパスなので、そのまま使ってください。隠しフォルダー、AppData、クラウドにだけあるファイルは集計から除いています（クラウドにだけあるものは so_na_nuvem_gb に表示され、ディスクを使いません）。"
         ),
     })
 }
 
 pub fn net_adapters() -> Result<Value, String> {
     let Ok(networks) = Networks::new_with_refreshed_list() else {
-        return Err(tr!("I couldn't read the network adapters.", "Não consegui ler os adaptadores de rede.", "No pude leer los adaptadores de red.").into());
+        return Err(tr!(
+            "I couldn't read the network adapters.",
+            "Não consegui ler os adaptadores de rede.",
+            "No pude leer los adaptadores de red.",
+            "Je n'ai pas pu lire les cartes réseau.",
+            "我没能读取网络适配器。",
+            "ネットワーク アダプターを読み取れませんでした。"
+        )
+        .into());
     };
     let list: Vec<Value> = networks
         .iter()
@@ -520,7 +561,10 @@ pub fn net_ping() -> Value {
         "metodo": tr!(
             "time to open a connection (TCP 443), not an ICMP ping",
             "tempo para abrir uma conexão (TCP 443), não é ping ICMP",
-            "tiempo para abrir una conexión (TCP 443), no es ping ICMP"
+            "tiempo para abrir una conexión (TCP 443), no es ping ICMP",
+            "temps pour ouvrir une connexion (TCP 443), pas un ping ICMP",
+            "建立连接所需的时间（TCP 443），不是 ICMP ping",
+            "接続を開くまでの時間（TCP 443）で、ICMP の ping ではありません"
         ),
         "resultados": results,
         "roteador": router,
@@ -528,7 +572,10 @@ pub fn net_ping() -> Value {
         "caminho": tr!(
             "roteador: this computer to the router (ICMP ping). resultados: to the internet. nomes_de_sites: turning a site name into an address (DNS). The first one that fails is where the problem is.",
             "roteador: deste computador até o roteador (ping ICMP). resultados: até a internet. nomes_de_sites: traduzir o nome de um site em endereço (DNS). O primeiro que falha é onde está o problema.",
-            "roteador: de esta computadora al router (ping ICMP). resultados: hasta internet. nomes_de_sites: traducir el nombre de un sitio en dirección (DNS). El primero que falla es donde está el problema."
+            "roteador: de esta computadora al router (ping ICMP). resultados: hasta internet. nomes_de_sites: traducir el nombre de un sitio en dirección (DNS). El primero que falla es donde está el problema.",
+            "roteador : de cet ordinateur jusqu'au routeur (ping ICMP). resultados : jusqu'à Internet. nomes_de_sites : traduire le nom d'un site en adresse (DNS). Le premier qui échoue indique où est le problème.",
+            "roteador：从这台电脑到路由器（ICMP ping）。resultados：到互联网。nomes_de_sites：把网站名称转换成地址（DNS）。第一个失败的地方就是问题所在。",
+            "roteador：このコンピューターからルーターまで（ICMP ping）。resultados：インターネットまで。nomes_de_sites：サイト名をアドレスに変換する処理（DNS）。最初に失敗した箇所が問題のある場所です。"
         ),
     })
 }
@@ -591,11 +638,16 @@ fn http() -> reqwest::ClientBuilder {
 }
 
 fn arg_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
-    args[key]
-        .as_str()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| tr!(format!("Missing argument \"{key}\"."), format!("Falta o argumento \"{key}\"."), format!("Falta el argumento \"{key}\".")))
+    args[key].as_str().map(str::trim).filter(|s| !s.is_empty()).ok_or_else(|| {
+        tr!(
+            format!("Missing argument \"{key}\"."),
+            format!("Falta o argumento \"{key}\"."),
+            format!("Falta el argumento \"{key}\"."),
+            format!("Argument \"{key}\" manquant."),
+            format!("缺少参数 \"{key}\"。"),
+            format!("引数 \"{key}\" がありません。")
+        )
+    })
 }
 
 fn arg_list(args: &Value, key: &str) -> Vec<String> {
@@ -611,7 +663,16 @@ fn text_list(value: &Value) -> Vec<String> {
 }
 
 fn parse_args<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> {
-    T::deserialize(args).map_err(|e| tr!(format!("Invalid arguments: {e}"), format!("Argumentos inválidos: {e}"), format!("Argumentos no válidos: {e}")))
+    T::deserialize(args).map_err(|e| {
+        tr!(
+            format!("Invalid arguments: {e}"),
+            format!("Argumentos inválidos: {e}"),
+            format!("Argumentos no válidos: {e}"),
+            format!("Arguments non valides : {e}"),
+            format!("参数无效：{e}"),
+            format!("引数が正しくありません：{e}")
+        )
+    })
 }
 
 fn de_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
@@ -624,9 +685,16 @@ fn de_text_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D
 }
 
 fn required<'a>(value: &'a Option<String>, key: &str) -> Result<&'a str, String> {
-    value
-        .as_deref()
-        .ok_or_else(|| tr!(format!("Missing argument \"{key}\"."), format!("Falta o argumento \"{key}\"."), format!("Falta el argumento \"{key}\".")))
+    value.as_deref().ok_or_else(|| {
+        tr!(
+            format!("Missing argument \"{key}\"."),
+            format!("Falta o argumento \"{key}\"."),
+            format!("Falta el argumento \"{key}\"."),
+            format!("Argument \"{key}\" manquant."),
+            format!("缺少参数 \"{key}\"。"),
+            format!("引数 \"{key}\" がありません。")
+        )
+    })
 }
 
 #[derive(serde::Deserialize)]

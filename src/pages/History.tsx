@@ -41,6 +41,36 @@ const t = texts({
     emptyDetail: "Cada conversación con la IA aparece aquí, con todo lo que hizo.",
     goHome: "Ir al inicio",
   },
+  fr: {
+    title: "Historique",
+    clear: "Effacer l'historique",
+    clearPrompt: "Supprimer l'historique ?",
+    delete: "Supprimer",
+    cleared: "Historique supprimé",
+    empty: "Rien pour l'instant",
+    emptyDetail: "Chaque conversation avec l'IA apparaît ici, avec tout ce qu'elle a fait.",
+    goHome: "Aller à l'accueil",
+  },
+  "zh-CN": {
+    title: "历史记录",
+    clear: "清除历史记录",
+    clearPrompt: "删除历史记录？",
+    delete: "删除",
+    cleared: "历史记录已删除",
+    empty: "这里还什么都没有",
+    emptyDetail: "和 AI 的每次对话都会显示在这里，包括它做的所有事情。",
+    goHome: "回到首页",
+  },
+  ja: {
+    title: "履歴",
+    clear: "履歴を消去",
+    clearPrompt: "履歴を削除しますか？",
+    delete: "削除",
+    cleared: "履歴を削除しました",
+    empty: "まだ何もありません",
+    emptyDetail: "AIとの会話はすべて、AIが行ったことと一緒にここに表示されます。",
+    goHome: "ホームへ",
+  },
 });
 
 export function History() {

@@ -32,7 +32,10 @@ pub fn cap_tool_result(result: Value) -> Value {
     let text = tr!(
         format!("The tool's result was too large ({} MB, the limit is {mb} MB). Ask for something narrower.", size / (1024 * 1024)),
         format!("O resultado da ferramenta ficou grande demais ({} MB, o limite é {mb} MB). Peça algo mais restrito.", size / (1024 * 1024)),
-        format!("El resultado de la herramienta fue demasiado grande ({} MB, el límite es {mb} MB). Pide algo más acotado.", size / (1024 * 1024))
+        format!("El resultado de la herramienta fue demasiado grande ({} MB, el límite es {mb} MB). Pide algo más acotado.", size / (1024 * 1024)),
+        format!("Le résultat de l'outil était trop volumineux ({} Mo, la limite est de {mb} Mo). Demandez quelque chose de plus précis.", size / (1024 * 1024)),
+        format!("工具的结果太大（{} MB，上限是 {mb} MB）。请提出范围更小的请求。", size / (1024 * 1024)),
+        format!("ツールの結果が大きすぎます（{} MB、上限は {mb} MB）。もっと絞り込んで依頼してください。", size / (1024 * 1024))
     );
     json!({ "content": [{ "type": "text", "text": text }], "isError": true })
 }

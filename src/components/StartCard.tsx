@@ -11,6 +11,9 @@ const t = texts({
   en: { addAndStart: "Add and start" },
   "pt-BR": { addAndStart: "Adicionar e começar" },
   es: { addAndStart: "Agregar y empezar" },
+  fr: { addAndStart: "Ajouter et lancer" },
+  "zh-CN": { addAndStart: "添加并开始" },
+  ja: { addAndStart: "追加して開始" },
 });
 
 export function StartCard({ actionId, caption }: { actionId: string; caption: string }) {

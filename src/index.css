@@ -9,6 +9,21 @@
   color-scheme: dark;
 }
 
+/* Chinês e japonês: Geist e Inter não têm esses caracteres. As fontes do Windows de cada idioma vêm logo depois, e o
+   espaçamento negativo, feito para o latim, sai. */
+:root:lang(zh-CN) {
+  --font-geist: "Geist", "Microsoft YaHei UI", "Microsoft YaHei";
+  --font-inter: "Inter", "Microsoft YaHei UI", "Microsoft YaHei";
+}
+:root:lang(ja) {
+  --font-geist: "Geist", "Yu Gothic UI", "Meiryo UI", "Meiryo";
+  --font-inter: "Inter", "Yu Gothic UI", "Meiryo UI", "Meiryo";
+}
+:root:lang(zh-CN) *,
+:root:lang(ja) * {
+  letter-spacing: 0 !important;
+}
+
 *,
 *::before,
 *::after {

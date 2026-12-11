@@ -61,7 +61,7 @@ fn codex_command(agent: &Located, req: &RunRequest, workspace: &Path, servers: &
     }
     if let Some(session) = &req.session {
         if !valid_session(session) {
-            return Err(tr!("Invalid session.", "Sessão inválida.", "Sesión no válida.").into());
+            return Err(tr!("Invalid session.", "Sessão inválida.", "Sesión no válida.", "Session invalide.", "无效的会话。", "無効なセッションです。").into());
         }
         cmd.arg(session);
     }
@@ -173,7 +173,10 @@ fn codex_error(message: &str) -> Failure {
         let message = tr!(
             format!("{text} Switch the model in Codex (the config.toml file or the /model command) to one your ChatGPT plan includes."),
             format!("{text} Troque o modelo no Codex (arquivo config.toml ou o comando /model) por um que o seu plano do ChatGPT inclua."),
-            format!("{text} Cambia el modelo en Codex (el archivo config.toml o el comando /model) por uno que incluya tu plan de ChatGPT.")
+            format!("{text} Cambia el modelo en Codex (el archivo config.toml o el comando /model) por uno que incluya tu plan de ChatGPT."),
+            format!("{text} Changez le modèle dans Codex (le fichier config.toml ou la commande /model) pour un modèle inclus dans votre forfait ChatGPT."),
+            format!("{text} 请在 Codex 中（config.toml 文件或 /model 命令）把模型换成你的 ChatGPT 套餐包含的模型。"),
+            format!("{text} Codex のモデル（config.toml ファイルまたは /model コマンド）を、ChatGPT のプランに含まれるモデルに切り替えてください。")
         );
         return Failure::new(message, FailCause::NoModel);
     }

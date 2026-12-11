@@ -31,7 +31,7 @@ Breaking any of these is a security bug, even with an unusual setup:
 9. **The log holds no content.** The local log (`%LOCALAPPDATA%\app.opendoo.desktop\logs`, 2 MB × 3 files) records a
    run's command, duration and failure cause, never prompts, answers, files or tool results. Every line goes through
    `redact`; keys read from the vault are masked by exact value. The diagnostics report comes from this log and is
-   copied only when the person asks.
+   copied, or sent with a problem report, only when the person asks.
 
 ## Known limits
 

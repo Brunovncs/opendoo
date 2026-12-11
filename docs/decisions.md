@@ -271,3 +271,28 @@ Not bundled in the installer: every update downloads the whole installer, so eac
 Bumping Node is changing the version, hashes and sizes together; a test checks the catalog's `node:` against it.
 
 **Revisit if** the npm servers are rewritten as built-in tools, or a server needs a Node.js the pin can't cover.
+
+## 31. Six languages
+
+French, Simplified Chinese and Japanese join English, Portuguese and Spanish, the languages the site already speaks.
+This replaces the "three" of [7](#7-english-portuguese-and-spanish); the rest of 7 holds. `texts()` and `tr!` take
+all six, in the order en, pt-BR, es, fr, zh-CN, ja; the catalog has `fr`, `zh` and `ja` files next to `en` and `es`,
+and the same test checks them. The changelog stays in Portuguese, English and Spanish: the new languages show the
+English one. The installer asks among all six.
+
+The translations were written without a native speaker. **Revisit if** someone fluent finds them off: fix the
+words, not this entry.
+
+## 32. An anonymous daily signal, and reports from the app
+
+Without it there was no way to know whether anyone kept using OpenDoo after installing it, or what broke. Once a UTC
+day, Rust (`usage.rs`, never the webview: the CSP stays as it was) sends the site a random install id made on the first
+run, the version, the language, the Windows version and how many actions ran and failed by `FailCause` name since the
+last signal. Never a name, prompt, answer, file, path or key. It is on by default and has a switch in Settings; turning
+it off drops the counts kept so far. Debug builds send nothing. The site stores no IP.
+
+"Report a problem" (Settings, and under every error) sends the person's words, an optional e-mail and, if they leave
+the box checked, the diagnostics report, only when they press Send. Both go to `opendoo-site`'s worker and show in its
+`/admin/`.
+
+**Revisit if** the counts are never looked at: then the signal is cost without use, and goes.

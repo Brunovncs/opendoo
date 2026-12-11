@@ -53,7 +53,15 @@ pub(crate) fn runtime_dir(name: &str) -> Option<PathBuf> {
 
 fn root() -> Result<&'static PathBuf, String> {
     ROOT.get().ok_or_else(|| {
-        tr!("OpenDoo's folder isn't available.", "A pasta do OpenDoo não está disponível.", "La carpeta de OpenDoo no está disponible.").to_owned()
+        tr!(
+            "OpenDoo's folder isn't available.",
+            "A pasta do OpenDoo não está disponível.",
+            "La carpeta de OpenDoo no está disponible.",
+            "Le dossier d'OpenDoo n'est pas disponible.",
+            "OpenDoo 的文件夹不可用。",
+            "OpenDoo のフォルダーが使えません。"
+        )
+        .to_owned()
     })
 }
 
@@ -105,7 +113,10 @@ impl Arch {
             return Err(tr!(
                 "For now, OpenDoo can install agents only on Windows. Use the install command.",
                 "Por enquanto o OpenDoo instala os agentes só no Windows. Use o comando de instalação.",
-                "Por ahora, OpenDoo instala los agentes solo en Windows. Usa el comando de instalación."
+                "Por ahora, OpenDoo instala los agentes solo en Windows. Usa el comando de instalación.",
+                "Pour l'instant, OpenDoo ne peut installer les agents que sur Windows. Utilisez la commande d'installation.",
+                "目前 OpenDoo 只能在 Windows 上安装智能体。请使用安装命令。",
+                "今のところ、OpenDoo がエージェントをインストールできるのは Windows だけです。インストール コマンドを使ってください。"
             )
             .into());
         }
@@ -115,7 +126,10 @@ impl Arch {
             other => Err(tr!(
                 format!("This computer ({other}) has no ready-made version of this program."),
                 format!("Este computador ({other}) não tem uma versão pronta deste programa."),
-                format!("Esta computadora ({other}) no tiene una versión lista de este programa.")
+                format!("Esta computadora ({other}) no tiene una versión lista de este programa."),
+                format!("Cet ordinateur ({other}) n'a pas de version prête de ce programme."),
+                format!("这台电脑（{other}）没有此程序的现成版本。"),
+                format!("このコンピューター（{other}）向けのこのプログラムは用意されていません。")
             )),
         }
     }
@@ -185,14 +199,24 @@ pub(crate) fn client() -> Result<reqwest::Client, String> {
         .https_only(true)
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 10 {
-                attempt.error(tr!("too many redirects", "redirecionamentos demais", "demasiadas redirecciones"))
+                attempt.error(tr!(
+                    "too many redirects",
+                    "redirecionamentos demais",
+                    "demasiadas redirecciones",
+                    "trop de redirections",
+                    "重定向次数过多",
+                    "リダイレクトが多すぎます"
+                ))
             } else if attempt.url().host_str().is_some_and(allowed_host) {
                 attempt.follow()
             } else {
                 attempt.error(tr!(
                     "redirect to a domain that isn't the maker's",
                     "redirecionamento para um domínio que não é do fabricante",
-                    "redirección a un dominio que no es del fabricante"
+                    "redirección a un dominio que no es del fabricante",
+                    "redirection vers un domaine qui n'est pas celui de l'éditeur",
+                    "重定向到了不属于开发商的域名",
+                    "開発元のものではないドメインへのリダイレクト"
                 ))
             }
         }))
@@ -200,7 +224,14 @@ pub(crate) fn client() -> Result<reqwest::Client, String> {
         .read_timeout(Duration::from_secs(90))
         .build()
         .map_err(|e| {
-            tr!(format!("Couldn't prepare the download: {e}"), format!("Não consegui preparar o download: {e}"), format!("No pude preparar la descarga: {e}"))
+            tr!(
+                format!("Couldn't prepare the download: {e}"),
+                format!("Não consegui preparar o download: {e}"),
+                format!("No pude preparar la descarga: {e}"),
+                format!("Impossible de préparer le téléchargement : {e}"),
+                format!("无法准备下载：{e}"),
+                format!("ダウンロードの準備ができませんでした：{e}")
+            )
         })
 }
 
@@ -229,7 +260,10 @@ fn odd_format() -> String {
     tr!(
         "The maker's server replied in an unexpected format.",
         "A resposta do servidor do fabricante veio num formato inesperado.",
-        "La respuesta del servidor del fabricante llegó en un formato inesperado."
+        "La respuesta del servidor del fabricante llegó en un formato inesperado.",
+        "Le serveur de l'éditeur a répondu dans un format inattendu.",
+        "开发商的服务器返回了意外的格式。",
+        "開発元のサーバーが予期しない形式で応答しました。"
     )
     .to_owned()
 }
@@ -239,19 +273,28 @@ fn http_error(code: u16) -> String {
         403 | 429 => tr!(
             "The maker's server asked us to wait a bit. Try again in a few minutes.",
             "O servidor do fabricante pediu para esperar um pouco. Tente de novo em alguns minutos.",
-            "El servidor del fabricante pidió esperar un poco. Inténtalo de nuevo en unos minutos."
+            "El servidor del fabricante pidió esperar un poco. Inténtalo de nuevo en unos minutos.",
+            "Le serveur de l'éditeur nous a demandé d'attendre un peu. Réessayez dans quelques minutes.",
+            "开发商的服务器要求稍等一下。请几分钟后再试。",
+            "開発元のサーバーから少し待つよう求められました。数分後にもう一度お試しください。"
         )
         .into(),
         404 => tr!(
             "The maker has no version for this computer.",
             "O fabricante não tem uma versão para este computador.",
-            "El fabricante no tiene una versión para esta computadora."
+            "El fabricante no tiene una versión para esta computadora.",
+            "L'éditeur n'a pas de version pour cet ordinateur.",
+            "开发商没有适用于这台电脑的版本。",
+            "開発元にはこのコンピューター向けのバージョンがありません。"
         )
         .into(),
         code => tr!(
             format!("The maker's server answered {code}. Try again later."),
             format!("O servidor do fabricante respondeu {code}. Tente de novo mais tarde."),
-            format!("El servidor del fabricante respondió {code}. Inténtalo de nuevo más tarde.")
+            format!("El servidor del fabricante respondió {code}. Inténtalo de nuevo más tarde."),
+            format!("Le serveur de l'éditeur a répondu {code}. Réessayez plus tard."),
+            format!("开发商的服务器返回了 {code}。请稍后再试。"),
+            format!("開発元のサーバーが {code} を返しました。しばらくしてからもう一度お試しください。")
         ),
     }
 }
@@ -261,21 +304,30 @@ fn network_error(e: reqwest::Error) -> String {
         tr!(
             "The connection got too slow. Check the internet and try again.",
             "A conexão ficou lenta demais. Confira a internet e tente de novo.",
-            "La conexión se volvió demasiado lenta. Revisa la conexión a internet e inténtalo de nuevo."
+            "La conexión se volvió demasiado lenta. Revisa la conexión a internet e inténtalo de nuevo.",
+            "La connexion est devenue trop lente. Vérifiez Internet et réessayez.",
+            "连接变得太慢。请检查网络后再试。",
+            "接続が遅くなりすぎました。インターネットを確認して、もう一度お試しください。"
         )
         .into()
     } else if e.is_connect() {
         tr!(
             "Couldn't connect. Check the internet and try again.",
             "Não consegui conectar. Confira a internet e tente de novo.",
-            "No pude conectarme. Revisa la conexión a internet e inténtalo de nuevo."
+            "No pude conectarme. Revisa la conexión a internet e inténtalo de nuevo.",
+            "Impossible de se connecter. Vérifiez Internet et réessayez.",
+            "无法连接。请检查网络后再试。",
+            "接続できませんでした。インターネットを確認して、もう一度お試しください。"
         )
         .into()
     } else {
         tr!(
             format!("The connection dropped during the download. Try again. ({e})"),
             format!("A conexão caiu no meio do download. Tente de novo. ({e})"),
-            format!("La conexión se cayó en medio de la descarga. Inténtalo de nuevo. ({e})")
+            format!("La conexión se cayó en medio de la descarga. Inténtalo de nuevo. ({e})"),
+            format!("La connexion a été coupée pendant le téléchargement. Réessayez. ({e})"),
+            format!("下载过程中连接中断了。请再试一次。（{e}）"),
+            format!("ダウンロード中に接続が切れました。もう一度お試しください。（{e}）")
         )
     }
 }
@@ -289,7 +341,10 @@ async fn resolve(client: &reqwest::Client, id: AgentId, arch: Arch) -> Result<Ar
         tr!(
             format!("Version {version} has a known problem ({reason}) and there's no earlier version to install now. Try again later."),
             format!("A versão {version} tem um problema conhecido ({reason}) e não há uma versão anterior para instalar agora. Tente mais tarde."),
-            format!("La versión {version} tiene un problema conocido ({reason}) y no hay una versión anterior para instalar ahora. Inténtalo más tarde.")
+            format!("La versión {version} tiene un problema conocido ({reason}) y no hay una versión anterior para instalar ahora. Inténtalo más tarde."),
+            format!("La version {version} a un problème connu ({reason}) et il n'y a pas de version antérieure à installer pour l'instant. Réessayez plus tard."),
+            format!("版本 {version} 存在已知问题（{reason}），目前也没有更早的版本可以安装。请稍后再试。"),
+            format!("バージョン {version} には既知の問題（{reason}）があり、今はインストールできる以前のバージョンもありません。しばらくしてからもう一度お試しください。")
         )
     })
 }
@@ -344,7 +399,10 @@ async fn resolve_latest(client: &reqwest::Client, id: AgentId, arch: Arch) -> Re
             let version = latest["version"].as_str().filter(|v| valid_version(v)).ok_or(tr!(
                 "npm didn't report the Codex version.",
                 "O npm não informou a versão do Codex.",
-                "npm no informó la versión de Codex."
+                "npm no informó la versión de Codex.",
+                "npm n'a pas indiqué la version de Codex.",
+                "npm 没有提供 Codex 的版本。",
+                "npm が Codex のバージョンを返しませんでした。"
             ))?;
             let mut artifact = npm(client, "@openai/codex", &format!("{version}-win32-{a}"), &["codex.exe"], &["codex-path"]).await?;
             artifact.version = version.to_owned();
@@ -370,18 +428,27 @@ async fn npm(
     let version = meta["version"].as_str().filter(|v| valid_version(v)).ok_or(tr!(
         "npm didn't report the version.",
         "O npm não informou a versão.",
-        "npm no informó la versión."
+        "npm no informó la versión.",
+        "npm n'a pas indiqué la version.",
+        "npm 没有提供版本。",
+        "npm がバージョンを返しませんでした。"
     ))?;
     let url = meta.pointer("/dist/tarball").and_then(Value::as_str).ok_or(tr!(
         "npm didn't report the package address.",
         "O npm não informou o endereço do pacote.",
-        "npm no informó la dirección del paquete."
+        "npm no informó la dirección del paquete.",
+        "npm n'a pas indiqué l'adresse du paquet.",
+        "npm 没有提供软件包的地址。",
+        "npm がパッケージのアドレスを返しませんでした。"
     ))?;
     require_host(url, &["registry.npmjs.org"])?;
     let integrity = meta.pointer("/dist/integrity").and_then(Value::as_str).ok_or(tr!(
         "npm didn't publish the package hash.",
         "O npm não publicou o hash do pacote.",
-        "npm no publicó el hash del paquete."
+        "npm no publicó el hash del paquete.",
+        "npm n'a pas publié l'empreinte du paquet.",
+        "npm 没有发布软件包的哈希值。",
+        "npm がパッケージのハッシュを公開していません。"
     ))?;
     Ok(Artifact {
         version: version.to_owned(),
@@ -406,32 +473,50 @@ async fn github(client: &reqwest::Client, repo: &str, asset: &str, exe_names: &'
 }
 
 fn github_from_api(release: &Value, repo: &str, asset: &str, exe_names: &'static [&'static str]) -> Result<Artifact, String> {
-    let tag =
-        release["tag_name"].as_str().ok_or(tr!("GitHub didn't report the version.", "O GitHub não informou a versão.", "GitHub no informó la versión."))?;
+    let tag = release["tag_name"].as_str().ok_or(tr!(
+        "GitHub didn't report the version.",
+        "O GitHub não informou a versão.",
+        "GitHub no informó la versión.",
+        "GitHub n'a pas indiqué la version.",
+        "GitHub 没有提供版本。",
+        "GitHub がバージョンを返しませんでした。"
+    ))?;
     let version = tag.trim_start_matches('v');
     if !valid_version(version) {
         return Err(tr!(
             "GitHub reported an odd version. Try again later.",
             "O GitHub informou uma versão estranha. Tente de novo mais tarde.",
-            "GitHub informó una versión extraña. Inténtalo de nuevo más tarde."
+            "GitHub informó una versión extraña. Inténtalo de nuevo más tarde.",
+            "GitHub a indiqué une version bizarre. Réessayez plus tard.",
+            "GitHub 提供的版本号很奇怪。请稍后再试。",
+            "GitHub が不自然なバージョンを返しました。しばらくしてからもう一度お試しください。"
         )
         .into());
     }
     let found = release["assets"].as_array().and_then(|list| list.iter().find(|a| a["name"] == asset)).ok_or(tr!(
         "This version has no file for this computer.",
         "Esta versão não tem um arquivo para este computador.",
-        "Esta versión no tiene un archivo para esta computadora."
+        "Esta versión no tiene un archivo para esta computadora.",
+        "Cette version n'a pas de fichier pour cet ordinateur.",
+        "这个版本没有适用于这台电脑的文件。",
+        "このバージョンには、このコンピューター向けのファイルがありません。"
     ))?;
     let url = found["browser_download_url"].as_str().ok_or(tr!(
         "GitHub didn't report the file address.",
         "O GitHub não informou o endereço do arquivo.",
-        "GitHub no informó la dirección del archivo."
+        "GitHub no informó la dirección del archivo.",
+        "GitHub n'a pas indiqué l'adresse du fichier.",
+        "GitHub 没有提供文件的地址。",
+        "GitHub がファイルのアドレスを返しませんでした。"
     ))?;
     require_host(url, &["github.com"])?;
     let digest = found["digest"].as_str().ok_or(tr!(
         "GitHub didn't publish the file hash, so I won't install it.",
         "O GitHub não publicou o hash do arquivo, então não instalo.",
-        "GitHub no publicó el hash del archivo, así que no lo instalo."
+        "GitHub no publicó el hash del archivo, así que no lo instalo.",
+        "GitHub n'a pas publié l'empreinte du fichier, donc je ne l'installe pas.",
+        "GitHub 没有发布文件的哈希值，所以我不会安装它。",
+        "GitHub がファイルのハッシュを公開していないため、インストールしません。"
     ))?;
     Ok(Artifact {
         version: version.to_owned(),
@@ -451,20 +536,29 @@ async fn cursor(client: &reqwest::Client, arch: Arch) -> Result<Artifact, String
     let version = entry["version"].as_str().filter(|v| valid_version(v)).ok_or(tr!(
         "The registry didn't report the Cursor version.",
         "O registro não informou a versão do Cursor.",
-        "El registro no informó la versión de Cursor."
+        "El registro no informó la versión de Cursor.",
+        "Le registre n'a pas indiqué la version de Cursor.",
+        "注册表没有提供 Cursor 的版本。",
+        "レジストリが Cursor のバージョンを返しませんでした。"
     ))?;
     let key = format!("windows-{}", arch.rust());
     let url = entry.pointer(&format!("/distribution/binary/{key}/archive")).and_then(Value::as_str).ok_or(tr!(
         "Cursor has no version for this computer.",
         "O Cursor não tem uma versão para este computador.",
-        "Cursor no tiene una versión para esta computadora."
+        "Cursor no tiene una versión para esta computadora.",
+        "Cursor n'a pas de version pour cet ordinateur.",
+        "Cursor 没有适用于这台电脑的版本。",
+        "Cursor にはこのコンピューター向けのバージョンがありません。"
     ))?;
     require_host(url, &["downloads.cursor.com"])?;
     if !url.ends_with(".zip") {
         return Err(tr!(
             "Cursor changed the download format. Use the install page.",
             "O Cursor mudou o formato do download. Use a página de instalação.",
-            "Cursor cambió el formato de la descarga. Usa la página de instalación."
+            "Cursor cambió el formato de la descarga. Usa la página de instalación.",
+            "Cursor a changé le format de téléchargement. Utilisez la page d'installation.",
+            "Cursor 更改了下载格式。请使用安装页面。",
+            "Cursor のダウンロード形式が変わりました。インストール ページを使ってください。"
         )
         .into());
     }
@@ -482,15 +576,27 @@ async fn cursor(client: &reqwest::Client, arch: Arch) -> Result<Artifact, String
 }
 
 fn require_host(url: &str, hosts: &[&str]) -> Result<(), String> {
-    let parsed =
-        url::Url::parse(url).map_err(|_| tr!("Invalid download address.", "Endereço de download inválido.", "Dirección de descarga no válida.").to_owned())?;
+    let parsed = url::Url::parse(url).map_err(|_| {
+        tr!(
+            "Invalid download address.",
+            "Endereço de download inválido.",
+            "Dirección de descarga no válida.",
+            "Adresse de téléchargement invalide.",
+            "无效的下载地址。",
+            "ダウンロードのアドレスが無効です。"
+        )
+        .to_owned()
+    })?;
     if parsed.scheme() == "https" && parsed.host_str().is_some_and(|h| hosts.contains(&h)) {
         Ok(())
     } else {
         Err(tr!(
             format!("The download address isn't the maker's ({url}). I won't install it."),
             format!("O endereço de download não é do fabricante ({url}). Não instalo."),
-            format!("La dirección de descarga no es del fabricante ({url}). No lo instalo.")
+            format!("La dirección de descarga no es del fabricante ({url}). No lo instalo."),
+            format!("L'adresse de téléchargement n'est pas celle de l'éditeur ({url}). Je ne l'installe pas."),
+            format!("下载地址不属于开发商（{url}）。我不会安装它。"),
+            format!("ダウンロードのアドレスが開発元のものではありません（{url}）。インストールしません。")
         ))
     }
 }
@@ -505,13 +611,32 @@ fn parse_integrity(integrity: &str) -> Result<Expected, String> {
     let b64 = integrity.split_whitespace().find_map(|h| h.strip_prefix("sha512-")).ok_or(tr!(
         "npm didn't publish a sha512 for the package.",
         "O npm não publicou um sha512 do pacote.",
-        "npm no publicó un sha512 del paquete."
+        "npm no publicó un sha512 del paquete.",
+        "npm n'a pas publié de sha512 pour le paquet.",
+        "npm 没有为软件包发布 sha512。",
+        "npm がパッケージの sha512 を公開していません。"
     ))?;
     let bytes = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|_| {
-        tr!("The hash npm published is unreadable.", "O hash publicado pelo npm está ilegível.", "El hash que publicó npm es ilegible.").to_owned()
+        tr!(
+            "The hash npm published is unreadable.",
+            "O hash publicado pelo npm está ilegível.",
+            "El hash que publicó npm es ilegible.",
+            "L'empreinte publiée par npm est illisible.",
+            "npm 发布的哈希值无法读取。",
+            "npm が公開したハッシュを読み取れません。"
+        )
+        .to_owned()
     })?;
     if bytes.len() != 64 {
-        return Err(tr!("The hash npm published is unreadable.", "O hash publicado pelo npm está ilegível.", "El hash que publicó npm es ilegible.").into());
+        return Err(tr!(
+            "The hash npm published is unreadable.",
+            "O hash publicado pelo npm está ilegível.",
+            "El hash que publicó npm es ilegible.",
+            "L'empreinte publiée par npm est illisible.",
+            "npm 发布的哈希值无法读取。",
+            "npm が公開したハッシュを読み取れません。"
+        )
+        .into());
     }
     Ok(Expected::Sha512(bytes))
 }
@@ -525,14 +650,20 @@ async fn github_from_pages(client: &reqwest::Client, repo: &str, asset: &str, ex
     let tag = resp.url().path().rsplit_once("/releases/tag/").map(|(_, tag)| tag.to_owned()).ok_or(tr!(
         "GitHub didn't report the version.",
         "O GitHub não informou a versão.",
-        "GitHub no informó la versión."
+        "GitHub no informó la versión.",
+        "GitHub n'a pas indiqué la version.",
+        "GitHub 没有提供版本。",
+        "GitHub がバージョンを返しませんでした。"
     ))?;
     let version = tag.trim_start_matches('v');
     if !valid_version(&tag) || !valid_version(version) {
         return Err(tr!(
             "GitHub reported an odd version. Try again later.",
             "O GitHub informou uma versão estranha. Tente de novo mais tarde.",
-            "GitHub informó una versión extraña. Inténtalo de nuevo más tarde."
+            "GitHub informó una versión extraña. Inténtalo de nuevo más tarde.",
+            "GitHub a indiqué une version bizarre. Réessayez plus tard.",
+            "GitHub 提供的版本号很奇怪。请稍后再试。",
+            "GitHub が不自然なバージョンを返しました。しばらくしてからもう一度お試しください。"
         )
         .into());
     }
@@ -544,7 +675,10 @@ async fn github_from_pages(client: &reqwest::Client, repo: &str, asset: &str, ex
     let digest = page_digest(&html, asset).ok_or(tr!(
         "GitHub didn't publish the file hash, so I won't install it.",
         "O GitHub não publicou o hash do arquivo, então não instalo.",
-        "GitHub no publicó el hash del archivo, así que no lo instalo."
+        "GitHub no publicó el hash del archivo, así que no lo instalo.",
+        "GitHub n'a pas publié l'empreinte du fichier, donc je ne l'installe pas.",
+        "GitHub 没有发布文件的哈希值，所以我不会安装它。",
+        "GitHub がファイルのハッシュを公開していないため、インストールしません。"
     ))?;
     Ok(Artifact {
         version: version.to_owned(),
@@ -574,17 +708,29 @@ fn parse_github_digest(digest: &str) -> Result<Expected, String> {
     let hex = digest.strip_prefix("sha256:").ok_or(tr!(
         "GitHub published a hash that isn't sha256.",
         "O GitHub publicou um hash que não é sha256.",
-        "GitHub publicó un hash que no es sha256."
+        "GitHub publicó un hash que no es sha256.",
+        "GitHub a publié une empreinte qui n'est pas en sha256.",
+        "GitHub 发布的哈希值不是 sha256。",
+        "GitHub が公開したハッシュは sha256 ではありません。"
     ))?;
     let bytes = decode_hex(hex).ok_or(tr!(
         "The hash GitHub published is unreadable.",
         "O hash publicado pelo GitHub está ilegível.",
-        "El hash que publicó GitHub es ilegible."
+        "El hash que publicó GitHub es ilegible.",
+        "L'empreinte publiée par GitHub est illisible.",
+        "GitHub 发布的哈希值无法读取。",
+        "GitHub が公開したハッシュを読み取れません。"
     ))?;
     if bytes.len() != 32 {
-        return Err(
-            tr!("The hash GitHub published is unreadable.", "O hash publicado pelo GitHub está ilegível.", "El hash que publicó GitHub es ilegible.").into()
-        );
+        return Err(tr!(
+            "The hash GitHub published is unreadable.",
+            "O hash publicado pelo GitHub está ilegível.",
+            "El hash que publicó GitHub es ilegible.",
+            "L'empreinte publiée par GitHub est illisible.",
+            "GitHub 发布的哈希值无法读取。",
+            "GitHub が公開したハッシュを読み取れません。"
+        )
+        .into());
     }
     Ok(Expected::Sha256(bytes))
 }
@@ -645,7 +791,10 @@ pub async fn agent_install(installs: State<'_, Installs>, id: AgentId, on_event:
     let _running = installs.running.try_add(id, ctl.clone()).ok_or(tr!(
         "I'm already setting up this program.",
         "Já estou preparando este programa.",
-        "Ya estoy preparando este programa."
+        "Ya estoy preparando este programa.",
+        "Je suis déjà en train d'installer ce programme.",
+        "我已经在安装这个程序了。",
+        "このプログラムはすでに準備中です。"
     ))?;
     install(id, &ctl, &|event| {
         let _ = on_event.send(event);
@@ -664,7 +813,15 @@ pub async fn agent_install_cancel(installs: State<'_, Installs>, id: AgentId) ->
 #[tauri::command]
 pub async fn agent_uninstall(installs: State<'_, Installs>, id: AgentId) -> Result<(), String> {
     if installs.running.contains(&id) {
-        return Err(tr!("Wait for the installation to finish.", "Espere a instalação terminar.", "Espera a que termine la instalación.").into());
+        return Err(tr!(
+            "Wait for the installation to finish.",
+            "Espere a instalação terminar.",
+            "Espera a que termine la instalación.",
+            "Attendez la fin de l'installation.",
+            "请等待安装完成。",
+            "インストールが終わるまでお待ちください。"
+        )
+        .into());
     }
     let base = root()?.join(id.slug());
     if !tokio::fs::try_exists(&base).await.unwrap_or(false) {
@@ -676,7 +833,10 @@ pub async fn agent_uninstall(installs: State<'_, Installs>, id: AgentId) -> Resu
         tr!(
             "Couldn't delete all the files: close anything that is using the program and try again.",
             "Não consegui apagar todos os arquivos: feche o que estiver usando o programa e tente de novo.",
-            "No pude borrar todos los archivos: cierra lo que esté usando el programa e inténtalo de nuevo."
+            "No pude borrar todos los archivos: cierra lo que esté usando el programa e inténtalo de nuevo.",
+            "Impossible de supprimer tous les fichiers : fermez ce qui utilise le programme et réessayez.",
+            "无法删除所有文件：请关闭正在使用该程序的内容后再试。",
+            "すべてのファイルは削除できませんでした：プログラムを使っているものを閉じて、もう一度お試しください。"
         )
         .to_owned()
     })
@@ -741,7 +901,10 @@ where
         return Err(tr!(
             "The downloaded program didn't open on this computer. If your antivirus warned about something, check it and try again.",
             "O programa baixado não abriu neste computador. Se o antivírus avisou algo, confira e tente de novo.",
-            "El programa descargado no abrió en esta computadora. Si el antivirus avisó algo, revísalo e inténtalo de nuevo."
+            "El programa descargado no abrió en esta computadora. Si el antivirus avisó algo, revísalo e inténtalo de nuevo.",
+            "Le programme téléchargé ne s'est pas ouvert sur cet ordinateur. Si votre antivirus a signalé quelque chose, vérifiez-le et réessayez.",
+            "下载的程序无法在这台电脑上打开。如果杀毒软件发出了警告，请检查后再试。",
+            "ダウンロードしたプログラムがこのコンピューターで開きませんでした。ウイルス対策ソフトが何か警告していたら、確認してからもう一度お試しください。"
         )
         .into());
     }
@@ -771,7 +934,10 @@ fn too_big() -> String {
     tr!(
         format!("The download went over {mb} MB, much more than expected for this program, so I stopped. Try again later."),
         format!("O download passou de {mb} MB, bem mais que o esperado para este programa, então parei. Tente de novo mais tarde."),
-        format!("La descarga pasó de {mb} MB, mucho más de lo esperado para este programa, así que me detuve. Inténtalo de nuevo más tarde.")
+        format!("La descarga pasó de {mb} MB, mucho más de lo esperado para este programa, así que me detuve. Inténtalo de nuevo más tarde."),
+        format!("Le téléchargement a dépassé {mb} Mo, bien plus que prévu pour ce programme, alors je l'ai arrêté. Réessayez plus tard."),
+        format!("下载超过了 {mb} MB，远超这个程序的预期大小，所以我停止了。请稍后再试。"),
+        format!("ダウンロードが {mb} MB を超え、このプログラムとしては大きすぎるため止めました。しばらくしてからもう一度お試しください。")
     )
 }
 
@@ -783,7 +949,10 @@ async fn prepare(base: &Path, staging: &Path, artifact: &Artifact) -> Result<(),
             tr!(
                 format!("Couldn't create the program's folder: {e}"),
                 format!("Não consegui criar a pasta do programa: {e}"),
-                format!("No pude crear la carpeta del programa: {e}")
+                format!("No pude crear la carpeta del programa: {e}"),
+                format!("Impossible de créer le dossier du programme : {e}"),
+                format!("无法创建程序文件夹：{e}"),
+                format!("プログラムのフォルダーを作成できませんでした：{e}")
             )
         })?;
         remove_leftovers(&base);
@@ -792,7 +961,10 @@ async fn prepare(base: &Path, staging: &Path, artifact: &Artifact) -> Result<(),
             tr!(
                 format!("Couldn't create the download folder: {e}"),
                 format!("Não consegui criar a pasta do download: {e}"),
-                format!("No pude crear la carpeta de la descarga: {e}")
+                format!("No pude crear la carpeta de la descarga: {e}"),
+                format!("Impossible de créer le dossier de téléchargement : {e}"),
+                format!("无法创建下载文件夹：{e}"),
+                format!("ダウンロード用のフォルダーを作成できませんでした：{e}")
             )
         })
     })
@@ -828,13 +1000,23 @@ async fn place(base: &Path, files: &Path, artifact: &Artifact) -> Result<Placed,
         let exe_rel = find_file(&files, exe_names).ok_or(tr!(
             "The downloaded package doesn't have the expected program. Use the install page.",
             "O pacote baixado não tem o programa esperado. Use a página de instalação.",
-            "El paquete descargado no tiene el programa esperado. Usa la página de instalación."
+            "El paquete descargado no tiene el programa esperado. Usa la página de instalación.",
+            "Le paquet téléchargé ne contient pas le programme attendu. Utilisez la page d'installation.",
+            "下载的软件包中没有预期的程序。请使用安装页面。",
+            "ダウンロードしたパッケージに目的のプログラムが入っていません。インストール ページを使ってください。"
         ))?;
         let path_dirs: Vec<PathBuf> = path_names.iter().filter_map(|name| find_dir(&files, name)).collect();
         let dir_name = free_name(&base, &version);
         let target = base.join(&dir_name);
         std::fs::rename(&files, &target).map_err(|e| {
-            tr!(format!("Couldn't save the program: {e}"), format!("Não consegui guardar o programa: {e}"), format!("No pude guardar el programa: {e}"))
+            tr!(
+                format!("Couldn't save the program: {e}"),
+                format!("Não consegui guardar o programa: {e}"),
+                format!("No pude guardar el programa: {e}"),
+                format!("Impossible d'enregistrer le programme : {e}"),
+                format!("无法保存程序：{e}"),
+                format!("プログラムを保存できませんでした：{e}")
+            )
         })?;
         Ok(Placed { dir_name, target, exe_rel, path_dirs })
     })
@@ -843,7 +1025,14 @@ async fn place(base: &Path, files: &Path, artifact: &Artifact) -> Result<Placed,
 
 async fn commit(base: &Path, manifest: &Manifest) -> Result<(), String> {
     let fail = |e: std::io::Error| {
-        tr!(format!("Couldn't save the program: {e}"), format!("Não consegui guardar o programa: {e}"), format!("No pude guardar el programa: {e}"))
+        tr!(
+            format!("Couldn't save the program: {e}"),
+            format!("Não consegui guardar o programa: {e}"),
+            format!("No pude guardar el programa: {e}"),
+            format!("Impossible d'enregistrer le programme : {e}"),
+            format!("无法保存程序：{e}"),
+            format!("プログラムを保存できませんでした：{e}")
+        )
     };
     let tmp = base.join(format!("{MANIFEST}.tmp"));
     tokio::fs::write(&tmp, serde_json::to_vec_pretty(manifest).map_err(|e| e.to_string())?).await.map_err(fail)?;
@@ -887,7 +1076,10 @@ fn check_space(base: &Path, size: Option<u64>, unpacked: Option<u64>) -> Result<
             Err(tr!(
                 format!("Not enough disk space: the program needs about {mb} MB free."),
                 format!("Falta espaço no disco: o programa precisa de uns {mb} MB livres."),
-                format!("Falta espacio en el disco: el programa necesita unos {mb} MB libres.")
+                format!("Falta espacio en el disco: el programa necesita unos {mb} MB libres."),
+                format!("Pas assez d'espace disque : le programme a besoin d'environ {mb} Mo libres."),
+                format!("磁盘空间不足：程序需要大约 {mb} MB 的可用空间。"),
+                format!("ディスクの空き容量が足りません：プログラムには約 {mb} MB の空きが必要です。")
             ))
         }
         _ => Ok(()),
@@ -904,7 +1096,10 @@ async fn download(client: &reqwest::Client, artifact: &Artifact, file: &Path, ct
         return Err(tr!(
             format!("The download failed (the server answered {code}). Try again later."),
             format!("O download falhou (o servidor respondeu {code}). Tente de novo mais tarde."),
-            format!("La descarga falló (el servidor respondió {code}). Inténtalo de nuevo más tarde.")
+            format!("La descarga falló (el servidor respondió {code}). Inténtalo de nuevo más tarde."),
+            format!("Le téléchargement a échoué (le serveur a répondu {code}). Réessayez plus tard."),
+            format!("下载失败（服务器返回了 {code}）。请稍后再试。"),
+            format!("ダウンロードに失敗しました（サーバーの応答：{code}）。しばらくしてからもう一度お試しください。")
         ));
     }
     let total = resp.content_length().or(artifact.size);
@@ -912,7 +1107,14 @@ async fn download(client: &reqwest::Client, artifact: &Artifact, file: &Path, ct
         return Err(too_big());
     }
     let mut out = tokio::io::BufWriter::new(tokio::fs::File::create(file).await.map_err(|e| {
-        tr!(format!("Couldn't save the download: {e}"), format!("Não consegui gravar o download: {e}"), format!("No pude guardar la descarga: {e}"))
+        tr!(
+            format!("Couldn't save the download: {e}"),
+            format!("Não consegui gravar o download: {e}"),
+            format!("No pude guardar la descarga: {e}"),
+            format!("Impossible d'enregistrer le téléchargement : {e}"),
+            format!("无法保存下载的文件：{e}"),
+            format!("ダウンロードを保存できませんでした：{e}")
+        )
     })?);
     let mut hasher = Hasher::new(artifact.expected.as_ref());
     let mut stream = resp.bytes_stream();
@@ -948,7 +1150,10 @@ async fn download(client: &reqwest::Client, artifact: &Artifact, file: &Path, ct
         return Err(tr!(
             "The download is incomplete. Try again.",
             "O download veio incompleto. Tente de novo.",
-            "La descarga llegó incompleta. Inténtalo de nuevo."
+            "La descarga llegó incompleta. Inténtalo de nuevo.",
+            "Le téléchargement est incomplet. Réessayez.",
+            "下载不完整。请再试一次。",
+            "ダウンロードが不完全です。もう一度お試しください。"
         )
         .into());
     }
@@ -959,7 +1164,10 @@ async fn download(client: &reqwest::Client, artifact: &Artifact, file: &Path, ct
         return Err(tr!(
             "The downloaded file doesn't match what the maker published, so it wasn't installed. Try again later.",
             "O arquivo baixado não confere com o que o fabricante publicou, então não foi instalado. Tente de novo mais tarde.",
-            "El archivo descargado no coincide con lo que publicó el fabricante, así que no se instaló. Inténtalo de nuevo más tarde."
+            "El archivo descargado no coincide con lo que publicó el fabricante, así que no se instaló. Inténtalo de nuevo más tarde.",
+            "Le fichier téléchargé ne correspond pas à ce que l'éditeur a publié, il n'a donc pas été installé. Réessayez plus tard.",
+            "下载的文件与开发商发布的不一致，所以没有安装。请稍后再试。",
+            "ダウンロードしたファイルが開発元の公開内容と一致しないため、インストールしませんでした。しばらくしてからもう一度お試しください。"
         )
         .into());
     }
@@ -968,9 +1176,24 @@ async fn download(client: &reqwest::Client, artifact: &Artifact, file: &Path, ct
 
 fn write_error(e: &std::io::Error) -> String {
     if e.raw_os_error() == Some(112) {
-        tr!("The disk filled up during the download.", "O disco encheu durante o download.", "El disco se llenó durante la descarga.").into()
+        tr!(
+            "The disk filled up during the download.",
+            "O disco encheu durante o download.",
+            "El disco se llenó durante la descarga.",
+            "Le disque s'est rempli pendant le téléchargement.",
+            "下载过程中磁盘满了。",
+            "ダウンロード中にディスクがいっぱいになりました。"
+        )
+        .into()
     } else {
-        tr!(format!("Couldn't save the download: {e}"), format!("Não consegui gravar o download: {e}"), format!("No pude guardar la descarga: {e}"))
+        tr!(
+            format!("Couldn't save the download: {e}"),
+            format!("Não consegui gravar o download: {e}"),
+            format!("No pude guardar la descarga: {e}"),
+            format!("Impossible d'enregistrer le téléchargement : {e}"),
+            format!("无法保存下载的文件：{e}"),
+            format!("ダウンロードを保存できませんでした：{e}")
+        )
     }
 }
 
@@ -1023,7 +1246,10 @@ fn write_limited(reader: impl std::io::Read, target: &Path, written: &mut u64, l
         tr!(
             format!("Couldn't open the downloaded package: {e}"),
             format!("Não consegui abrir o pacote baixado: {e}"),
-            format!("No pude abrir el paquete descargado: {e}")
+            format!("No pude abrir el paquete descargado: {e}"),
+            format!("Impossible d'ouvrir le paquet téléchargé : {e}"),
+            format!("无法打开下载的软件包：{e}"),
+            format!("ダウンロードしたパッケージを開けませんでした：{e}")
         )
     })?;
     let left = limit.saturating_sub(*written);
@@ -1031,7 +1257,10 @@ fn write_limited(reader: impl std::io::Read, target: &Path, written: &mut u64, l
         tr!(
             format!("Couldn't open the downloaded package: {e}"),
             format!("Não consegui abrir o pacote baixado: {e}"),
-            format!("No pude abrir el paquete descargado: {e}")
+            format!("No pude abrir el paquete descargado: {e}"),
+            format!("Impossible d'ouvrir le paquet téléchargé : {e}"),
+            format!("无法打开下载的软件包：{e}"),
+            format!("ダウンロードしたパッケージを開けませんでした：{e}")
         )
     })?;
     *written += copied;
@@ -1040,7 +1269,10 @@ fn write_limited(reader: impl std::io::Read, target: &Path, written: &mut u64, l
         return Err(tr!(
             format!("The downloaded package unpacks to more than {mb} MB, much more than expected, so I stopped."),
             format!("O pacote baixado abre em mais de {mb} MB, bem mais que o esperado, então parei."),
-            format!("El paquete descargado se abre en más de {mb} MB, mucho más de lo esperado, así que me detuve.")
+            format!("El paquete descargado se abre en más de {mb} MB, mucho más de lo esperado, así que me detuve."),
+            format!("Le paquet téléchargé se décompresse en plus de {mb} Mo, bien plus que prévu, alors je l'ai arrêté."),
+            format!("下载的软件包解压后超过 {mb} MB，远超预期，所以我停止了。"),
+            format!("ダウンロードしたパッケージは展開すると {mb} MB を超え、想定よりずっと大きいため止めました。")
         ));
     }
     Ok(())
@@ -1051,7 +1283,10 @@ fn extract_up_to(archive: Archive, file: &Path, dest: &Path, cancelled: &AtomicB
         tr!(
             format!("Couldn't open the downloaded package: {e}"),
             format!("Não consegui abrir o pacote baixado: {e}"),
-            format!("No pude abrir el paquete descargado: {e}")
+            format!("No pude abrir el paquete descargado: {e}"),
+            format!("Impossible d'ouvrir le paquet téléchargé : {e}"),
+            format!("无法打开下载的软件包：{e}"),
+            format!("ダウンロードしたパッケージを開けませんでした：{e}")
         )
     };
     std::fs::create_dir_all(dest).map_err(|e| fail(&e))?;

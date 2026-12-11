@@ -43,6 +43,13 @@ pub fn check(args: &Value) -> Result<Value, String> {
                 ),
                 format!(
                     "La línea digitable tiene {n} números. Un boleto bancario tiene 47; una factura de servicios o un impuesto, 48 empezando por 8. Escríbela de nuevo desde el boleto."
+                ),
+                format!(
+                    "La ligne numérique compte {n} chiffres. Un boleto bancaire en a 47 ; une facture de service ou un impôt, 48 en commençant par 8. Retapez-la à partir du boleto."
+                ),
+                format!("这行可输入号码有 {n} 位。银行 boleto 有 47 位；水电账单或税费有 48 位，以 8 开头。请照着 boleto 重新输入。"),
+                format!(
+                    "入力用の番号は {n} 桁です。銀行の boleto は 47 桁、公共料金や税金は 8 で始まる 48 桁です。boleto を見ながらもう一度入力してください。"
                 )
             ));
         }
@@ -111,21 +118,30 @@ fn bank(line: &str, today: i64) -> Value {
         .iter()
         .enumerate()
         .filter(|(_, (body, at))| mod10(body) != digit(line, *at))
-        .map(|(i, _)| tr!(format!("field {}", i + 1), format!("campo {}", i + 1), format!("campo {}", i + 1)))
+        .map(|(i, _)| {
+            tr!(
+                format!("field {}", i + 1),
+                format!("campo {}", i + 1),
+                format!("campo {}", i + 1),
+                format!("champ {}", i + 1),
+                format!("字段 {}", i + 1),
+                format!("フィールド {}", i + 1)
+            )
+        })
         .collect();
     let barcode = format!("{}{}{}{}{}{}", &line[0..4], &line[32..33], &line[33..47], &line[4..9], &line[10..20], &line[21..31]);
     if bank_dv(&format!("{}{}", &barcode[0..4], &barcode[5..])) != digit(&barcode, 4) {
-        wrong.push(tr!("general check digit", "dígito geral", "dígito general").into());
+        wrong.push(tr!("general check digit", "dígito geral", "dígito general", "chiffre de contrôle général", "总校验位", "全体のチェック ディジット").into());
     }
     let code = &line[0..3];
     let value = cents(&line[37..47]);
     let factor: u32 = line[33..37].parse().unwrap_or(0);
     json!({
-        "tipo": tr!("bank slip", "boleto de banco", "boleto bancario"),
+        "tipo": tr!("bank slip", "boleto de banco", "boleto bancario", "boleto bancaire", "银行 boleto", "銀行の boleto"),
         "digitos_conferem": wrong.is_empty(),
         "digitos_que_nao_conferem": wrong,
         "banco": { "codigo": code, "nome": BANKS.iter().find(|(c, _)| *c == code).map(|(_, n)| n) },
-        "moeda": if digit(line, 3) == 9 { tr!("real", "real", "real") } else { tr!("other", "outra", "otra") },
+        "moeda": if digit(line, 3) == 9 { tr!("real", "real", "real", "real", "雷亚尔", "レアル") } else { tr!("other", "outra", "otra", "autre", "其他", "その他") },
         "valor": (value > 0.0).then_some(value),
         "vencimento": due_date(factor, today),
         "codigo_de_barras": barcode,
@@ -143,30 +159,52 @@ fn utility(line: &str) -> Value {
         .iter()
         .enumerate()
         .filter(|(i, block)| dv(block) != digit(line, i * 12 + 11))
-        .map(|(i, _)| tr!(format!("block {}", i + 1), format!("bloco {}", i + 1), format!("bloque {}", i + 1)))
+        .map(|(i, _)| {
+            tr!(
+                format!("block {}", i + 1),
+                format!("bloco {}", i + 1),
+                format!("bloque {}", i + 1),
+                format!("bloc {}", i + 1),
+                format!("第 {} 段", i + 1),
+                format!("ブロック {}", i + 1)
+            )
+        })
         .collect();
     if !matches!(kind, 6..=9) {
-        wrong.push(tr!("value type (3rd digit)", "tipo de valor (3º número)", "tipo de valor (3.er número)").into());
+        wrong.push(
+            tr!(
+                "value type (3rd digit)",
+                "tipo de valor (3º número)",
+                "tipo de valor (3.er número)",
+                "type de valeur (3e chiffre)",
+                "金额类型（第 3 位）",
+                "金額の種類（3 桁目）"
+            )
+            .into(),
+        );
     } else if dv(&format!("{}{}", &barcode[0..3], &barcode[4..])) != digit(&barcode, 3) {
-        wrong.push(tr!("general check digit", "dígito geral", "dígito general").into());
+        wrong.push(tr!("general check digit", "dígito geral", "dígito general", "chiffre de contrôle général", "总校验位", "全体のチェック ディジット").into());
     }
     let segment = match digit(&barcode, 1) {
-        1 => tr!("city hall", "prefeitura", "municipalidad"),
-        2 => tr!("water and sewage", "água e esgoto", "agua y alcantarillado"),
-        3 => tr!("electricity or gas", "energia elétrica ou gás", "electricidad o gas"),
-        4 => tr!("telecom", "telecomunicações", "telecomunicaciones"),
-        5 => tr!("government agency", "órgão do governo", "organismo del gobierno"),
+        1 => tr!("city hall", "prefeitura", "municipalidad", "mairie", "市政府", "市役所"),
+        2 => tr!("water and sewage", "água e esgoto", "agua y alcantarillado", "eau et assainissement", "供水和排水", "上下水道"),
+        3 => tr!("electricity or gas", "energia elétrica ou gás", "electricidad o gas", "électricité ou gaz", "电力或燃气", "電気またはガス"),
+        4 => tr!("telecom", "telecomunicações", "telecomunicaciones", "télécoms", "电信", "通信"),
+        5 => tr!("government agency", "órgão do governo", "organismo del gobierno", "organisme public", "政府机构", "官公庁"),
         6 => tr!(
             "company identified by CNPJ (installments, carnês)",
             "empresa identificada pelo CNPJ (carnês e parecidos)",
-            "empresa identificada por CNPJ (carnés y similares)"
+            "empresa identificada por CNPJ (carnés y similares)",
+            "entreprise identifiée par son CNPJ (paiements échelonnés, carnês)",
+            "以 CNPJ 识别的公司（分期付款、carnês）",
+            "CNPJ で識別される会社（分割払い、carnês）"
         ),
-        7 => tr!("traffic fine", "multa de trânsito", "multa de tránsito"),
-        _ => tr!("bank's own use", "uso exclusivo do banco", "uso exclusivo del banco"),
+        7 => tr!("traffic fine", "multa de trânsito", "multa de tránsito", "amende de circulation", "交通罚款", "交通違反の罰金"),
+        _ => tr!("bank's own use", "uso exclusivo do banco", "uso exclusivo del banco", "usage réservé à la banque", "银行内部专用", "銀行専用"),
     };
     let value = matches!(kind, 6 | 8).then(|| cents(&barcode[4..15])).filter(|v| *v > 0.0);
     json!({
-        "tipo": tr!("utility bill or tax", "conta de consumo ou tributo", "factura de servicios o impuesto"),
+        "tipo": tr!("utility bill or tax", "conta de consumo ou tributo", "factura de servicios o impuesto", "facture de service ou impôt", "水电账单或税费", "公共料金または税金"),
         "digitos_conferem": wrong.is_empty(),
         "digitos_que_nao_conferem": wrong,
         "segmento": segment,
@@ -180,7 +218,10 @@ fn observation() -> &'static str {
     tr!(
         "Calculated by OpenDoo from the digits (Febraban rules). Digits that don't check out mean a typo or a tampered slip: type the line again before concluding. Correct digits don't prove who receives the money: check the payee's name and CNPJ in the bank app.",
         "Calculado pelo OpenDoo a partir dos números (regras da Febraban). Dígito que não confere é erro de digitação ou boleto adulterado: digite a linha de novo antes de concluir. Dígitos certos não provam quem recebe o dinheiro: confira o nome e o CNPJ do beneficiário no app do banco.",
-        "Calculado por OpenDoo a partir de los números (reglas de Febraban). Un dígito que no coincide es un error al escribir o un boleto adulterado: escribe la línea de nuevo antes de concluir. Los dígitos correctos no prueban quién recibe el dinero: comprueba el nombre y el CNPJ del beneficiario en la app del banco."
+        "Calculado por OpenDoo a partir de los números (reglas de Febraban). Un dígito que no coincide es un error al escribir o un boleto adulterado: escribe la línea de nuevo antes de concluir. Los dígitos correctos no prueban quién recibe el dinero: comprueba el nombre y el CNPJ del beneficiario en la app del banco.",
+        "Calculé par OpenDoo à partir des chiffres (règles de la Febraban). Un chiffre qui ne correspond pas signifie une faute de frappe ou un boleto falsifié : retapez la ligne avant de conclure. Des chiffres corrects ne prouvent pas qui reçoit l'argent : vérifiez le nom et le CNPJ du bénéficiaire dans l'app de la banque.",
+        "由 OpenDoo 根据号码计算（Febraban 规则）。校验位不符说明输错了，或者 boleto 被篡改过：下结论之前请重新输入这行号码。校验位正确并不能证明钱会到谁手里：请在银行 App 中核对收款人的名称和 CNPJ。",
+        "番号をもとに OpenDoo が計算しました（Febraban の規則）。チェック ディジットが合わない場合は入力ミスか、改ざんされた boleto です。結論を出す前にもう一度入力してください。数字が正しくても、お金を受け取る相手が正しいとは限りません。銀行アプリで受取人の名前と CNPJ を確認してください。"
     )
 }
 
@@ -257,7 +298,10 @@ mod tests {
         let r = utility(&line);
         assert_eq!(r["digitos_conferem"], true, "{r}");
         assert_eq!(r["valor"], 123.45);
-        assert_eq!(r["segmento"], tr!("electricity or gas", "energia elétrica ou gás", "electricidad o gas"));
+        assert_eq!(
+            r["segmento"],
+            tr!("electricity or gas", "energia elétrica ou gás", "electricidad o gas", "électricité ou gaz", "电力或燃气", "電気またはガス")
+        );
     }
 
     #[test]

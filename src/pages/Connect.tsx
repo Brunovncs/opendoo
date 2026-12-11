@@ -10,6 +10,9 @@ const t = texts({
   en: { title: "Your AI", configure: "Set up the chosen option" },
   "pt-BR": { title: "Sua IA", configure: "Configurar a opção escolhida" },
   es: { title: "Tu IA", configure: "Configurar la opción elegida" },
+  fr: { title: "Votre IA", configure: "Configurer l'option choisie" },
+  "zh-CN": { title: "你的 AI", configure: "设置所选选项" },
+  ja: { title: "あなたのAI", configure: "選んだオプションを設定" },
 });
 
 export function Connect() {

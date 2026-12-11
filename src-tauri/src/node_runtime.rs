@@ -170,7 +170,10 @@ fn not_ready() -> String {
     tr!(
         "The tools' engine isn't ready on this computer.",
         "O motor das ferramentas não ficou pronto neste computador.",
-        "El motor de las herramientas no quedó listo en esta computadora."
+        "El motor de las herramientas no quedó listo en esta computadora.",
+        "Le moteur des outils n'est pas prêt sur cet ordinateur.",
+        "工具引擎在这台电脑上还没有准备好。",
+        "このコンピューターではツールのエンジンの準備ができていません。"
     )
     .to_owned()
 }
@@ -181,7 +184,10 @@ pub fn unsupported(required: u32) -> Option<String> {
         tr!(
             "This tool needs a newer version of OpenDoo. Update OpenDoo and try again.",
             "Esta ferramenta precisa de uma versão mais nova do OpenDoo. Atualize o OpenDoo e tente de novo.",
-            "Esta herramienta necesita una versión más reciente de OpenDoo. Actualiza OpenDoo e inténtalo de nuevo."
+            "Esta herramienta necesita una versión más reciente de OpenDoo. Actualiza OpenDoo e inténtalo de nuevo.",
+            "Cet outil nécessite une version plus récente d'OpenDoo. Mettez OpenDoo à jour et réessayez.",
+            "这个工具需要更新版本的 OpenDoo。请更新 OpenDoo 后再试。",
+            "このツールには新しいバージョンの OpenDoo が必要です。OpenDoo を更新して、もう一度お試しください。"
         )
         .to_owned()
     })

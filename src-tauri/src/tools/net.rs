@@ -55,7 +55,14 @@ fn mbps(bytes: usize, elapsed: Duration) -> f64 {
 async fn measure() -> Result<Value, String> {
     let client = client()?;
     let first = client.get(format!("{BASE}/__down?bytes=0")).send().await.map_err(|e| {
-        tr!(format!("Couldn't reach Cloudflare: {e}"), format!("Não consegui falar com a Cloudflare: {e}"), format!("No pude comunicarme con Cloudflare: {e}"))
+        tr!(
+            format!("Couldn't reach Cloudflare: {e}"),
+            format!("Não consegui falar com a Cloudflare: {e}"),
+            format!("No pude comunicarme con Cloudflare: {e}"),
+            format!("Impossible de joindre Cloudflare : {e}"),
+            format!("无法连接 Cloudflare：{e}"),
+            format!("Cloudflare に接続できませんでした：{e}")
+        )
     })?;
     let place = ["colo", "cf-meta-colo"].iter().find_map(|h| first.headers().get(*h)?.to_str().ok().map(|c| format!("datacenter {c}"))).unwrap_or_default();
     let mut pings = vec![];
@@ -79,7 +86,10 @@ async fn measure() -> Result<Value, String> {
         return Err(tr!(
             format!("The test download failed: {reason}"),
             format!("O download de teste falhou: {reason}"),
-            format!("La descarga de prueba falló: {reason}")
+            format!("La descarga de prueba falló: {reason}"),
+            format!("Le téléchargement de test a échoué : {reason}"),
+            format!("测试下载失败：{reason}"),
+            format!("テスト用のダウンロードに失敗しました：{reason}")
         ));
     }
 
@@ -97,13 +107,16 @@ async fn measure() -> Result<Value, String> {
         "baixado_mb": round(down_bytes as f64 / 1_000_000.0),
         "enviado_mb": round(up_bytes as f64 / 1_000_000.0),
         "conexoes_simultaneas": STREAMS,
-        "servidor": tr!("measured by Cloudflare (speed.cloudflare.com)", "medido pela Cloudflare (speed.cloudflare.com)", "medido por Cloudflare (speed.cloudflare.com)"),
+        "servidor": tr!("measured by Cloudflare (speed.cloudflare.com)", "medido pela Cloudflare (speed.cloudflare.com)", "medido por Cloudflare (speed.cloudflare.com)", "mesuré par Cloudflare (speed.cloudflare.com)", "由 Cloudflare 测量（speed.cloudflare.com）", "Cloudflare で測定（speed.cloudflare.com）"),
         "local_do_servidor": (!place.is_empty()).then_some(place),
         "falhas": down.iter().chain(up.iter()).filter(|r| r.is_err()).count(),
         "observacao": tr!(
             "Measures this computer's internet right now, including the Wi-Fi. Other devices using the network at the same time pull the result down.",
             "Mede a internet deste computador agora, incluindo o Wi-Fi. Outros aparelhos usando a rede ao mesmo tempo puxam o resultado para baixo.",
-            "Mide la internet de esta computadora ahora, incluido el Wi-Fi. Otros aparatos que usen la red al mismo tiempo bajan el resultado."
+            "Mide la internet de esta computadora ahora, incluido el Wi-Fi. Otros aparatos que usen la red al mismo tiempo bajan el resultado.",
+            "Mesure la connexion Internet de cet ordinateur en ce moment, Wi-Fi compris. Les autres appareils qui utilisent le réseau en même temps font baisser le résultat.",
+            "测量这台电脑此刻的网速，包括 Wi-Fi。同时使用网络的其他设备会拉低结果。",
+            "このコンピューターの今のインターネット速度を、Wi-Fi も含めて測ります。同時にネットワークを使っているほかの機器があると、結果が下がります。"
         ),
     }))
 }
@@ -189,7 +202,10 @@ fn against_contract(downloads: &[f64], contracted: f64) -> Value {
         "observacao": tr!(
             "Measurements from right now, not the month's average that the rule refers to.",
             "Medições de agora, não a média do mês a que a regra se refere.",
-            "Mediciones de ahora, no el promedio del mes al que se refiere la regla."
+            "Mediciones de ahora, no el promedio del mes al que se refiere la regla.",
+            "Mesures de maintenant, pas la moyenne du mois à laquelle la règle fait référence.",
+            "这是此刻的测量结果，不是规定所指的月平均值。",
+            "今の測定値で、規則が対象とする月平均ではありません。"
         ),
     })
 }
@@ -233,7 +249,7 @@ fn band(text: &str) -> Option<String> {
     let lower = text.trim().to_lowercase();
     let number = lower.strip_suffix("ghz")?.trim().replace(',', ".");
     let ghz: f64 = number.parse().ok()?;
-    (ghz > 0.0).then(|| format!("{} GHz", number.trim_end_matches(".0")).replace('.', tr!(".", ",", ",")))
+    (ghz > 0.0).then(|| format!("{} GHz", number.trim_end_matches(".0")).replace('.', tr!(".", ",", ",", ",", ".", ".")))
 }
 
 /// Rótulos traduzidos e acentos estragados pela página de código: reconhece pelo formato do valor.
@@ -298,24 +314,36 @@ fn generation(radio: &str, band: Option<&str>) -> Option<&'static str> {
         "ax" => "Wi-Fi 6",
         "ac" => "Wi-Fi 5",
         "n" => "Wi-Fi 4",
-        "g" | "a" | "b" => tr!("Old Wi-Fi (before Wi-Fi 4)", "Wi-Fi antigo (anterior ao Wi-Fi 4)", "Wi-Fi antiguo (anterior a Wi-Fi 4)"),
+        "g" | "a" | "b" => tr!(
+            "Old Wi-Fi (before Wi-Fi 4)",
+            "Wi-Fi antigo (anterior ao Wi-Fi 4)",
+            "Wi-Fi antiguo (anterior a Wi-Fi 4)",
+            "Wi-Fi ancien (avant le Wi-Fi 4)",
+            "旧版 Wi-Fi（Wi-Fi 4 之前）",
+            "古い Wi-Fi（Wi-Fi 4 より前）"
+        ),
         _ => return None,
     })
 }
 
 fn signal_words(pct: u32) -> &'static str {
     match pct {
-        80.. => tr!("excellent", "excelente", "excelente"),
-        60..=79 => tr!("good", "bom", "bueno"),
-        40..=59 => tr!("fair", "razoável", "regular"),
-        _ => tr!("weak", "fraco", "débil"),
+        80.. => tr!("excellent", "excelente", "excelente", "excellent", "极好", "非常に良い"),
+        60..=79 => tr!("good", "bom", "bueno", "bon", "良好", "良い"),
+        40..=59 => tr!("fair", "razoável", "regular", "moyen", "一般", "普通"),
+        _ => tr!("weak", "fraco", "débil", "faible", "弱", "弱い"),
     }
 }
 
 fn wifi_json(w: &Wifi) -> Value {
     let band = w.band.clone().or_else(|| {
-        w.channel
-            .map(|c| if c <= 14 { tr!("2.4 GHz", "2,4 GHz", "2,4 GHz").into() } else { tr!("5 GHz (or 6 GHz)", "5 GHz (ou 6 GHz)", "5 GHz (o 6 GHz)").into() })
+        w.channel.map(|c| {
+            if c <= 14 {
+                tr!("2.4 GHz", "2,4 GHz", "2,4 GHz", "2,4 GHz", "2.4 GHz", "2.4 GHz").into()
+            } else {
+                tr!("5 GHz (or 6 GHz)", "5 GHz (ou 6 GHz)", "5 GHz (o 6 GHz)", "5 GHz (ou 6 GHz)", "5 GHz（或 6 GHz）", "5 GHz（または 6 GHz）").into()
+            }
+        })
     });
     json!({
         "adaptador": w.adapter,
@@ -341,16 +369,31 @@ fn netsh_wlan() -> Result<String, String> {
     // `chcp 65001` faz o netsh escrever em UTF-8; sem isso, os acentos vêm na página de código do console.
     let mut cmd = std::process::Command::new(crate::shell::system32("cmd.exe"));
     cmd.args(["/d", "/c"]).raw_arg(r"chcp 65001 >nul & %SystemRoot%\System32\netsh.exe wlan show interfaces");
-    let out = crate::process::output_blocking(cmd, Duration::from_secs(20))
-        .ok()
-        .flatten()
-        .ok_or_else(|| tr!("Couldn't check the Wi-Fi.", "Não consegui consultar o Wi-Fi.", "No pude consultar el Wi-Fi.").to_owned())?;
+    let out = crate::process::output_blocking(cmd, Duration::from_secs(20)).ok().flatten().ok_or_else(|| {
+        tr!(
+            "Couldn't check the Wi-Fi.",
+            "Não consegui consultar o Wi-Fi.",
+            "No pude consultar el Wi-Fi.",
+            "Je n'ai pas pu consulter le Wi-Fi.",
+            "我没能查看 Wi-Fi 信息。",
+            "Wi-Fi の情報を確認できませんでした。"
+        )
+        .to_owned()
+    })?;
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 #[cfg(not(windows))]
 fn netsh_wlan() -> Result<String, String> {
-    Err(tr!("Only available on Windows in this version.", "Disponível só no Windows nesta versão.", "Disponible solo en Windows en esta versión.").into())
+    Err(tr!(
+        "Only available on Windows in this version.",
+        "Disponível só no Windows nesta versão.",
+        "Disponible solo en Windows en esta versión.",
+        "Disponible uniquement sous Windows dans cette version.",
+        "此版本仅支持 Windows。",
+        "このバージョンでは Windows でのみ利用できます。"
+    )
+    .into())
 }
 
 pub fn wifi() -> Result<Value, String> {
@@ -362,19 +405,28 @@ pub fn wifi() -> Result<Value, String> {
             tr!(
                 "Windows only shows the Wi-Fi details with location permission turned on (Settings > Privacy & security > Location).",
                 "O Windows só mostra os dados do Wi-Fi com a permissão de localização ligada (Configurações > Privacidade e segurança > Localização).",
-                "Windows solo muestra los datos del Wi-Fi con el permiso de ubicación activado (Configuración > Privacidad y seguridad > Ubicación)."
+                "Windows solo muestra los datos del Wi-Fi con el permiso de ubicación activado (Configuración > Privacidad y seguridad > Ubicación).",
+                "Windows n'affiche les détails du Wi-Fi que si l'autorisation de localisation est activée (Paramètres > Confidentialité et sécurité > Localisation).",
+                "只有打开位置权限，Windows 才会显示 Wi-Fi 的详细信息（设置 > 隐私和安全性 > 定位）。",
+                "Windows は位置情報の許可がオンのときだけ Wi-Fi の詳細を表示します（設定 > プライバシーとセキュリティ > 位置情報）。"
             )
         } else if lower.contains("wlansvc") {
             tr!(
                 "The Windows Wi-Fi service (WLAN AutoConfig) is stopped. This almost always means the computer has no Wi-Fi adapter and uses a network cable.",
                 "O serviço de Wi-Fi do Windows (Configuração Automática de WLAN) está parado. Quase sempre isso quer dizer que o computador não tem adaptador Wi-Fi e usa cabo de rede.",
-                "El servicio de Wi-Fi de Windows (Configuración automática de WLAN) está detenido. Casi siempre significa que la computadora no tiene adaptador Wi-Fi y usa cable de red."
+                "El servicio de Wi-Fi de Windows (Configuración automática de WLAN) está detenido. Casi siempre significa que la computadora no tiene adaptador Wi-Fi y usa cable de red.",
+                "Le service Wi-Fi de Windows (Configuration automatique WLAN) est arrêté. Cela veut presque toujours dire que l'ordinateur n'a pas de carte Wi-Fi et utilise un câble réseau.",
+                "Windows 的 Wi-Fi 服务（WLAN AutoConfig）已停止。这几乎总是说明这台电脑没有 Wi-Fi 适配器，用的是网线。",
+                "Windows の Wi-Fi サービス（WLAN AutoConfig）が停止しています。ほとんどの場合、このコンピューターには Wi-Fi アダプターがなく、LAN ケーブルを使っているということです。"
             )
         } else {
             tr!(
                 "This computer has no Wi-Fi adapter, or it is turned off or disabled. If it uses a network cable, that's normal.",
                 "Este computador não tem adaptador Wi-Fi, ou ele está desligado ou desativado. Se ele usa cabo de rede, isso é normal.",
-                "Esta computadora no tiene adaptador Wi-Fi, o está apagado o desactivado. Si usa cable de red, es normal."
+                "Esta computadora no tiene adaptador Wi-Fi, o está apagado o desactivado. Si usa cable de red, es normal.",
+                "Cet ordinateur n'a pas de carte Wi-Fi, ou elle est éteinte ou désactivée. S'il utilise un câble réseau, c'est normal.",
+                "这台电脑没有 Wi-Fi 适配器，或者适配器已关闭或被禁用。如果它用的是网线，这很正常。",
+                "このコンピューターには Wi-Fi アダプターがないか、オフまたは無効になっています。LAN ケーブルを使っているなら、これは正常です。"
             )
         };
         let said = text
@@ -389,17 +441,26 @@ pub fn wifi() -> Result<Value, String> {
         Some(pct) if pct < 40 => tr!(
             "The signal is weak: moving closer to the router or removing obstacles (walls, mirrors, microwaves) usually helps.",
             "O sinal está fraco: chegar mais perto do roteador ou tirar obstáculos (paredes, espelhos, micro-ondas) costuma ajudar.",
-            "La señal está débil: acercarte al router o quitar obstáculos (paredes, espejos, microondas) suele ayudar."
+            "La señal está débil: acercarte al router o quitar obstáculos (paredes, espejos, microondas) suele ayudar.",
+            "Le signal est faible : se rapprocher du routeur ou enlever les obstacles (murs, miroirs, micro-ondes) aide en général.",
+            "信号较弱：靠近路由器或移开障碍物（墙壁、镜子、微波炉）通常会有帮助。",
+            "電波が弱いです。ルーターに近づくか、障害物（壁、鏡、電子レンジ）を取り除くと、たいてい改善します。"
         ),
         Some(_) => tr!(
             "The receive and transmit speed is that of the link between the computer and the router, not the internet's; for the internet, there's the speed test.",
             "A velocidade de recepção e transmissão é a do link entre o computador e o roteador, não a da internet; para a internet, há o teste de velocidade.",
-            "La velocidad de recepción y transmisión es la del enlace entre la computadora y el router, no la de internet; para internet, está la prueba de velocidad."
+            "La velocidad de recepción y transmisión es la del enlace entre la computadora y el router, no la de internet; para internet, está la prueba de velocidad.",
+            "La vitesse de réception et d'émission est celle de la liaison entre l'ordinateur et le routeur, pas celle d'Internet ; pour Internet, il y a le test de vitesse.",
+            "接收和发送速度是电脑与路由器之间连接的速度，不是网速；要测网速，可以用测速。",
+            "受信と送信の速度は、コンピューターとルーターの間の接続の速度で、インターネットの速度ではありません。インターネットの速度は速度テストで測れます。"
         ),
         None if !connected => tr!(
             "The Wi-Fi is on, but not connected to any network.",
             "O Wi-Fi está ligado, mas não conectado a nenhuma rede.",
-            "El Wi-Fi está encendido, pero no conectado a ninguna red."
+            "El Wi-Fi está encendido, pero no conectado a ninguna red.",
+            "Le Wi-Fi est activé, mais connecté à aucun réseau.",
+            "Wi-Fi 已打开，但没有连接到任何网络。",
+            "Wi-Fi はオンですが、どのネットワークにも接続されていません。"
         ),
         None => "",
     };

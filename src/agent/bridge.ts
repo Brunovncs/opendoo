@@ -18,6 +18,8 @@ import type { LocalModel } from "@/bindings/LocalModel";
 import type { McpSpec } from "@/bindings/McpSpec";
 import type { ModelOption } from "@/bindings/ModelOption";
 import type { OpenRouterSignInEvent } from "@/bindings/OpenRouterSignInEvent";
+import type { ProblemReport } from "@/bindings/ProblemReport";
+import type { UsageSettings } from "@/bindings/UsageSettings";
 import type { Probe } from "@/bindings/Probe";
 import type { PublicPrice } from "@/bindings/PublicPrice";
 import type { RunOutcome } from "@/bindings/RunOutcome";
@@ -210,6 +212,17 @@ export function openLink(url: string) {
 export const showFile = (path: string, open: boolean) => invoke<void>("file_show", { path, open });
 
 export const diagnosticsReport = () => invoke<string>("diagnostics_report");
+
+export const usageSettings = () => invoke<UsageSettings>("usage_settings");
+
+export const setUsage = (on: boolean) => invoke<void>("usage_set", { on });
+
+/** Conta a ação no sinal diário (`usage.rs`): só se terminou e, se falhou, o tipo da falha. */
+export function noteRun(cause: string | null) {
+  if (desktop) void invoke<void>("usage_note_run", { cause }).catch(() => undefined);
+}
+
+export const reportProblem = (report: ProblemReport) => invoke<void>("usage_report", { report });
 
 export function setLanguage(lang: string): Promise<void> {
   return desktop ? invoke<void>("set_language", { lang }).catch(() => undefined) : Promise.resolve();

@@ -55,6 +55,45 @@ const t = texts({
     inRecycleBin: "En la Papelera",
     restoreHint: "Para recuperar un archivo, abre la Papelera, haz clic derecho sobre él y elige Restaurar.",
   },
+  fr: {
+    yes: "Oui, ça a marché",
+    no: "Ça n'a pas marché",
+    solved: (done: number[]) => `Ça a marché.${done.length ? ` J'ai fait ${done.length > 1 ? "les étapes" : "l'étape"} ${list(done, "et")}.` : ""}`,
+    notSolved: (done: number[], total: number) =>
+      done.length === total ? "Ça n'a pas marché. J'ai fait toutes les étapes." : done.length ? `Ça n'a pas marché. J'ai fait ${done.length > 1 ? "les étapes" : "l'étape"} ${list(done, "et")}.` : "Ça n'a pas marché, et je n'ai encore fait aucune étape.",
+    answered: "Répondu",
+    next: "Étape suivante",
+    show: "Afficher dans le dossier",
+    open: "Ouvrir",
+    inRecycleBin: "Dans la Corbeille",
+    restoreHint: "Pour récupérer un fichier, ouvrez la Corbeille, faites un clic droit dessus et choisissez Restaurer.",
+  },
+  "zh-CN": {
+    yes: "是的，解决了",
+    no: "没有解决",
+    solved: (done: number[]) => `解决了。${done.length ? `我做了第 ${done.join("、")} 步。` : ""}`,
+    notSolved: (done: number[], total: number) =>
+      done.length === total ? "没有解决。所有步骤我都做了。" : done.length ? `没有解决。我做了第 ${done.join("、")} 步。` : "没有解决，我还一步都没做。",
+    answered: "已回答",
+    next: "下一步",
+    show: "在文件夹中显示",
+    open: "打开",
+    inRecycleBin: "在回收站中",
+    restoreHint: "要找回文件，打开回收站，右键点击它，然后选择“还原”。",
+  },
+  ja: {
+    yes: "はい、解決しました",
+    no: "解決しませんでした",
+    solved: (done: number[]) => `解決しました。${done.length ? `手順${done.join("、")}を行いました。` : ""}`,
+    notSolved: (done: number[], total: number) =>
+      done.length === total ? "解決しませんでした。すべての手順を行いました。" : done.length ? `解決しませんでした。手順${done.join("、")}を行いました。` : "解決しませんでした。まだどの手順も行っていません。",
+    answered: "回答済み",
+    next: "次の手順",
+    show: "フォルダーに表示",
+    open: "開く",
+    inRecycleBin: "ごみ箱にあります",
+    restoreHint: "ファイルを取り戻すには、ごみ箱を開き、ファイルを右クリックして［元に戻す］を選びます。",
+  },
 });
 
 export function GuideView({ visual, runId, stepId }: { visual: GuideVisual; runId: string; stepId: string }) {
