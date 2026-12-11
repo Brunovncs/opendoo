@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.4
+
+- OpenDoo now speaks French, Simplified Chinese and Japanese. Pick one in Settings.
+- "Report a problem", in Settings or under an error, sends what happened straight to the people who make OpenDoo, with the diagnostics if you want.
+- Once a day OpenDoo sends an anonymous signal: version, language, Windows and how many actions ran or failed. Never what you asked, the answers or your files. You can turn it off in Settings.
+- Fixes and performance improvements.
+
 ## 0.6.3
 
 - No action asks you to install Node.js anymore: OpenDoo downloads what it needs on its own, the first time.
