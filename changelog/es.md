@@ -1,6 +1,6 @@
 # Changelog
 
-## Sin publicar
+## 0.6.5
 
 - Antes de abrir cualquier página de internet, la IA te muestra la dirección y espera a que la permitas.
 - "Ver mi PC ahora" muestra el panorama de la computadora sin necesitar una IA, desde la primera pantalla.

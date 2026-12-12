@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.5
 
 - Before opening any web page, the AI shows you the address and waits for you to allow it.
 - "See my PC now" shows an overview of your computer without needing an AI, right on the first screen.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Não lançado
+## 0.6.5
 
 - Antes de abrir qualquer página da internet, a IA mostra o endereço e espera você permitir.
 - "Ver meu PC agora" mostra o panorama do computador sem precisar de IA, já na primeira tela.
