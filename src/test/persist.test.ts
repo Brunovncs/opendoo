@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ChoiceVisual } from "@/data/types";
-import { write } from "@/state/persist";
+import { MIN_RUNS, storageWarning, write } from "@/state/persist";
 import { initialState, load, migrateVisual, reducer } from "@/state/reducer";
 import { runKey, STORAGE_KEY } from "@/state/storage";
 import type { AppState, Run, RunMessage } from "@/state/types";
@@ -43,6 +43,25 @@ const run = (id: string, messages: RunMessage[] = []): Run => ({
 
 const text = (id: string, content: string): RunMessage => ({ id, kind: "agent", text: content }) as RunMessage;
 const stateWith = (runs: Run[]): AppState => ({ ...initialState, runs });
+const toolStep = (id: string, result: string): RunMessage => ({ id, kind: "step", label: id, status: "done", tool: { name: "pc_overview", args: {}, result, source: "mcp", mcpId: "pc-doctor" } });
+
+const used = () => [...memory].reduce((n, [k, v]) => n + k.length + v.length, 0);
+
+function withQuota(quota: number): Storage {
+  const limited = {
+    ...storage,
+    get length() {
+      return memory.size;
+    },
+    setItem: (key: string, value: string) => {
+      const before = memory.get(key);
+      if (used() - (before === undefined ? 0 : key.length + before.length) + key.length + value.length > quota) throw new DOMException("cheio", "QuotaExceededError");
+      memory.set(key, value);
+    },
+  } as Storage;
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: limited });
+  return limited;
+}
 
 describe("gravação por conversa (T5)", () => {
   it("cada conversa vai para a sua chave e a principal guarda só a ordem", () => {
@@ -124,7 +143,6 @@ describe("gravação por conversa (T5)", () => {
     const blob = JSON.stringify({ favorites: [], runs: old });
     // Cabe o salvo antigo inteiro e mais um pouco, mas não duas cópias dele.
     const quota = Math.round(blob.length * 1.3);
-    const used = () => [...memory].reduce((n, [k, v]) => n + k.length + v.length, 0);
     const limited = {
       ...storage,
       get length() {
@@ -142,6 +160,35 @@ describe("gravação por conversa (T5)", () => {
     expect(write(limited, state)).toBe(true);
     expect(JSON.parse(memory.get(STORAGE_KEY)!).runIds).toHaveLength(50);
     expect(old.every(r => memory.has(runKey(r.id)))).toBe(true);
+  });
+
+  it("sem espaço, encurta os resultados antigos antes de tirar qualquer conversa, e avisa", () => {
+    const runs = Array.from({ length: 30 }, (_, i) => run(`r${i}`, [toolStep(`s${i}`, "x".repeat(8_000))]));
+    const limited = withQuota(60_000);
+    expect(write(limited, stateWith(runs))).toBe(true);
+    expect(JSON.parse(memory.get(STORAGE_KEY)!).runIds).toHaveLength(30);
+    expect(memory.get(runKey("r29"))!.length).toBeLessThan(3_000);
+    expect(storageWarning()).toMatch(/encurtados/);
+  });
+
+  it("quando nem assim cabe, guarda as mais recentes, nunca menos que o mínimo, e diz quantas", () => {
+    const runs = Array.from({ length: 40 }, (_, i) => run(`r${i}`, [text("m", "y".repeat(3_000))]));
+    const limited = withQuota(3_200 * (MIN_RUNS + 3));
+    expect(write(limited, stateWith(runs))).toBe(true);
+    const ids: string[] = JSON.parse(memory.get(STORAGE_KEY)!).runIds;
+    expect(ids).toEqual(runs.slice(0, MIN_RUNS).map(r => r.id));
+    expect(ids.every(id => memory.has(runKey(id)))).toBe(true);
+    expect(storageWarning()).toMatch(new RegExp(`só as ${MIN_RUNS} conversas`));
+  });
+
+  it("se nem o mínimo cabe, não grava e não apaga o que já estava salvo", () => {
+    const runs = Array.from({ length: MIN_RUNS }, (_, i) => run(`p${i}`, [text("m", "z".repeat(1_000))]));
+    expect(write(storage, stateWith(runs))).toBe(true);
+    const before = new Map(memory);
+    const bigger = runs.map(r => ({ ...r, messages: [text("m", "z".repeat(9_000))] }));
+    expect(write(withQuota(30_000), stateWith(bigger))).toBe(false);
+    expect(JSON.parse(memory.get(STORAGE_KEY)!).runIds).toEqual(JSON.parse(before.get(STORAGE_KEY)!).runIds);
+    expect(storageWarning()).toMatch(/Não sobrou espaço/);
   });
 
   it("execução barrada antiga vira engine none", () => {

@@ -56,8 +56,8 @@ export type RunMessage =
   | { id: string; kind: "input"; field: InputField; status: "pending" | "done" | "cancelled"; shown?: string; outcome?: { tone: Tone; text: string } }
   | { id: string; kind: "visual"; visual: Visual }
   | { id: string; kind: "suggestions"; actionIds: string[] }
-  | { id: string; kind: "error"; title: string; detail: string; cause?: FailKind; reference?: string; fix?: ErrorFix }
-  | { id: string; kind: "limit"; title: string; detail: string; cta: LimitCta; ctaLabel: string };
+  | { id: string; kind: "error"; title: string; detail: string; cause?: FailKind; reference?: string; fix?: ErrorFix; /** O erro como veio, quando nenhuma regra o reconheceu. */ raw?: string }
+  | { id: string; kind: "limit"; title: string; detail: string; cta: LimitCta; ctaLabel: string; /** Sem IA: oferece o panorama do PC, que não precisa dela. */ pcNow?: boolean };
 
 export interface ApprovalScope {
   key: string;

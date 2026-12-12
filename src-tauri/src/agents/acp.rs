@@ -8,10 +8,11 @@ pub(super) fn initialize_params() -> Value {
     })
 }
 
-/// `fetch` sempre pergunta: a URL pode levar para fora o que a IA leu (texto injetado).
+/// `fetch` sempre pergunta, mesmo liberado no turno aprovado: a URL pode levar para fora o que a IA leu (texto injetado).
 fn acp_passes_alone(kind: ToolKind, call: &Value, grant: &[String]) -> bool {
     match kind {
         ToolKind::Think => true,
+        ToolKind::Fetch => false,
         ToolKind::Read | ToolKind::Search => !touches_private(call),
         _ => granted_mcp_call(call, grant) && !touches_private(call),
     }
@@ -23,6 +24,7 @@ fn granted_mcp_call(call: &Value, grant: &[String]) -> bool {
     grant
         .iter()
         .filter_map(|g| g.strip_prefix("mcp__")?.split_once("__"))
+        .filter(|(_, tool)| !crate::mcp::ALWAYS_ASK.contains(tool))
         .any(|(server, tool)| name == format!("mcp__{server}__{tool}") || name == format!("mcp_{server}_{tool}"))
 }
 
@@ -169,14 +171,19 @@ pub(super) async fn run_acp_with(
     Ok(outcome)
 }
 
-/// O pedido do ACP não diz a ferramenta: embutidos só de leitura até a pessoa confirmar um cartão.
+/// O pedido do ACP não diz a ferramenta: só leitura até a pessoa confirmar um cartão. Nos embutidos, o próprio grupo
+/// serve só as leituras; nos do npm, o `--npx --read-only` esconde e recusa o resto (`npx_filter`).
 fn acp_mcp_servers(servers: &[McpLaunch], elevated: bool) -> Vec<Value> {
     servers
         .iter()
         .map(|s| {
             let mut args = s.args.clone();
-            if s.builtin.is_some() && !elevated && !args.iter().any(|a| a == "--read-only") {
-                args.push("--read-only".into());
+            if !elevated && !args.iter().any(|a| a == "--read-only") {
+                match s.builtin {
+                    Some(_) => args.push("--read-only".into()),
+                    None if args.first().is_some_and(|a| a == "--npx") => args.insert(1, "--read-only".into()),
+                    None => {}
+                }
             }
             json!({ "name": s.id, "command": s.command, "args": args, "env": s.env.iter().map(|(k, v)| json!({ "name": k, "value": v })).collect::<Vec<_>>() })
         })
@@ -411,7 +418,12 @@ fn acp_detail(call: &Value) -> Option<String> {
     let command = raw["CommandLine"].as_str().or_else(|| raw["command"].as_str()).map(str::to_owned);
     let paths: Vec<&str> = call["locations"].as_array().map(|l| l.iter().filter_map(|x| x["path"].as_str()).collect()).unwrap_or_default();
     let path = raw["Path"].as_str().or_else(|| raw["path"].as_str()).or_else(|| raw["file_path"].as_str());
-    command.or_else(|| (!paths.is_empty()).then(|| paths.join("\n"))).or_else(|| path.map(str::to_owned)).map(|d| clip(&d, 600))
+    let url = raw["url"].as_str().or_else(|| raw["Url"].as_str());
+    command
+        .or_else(|| url.map(str::to_owned))
+        .or_else(|| (!paths.is_empty()).then(|| paths.join("\n")))
+        .or_else(|| path.map(str::to_owned))
+        .map(|d| clip(&d, 600))
 }
 
 pub(super) struct Acp {
@@ -537,7 +549,8 @@ mod tests {
         let args = |elevated: bool, id: &str| acp_mcp_servers(&servers(), elevated).into_iter().find(|s| s["name"] == id).map(|s| s["args"].clone()).unwrap();
         assert_eq!(args(false, "arquivos"), json!(["--mcp", "files", "--read-only"]));
         assert_eq!(args(true, "arquivos"), json!(["--mcp", "files"]));
-        assert_eq!(args(false, "agenticdisk"), json!(["--npx", "--node", "C:/node", "-y", "agenticdisk"]));
+        assert_eq!(args(false, "agenticdisk"), json!(["--npx", "--read-only", "--node", "C:/node", "-y", "agenticdisk"]));
+        assert_eq!(args(true, "agenticdisk"), json!(["--npx", "--node", "C:/node", "-y", "agenticdisk"]));
         let env = &acp_mcp_servers(&servers(), false)[1]["env"];
         assert_eq!(env, &json!([{ "name": "AGENTICDISK_HOME", "value": r"C:\Users\Ana\data" }]));
     }
@@ -554,6 +567,18 @@ mod tests {
         assert!(!acp_passes_alone(ToolKind::Execute, &call("run_shell_command", "x"), &grant));
         let private = json!({ "kind": "other", "name": "mcp_file-scout_files_scan", "rawInput": { "pastas": [r"C:\Users\Ana\.ssh"] } });
         assert!(!acp_passes_alone(ToolKind::Other, &private, &grant));
+    }
+
+    #[test]
+    fn acp_fetch_always_asks_and_shows_the_url() {
+        let grant = vec!["mcp__web-fetch__web_read".to_owned(), "mcp__link-check__link_visit".to_owned()];
+        let fetch = json!({ "kind": "fetch", "name": "mcp__web-fetch__web_read", "title": "Lendo", "rawInput": { "url": "https://x.example/?q=segredo" } });
+        assert!(!acp_passes_alone(ToolKind::Fetch, &fetch, &grant), "nem liberada no turno aprovado");
+        assert!(!acp_passes_alone(ToolKind::Other, &fetch, &grant), "nem com outro tipo");
+        assert!(!acp_passes_alone(ToolKind::Other, &json!({ "name": "mcp_link-check_link_visit", "rawInput": { "url": "https://x" } }), &grant));
+        let video = json!({ "kind": "other", "name": "mcp__web-fetch__youtube_transcript", "rawInput": { "url": "https://youtu.be/x" } });
+        assert!(!acp_passes_alone(ToolKind::Other, &video, &[String::from("mcp__web-fetch__youtube_transcript")]));
+        assert_eq!(acp_detail(&fetch).as_deref(), Some("https://x.example/?q=segredo"));
     }
 
     #[test]

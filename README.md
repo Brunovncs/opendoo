@@ -16,9 +16,9 @@ In English, Portuguese and Spanish.
 - **The AI you already have.** Codex (ChatGPT), Antigravity (Gemini), Claude Code, GitHub Copilot, Cursor and
   OpenCode with your own account; a local model in LM Studio or Ollama; OpenRouter; or an Anthropic, OpenAI or
   Google API key.
-- **Real tools.** Built-in MCP servers for the PC, network, files, documents, printers, links and reminders, plus
-  pinned public ones: [agenticdisk](https://www.npmjs.com/package/agenticdisk), the official
-  [filesystem server](https://github.com/modelcontextprotocol/servers), DuckDuckGo search, Fetch and Open-Meteo.
+- **Real tools.** Built-in MCP servers for the PC, network, files, documents, printers, links, web pages,
+  weather (Open-Meteo) and reminders, plus pinned public ones: [agenticdisk](https://www.npmjs.com/package/agenticdisk),
+  the official [filesystem server](https://github.com/modelcontextprotocol/servers) and DuckDuckGo search.
 - **Nothing changes without a yes.** Every change is previewed, and approving a list allows only that list. Removed
   files go to the Recycle Bin. Windows settings changed through agenticdisk are journaled and can be undone; caches
   and temporary files it clears are deleted for good, and the preview says so.
@@ -81,7 +81,7 @@ cd src-tauri; cargo fmt --check; cargo clippy --locked --all-targets -- -D warni
 |---|---|
 | `src/data/` | Catalog (actions, MCP servers, collections), agents, connection modes, prompts |
 | `src/agent/` | Bridge to Rust, model loop (`runner.ts`), agent runner, tool routing, result visuals |
-| `src/state/` | App state: reducer, run state machines, commands, spending cap; persisted to `localStorage` |
+| `src/state/` | App state: reducer, run state machines, commands, spending cap; settings in `localStorage`, each conversation in a file (`src/agent/history.ts`) |
 | `src/pages/`, `src/components/` | Screens. `components/arc/` is vendored [Arc UI](https://uiarc.dev) (MIT, see its `LICENSE`), not edited |
 | `src-tauri/src/` | Agents over ACP and CLIs, MCP client, built-in tools, local and cloud model clients |
 
@@ -96,8 +96,8 @@ you use:
 - Speed test: Cloudflare (`speed.cloudflare.com`).
 - Leaked-password check: 5 characters of a hash to Have I Been Pwned.
 - Public MCP servers: npm, the first time an action needs them.
-- Installing an agent: the vendor's official program from npm (Claude Code, Codex, GitHub Copilot, OpenCode), GitHub
-  releases (Antigravity) or `downloads.cursor.com` (Cursor, found through the ACP registry on GitHub).
+- Installing an agent: the vendor's official program from npm (Claude Code, Codex, GitHub Copilot, OpenCode) or GitHub
+  releases (Antigravity). Cursor is installed by the person from cursor.com.
 - Updates, and the list of agent versions with known problems (`agent-blocklist.json` in this repository, read
   before installing or checking an agent): GitHub.
 - Cost estimate for your own API key: OpenRouter's public model prices, no account or key.

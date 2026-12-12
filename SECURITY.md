@@ -14,7 +14,8 @@ Breaking any of these is a security bug, even with an unusual setup:
 
 1. **Nothing changes without a yes.** A tool that writes, deletes, moves, installs or changes settings runs only after
    the person confirms it in OpenDoo (the agenticdisk preview token or a built-in tool's confirmation). The model's
-   text can never approve a change.
+   text can never approve a change. In OpenDoo's own loop, Rust runs a tool outside its read-only lists only with a
+   single-use grant for that exact call ([decision 40](docs/decisions.md#40-rust-runs-a-change-only-with-the-grant-of-that-call)).
 2. **Files go to the Recycle Bin.** No OpenDoo tool deletes a user file for good.
 3. **Secrets stay in the OS vault.** API keys and the OpenRouter key live in Windows Credential Manager under
    `app.opendoo.desktop`, never in `localStorage`, logs or the conversation.
@@ -39,3 +40,10 @@ Breaking any of these is a security bug, even with an unusual setup:
 - Connected agents (Codex, Claude Code and others) keep their own permissions and rules. OpenDoo passes them its MCP
   servers and the action's instructions but can't stop them using their own built-in tools.
 - Community MCP servers are third-party code. OpenDoo asks before installing one and runs the pinned version.
+- Every web page the AI opens is shown first, address included, and OpenDoo's page reader refuses the local network
+  and this computer at every redirect. In the one turn a person approves, Codex and Claude Code can open other public
+  addresses too, because they have no per-call question
+  ([decision 33](docs/decisions.md#33-opening-a-web-page-asks-every-time-and-an-agents-permission-lasts-one-turn),
+  [decision 39](docs/decisions.md#39-web-pages-are-read-by-opendoo-not-by-a-community-server)).
+- The grant Rust checks is requested by the webview: it stops a wrong list or a forgotten check, not a compromised
+  webview, which the Content-Security-Policy guards.

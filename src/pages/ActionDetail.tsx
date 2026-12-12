@@ -34,8 +34,9 @@ const t = texts({
     removed: "Removed",
     add: "Add",
     disabledHint: "This action is turned off. Turn it on in My actions to use it.",
-    community: "This action uses community tools",
-    communityDetail: (names: string) => `The AI will use ${names}, which OpenDoo hasn't reviewed. Check the technical details below before you start.`,
+    community: "Community tools",
+    communityDetail: (names: string) =>
+      `The AI will use ${names}, made by other people, not by the OpenDoo team. The first time, OpenDoo asks whether you want to use them.`,
     and: " and ",
     can: "What this action can do",
     never: "What it never does",
@@ -61,8 +62,9 @@ const t = texts({
     removed: "Removida",
     add: "Adicionar",
     disabledHint: "Esta ação está desativada. Ative em Minhas ações para usar.",
-    community: "Esta ação usa ferramentas da comunidade",
-    communityDetail: (names: string) => `A IA vai usar ${names}, que o OpenDoo não revisou. Confira os detalhes técnicos abaixo antes de começar.`,
+    community: "Ferramentas da comunidade",
+    communityDetail: (names: string) =>
+      `A IA vai usar ${names}, feitas por outras pessoas, não pela equipe do OpenDoo. Na primeira vez, o OpenDoo pergunta se você quer usar.`,
     and: " e ",
     can: "O que esta ação pode fazer",
     never: "O que ela nunca faz",
@@ -88,8 +90,9 @@ const t = texts({
     removed: "Quitada",
     add: "Agregar",
     disabledHint: "Esta acción está desactivada. Actívala en Mis acciones para usarla.",
-    community: "Esta acción usa herramientas de la comunidad",
-    communityDetail: (names: string) => `La IA va a usar ${names}, que OpenDoo no revisó. Revisa los detalles técnicos abajo antes de empezar.`,
+    community: "Herramientas de la comunidad",
+    communityDetail: (names: string) =>
+      `La IA va a usar ${names}, hechas por otras personas, no por el equipo de OpenDoo. La primera vez, OpenDoo te pregunta si quieres usarlas.`,
     and: " y ",
     can: "Lo que esta acción puede hacer",
     never: "Lo que nunca hace",
@@ -115,8 +118,9 @@ const t = texts({
     removed: "Retirée",
     add: "Ajouter",
     disabledHint: "Cette action est désactivée. Activez-la dans Mes actions pour l'utiliser.",
-    community: "Cette action utilise des outils de la communauté",
-    communityDetail: (names: string) => `L'IA va utiliser ${names}, qu'OpenDoo n'a pas vérifiés. Regardez les détails techniques ci-dessous avant de commencer.`,
+    community: "Outils de la communauté",
+    communityDetail: (names: string) =>
+      `L'IA va utiliser ${names}, créés par d'autres personnes, pas par l'équipe d'OpenDoo. La première fois, OpenDoo vous demande si vous voulez les utiliser.`,
     and: " et ",
     can: "Ce que cette action peut faire",
     never: "Ce qu'elle ne fait jamais",
@@ -142,8 +146,9 @@ const t = texts({
     removed: "已移除",
     add: "添加",
     disabledHint: "这个操作已关闭。在“我的操作”中打开后即可使用。",
-    community: "这个操作使用了社区工具",
-    communityDetail: (names: string) => `AI 会使用 ${names}，这些工具没有经过 OpenDoo 审核。开始前请先看看下面的技术细节。`,
+    community: "社区工具",
+    communityDetail: (names: string) =>
+      `AI 会使用 ${names}，它们由其他人制作，不是 OpenDoo 团队做的。第一次使用前，OpenDoo 会问你要不要用。`,
     and: "和",
     can: "这个操作能做什么",
     never: "它绝不会做什么",
@@ -169,8 +174,9 @@ const t = texts({
     removed: "削除しました",
     add: "追加",
     disabledHint: "このアクションはオフになっています。使うには「マイアクション」でオンにしてください。",
-    community: "このアクションはコミュニティのツールを使います",
-    communityDetail: (names: string) => `AIは${names}を使いますが、これらはOpenDooが確認していないツールです。始める前に、下の技術的な詳細を確認してください。`,
+    community: "コミュニティのツール",
+    communityDetail: (names: string) =>
+      `AIは${names}を使います。OpenDooのチームではなく、ほかの人が作ったツールです。初めて使うときに、使うかどうかをOpenDooが確認します。`,
     and: "と",
     can: "このアクションができること",
     never: "絶対にしないこと",
@@ -219,6 +225,7 @@ export function ActionDetail({ id }: { id: string }) {
   const entry = installedById[action.id];
   const servers = action.mcps.map(m => mcpById.get(m)).filter((m): m is Mcp => Boolean(m));
   const unverified = servers.filter(m => !m.verified);
+  const notAccepted = unverified.filter(m => !installedMcps.includes(m.id));
   const never = action.never.some(item => strongNever[lang()].test(item)) ? action.never : [s.neverWithout, ...action.never];
 
   return (
@@ -266,9 +273,9 @@ export function ActionDetail({ id }: { id: string }) {
       <p className={styles.description}>{action.description}</p>
 
 
-      {unverified.length > 0 && (
-        <Alert tone="warning" title={s.community}>
-          {s.communityDetail(unverified.map(m => m.name).join(s.and))}
+      {notAccepted.length > 0 && (
+        <Alert tone="info" title={s.community}>
+          {s.communityDetail(notAccepted.map(m => m.name).join(s.and))}
         </Alert>
       )}
 

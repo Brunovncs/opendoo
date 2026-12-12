@@ -9,39 +9,45 @@ import { enqueue } from "@/state/queue";
 import { onStoreChange, store } from "@/state/storeRef";
 import type { ApprovalMessage, ApprovalScope, Run, RunMessage, RunStats, RunTrust } from "@/state/types";
 import { cancelAgentRun, noteRun } from "./bridge";
-import { fixFor, friendlyError, isContextError, type FixTarget } from "./errors";
+import { fixFor, friendlyError, isContextError, unrecognizedError, unrecognizedText, type FixTarget } from "./errors";
 import { failureOf, type FailCause } from "./failure";
 import { port } from "./port";
 
 const t = texts({
   en: {
     stopped: "All right, I stopped here. Whenever you want, just run it again.",
-    communityTitle: (names: string[]) => (names.length === 1 ? `Use ${names[0]}, a tool made by the community?` : `Use ${names.length} tools made by the community?`),
+    communityTitle: (names: string[]) => (names.length === 1 ? `Use ${names[0]}?` : `Use ${names.length} community tools?`),
+    communityDetail: (n: number): string => n === 1 ? "It's a free program made by other people, not by the OpenDoo team. You answer once and OpenDoo remembers." : "They're free programs made by other people, not by the OpenDoo team. You answer once and OpenDoo remembers.",
     typedInstead: (text: string) => `The person didn't answer OpenDoo's confirmation card, so nothing was done, and wrote instead: ${text}`,
   },
   "pt-BR": {
     stopped: "Tudo bem, parei por aqui. Quando quiser, é só rodar de novo.",
-    communityTitle: (names: string[]) => (names.length === 1 ? `Usar ${names[0]}, uma ferramenta feita pela comunidade?` : `Usar ${names.length} ferramentas feitas pela comunidade?`),
+    communityTitle: (names: string[]) => (names.length === 1 ? `Usar ${names[0]}?` : `Usar ${names.length} ferramentas da comunidade?`),
+    communityDetail: (n: number): string => n === 1 ? "É um programa gratuito feito por outras pessoas, não pela equipe do OpenDoo. Você responde uma vez e o OpenDoo lembra." : "São programas gratuitos feitos por outras pessoas, não pela equipe do OpenDoo. Você responde uma vez e o OpenDoo lembra.",
     typedInstead: (text: string) => `A pessoa não respondeu ao cartão de confirmação do OpenDoo, então nada foi feito, e escreveu: ${text}`,
   },
   es: {
     stopped: "Está bien, me detuve aquí. Cuando quieras, solo vuelve a ejecutarla.",
-    communityTitle: (names: string[]) => (names.length === 1 ? `¿Usar ${names[0]}, una herramienta hecha por la comunidad?` : `¿Usar ${names.length} herramientas hechas por la comunidad?`),
+    communityTitle: (names: string[]) => (names.length === 1 ? `¿Usar ${names[0]}?` : `¿Usar ${names.length} herramientas de la comunidad?`),
+    communityDetail: (n: number): string => n === 1 ? "Es un programa gratuito hecho por otras personas, no por el equipo de OpenDoo. Respondes una vez y OpenDoo lo recuerda." : "Son programas gratuitos hechos por otras personas, no por el equipo de OpenDoo. Respondes una vez y OpenDoo lo recuerda.",
     typedInstead: (text: string) => `La persona no respondió la tarjeta de confirmación de OpenDoo, así que no se hizo nada, y escribió: ${text}`,
   },
   fr: {
     stopped: "D'accord, je me suis arrêté ici. Quand vous voulez, relancez-la.",
-    communityTitle: (names: string[]) => (names.length === 1 ? `Utiliser ${names[0]}, un outil créé par la communauté ?` : `Utiliser ${names.length} outils créés par la communauté ?`),
+    communityTitle: (names: string[]) => (names.length === 1 ? `Utiliser ${names[0]} ?` : `Utiliser ${names.length} outils de la communauté ?`),
+    communityDetail: (n: number): string => n === 1 ? "C'est un programme gratuit créé par d'autres personnes, pas par l'équipe d'OpenDoo. Vous répondez une fois et OpenDoo s'en souvient." : "Ce sont des programmes gratuits créés par d'autres personnes, pas par l'équipe d'OpenDoo. Vous répondez une fois et OpenDoo s'en souvient.",
     typedInstead: (text: string) => `La personne n'a pas répondu à la carte de confirmation d'OpenDoo, donc rien n'a été fait, et elle a écrit à la place : ${text}`,
   },
   "zh-CN": {
     stopped: "好的，我先停在这里。想继续时，再运行一次就行。",
-    communityTitle: (names: string[]) => (names.length === 1 ? `要使用社区制作的工具 ${names[0]} 吗？` : `要使用 ${names.length} 个社区制作的工具吗？`),
+    communityTitle: (names: string[]) => (names.length === 1 ? `要使用 ${names[0]} 吗？` : `要使用 ${names.length} 个社区工具吗？`),
+    communityDetail: (n: number): string => n === 1 ? "这是由其他人制作的免费程序，不是 OpenDoo 团队做的。你只需回答一次，OpenDoo 会记住。" : "这些是由其他人制作的免费程序，不是 OpenDoo 团队做的。你只需回答一次，OpenDoo 会记住。",
     typedInstead: (text: string) => `这个人没有回应 OpenDoo 的确认卡片，所以什么都没做，而是写了：${text}`,
   },
   ja: {
     stopped: "わかりました。ここで止めました。必要なときに、もう一度実行してください。",
-    communityTitle: (names: string[]) => (names.length === 1 ? `コミュニティが作ったツール ${names[0]} を使いますか？` : `コミュニティが作ったツール ${names.length} 個を使いますか？`),
+    communityTitle: (names: string[]) => (names.length === 1 ? `${names[0]} を使いますか？` : `コミュニティのツール ${names.length} 個を使いますか？`),
+    communityDetail: (n: number): string => n === 1 ? "OpenDooのチームではなく、ほかの人が作った無料のプログラムです。答えるのは一度だけで、OpenDooが覚えておきます。" : "OpenDooのチームではなく、ほかの人が作った無料のプログラムです。答えるのは一度だけで、OpenDooが覚えておきます。",
     typedInstead: (text: string) => `その人は OpenDoo の確認カードに答えなかったため、何も行われていません。代わりにこう書きました：${text}`,
   },
 });
@@ -159,13 +165,15 @@ function fixTarget(run: Run | undefined): FixTarget {
 export function errorEntry(runId: string, title: string, error: unknown, cause: FailCause | null = null): RunMessage {
   const failure = failureOf(error);
   const kind = (cause ?? failure.cause)?.kind ?? (isContextError(error) ? "contextTooLong" : undefined);
-  const fix = fixFor(kind, fixTarget(runOf(runId)));
+  const raw = kind === undefined || kind === "unknown" ? unrecognizedError(error) : null;
+  const fix = raw ? ({ kind: "retry" } as const) : fixFor(kind, fixTarget(runOf(runId)));
   return {
     id: uid("error"),
     kind: "error",
     title,
-    detail: friendlyError(cause ? { kind: "failed", message: failure.message, cause } : error),
+    detail: raw ? unrecognizedText() : friendlyError(cause ? { kind: "failed", message: failure.message, cause } : error),
     ...(kind ? { cause: kind } : {}),
+    ...(raw ? { raw } : {}),
     ...(failure.reference ? { reference: failure.reference } : {}),
     ...(fix ? { fix } : {}),
   };
@@ -279,7 +287,7 @@ export function askInput(control: Control, field: InputField): Promise<InputAnsw
 }
 
 export function askCommunityConsent(control: Control, unknown: Mcp[]): Promise<boolean> {
-  return askApproval(control, t().communityTitle(unknown.map(m => m.name)), "", {
+  return askApproval(control, t().communityTitle(unknown.map(m => m.name)), t().communityDetail(unknown.length), {
     items: unknown.map(mcp => ({ label: mcp.name, meta: firstSentence(mcp.description) })),
     tech: unknown.map(installLine).join("\n"),
   });

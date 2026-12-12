@@ -15,7 +15,10 @@ fn codex_mcp_overrides(servers: &[McpLaunch], grant: &[String], elevated: bool) 
         let key = format!("mcp_servers.{}", s.id);
         let mut args = s.args.clone();
         let mut enabled: Vec<String> =
-            grant.iter().filter_map(|g| g.strip_prefix(&format!("mcp__{}__", s.id))).filter(|t| valid_tool_rule(t)).map(str::to_owned).collect();
+            grant.iter().filter_map(|g| g.strip_prefix(&format!("mcp__{}__", s.id))).filter(|t| valid_tool_name(t)).map(str::to_owned).collect();
+        if !elevated && s.builtin.is_none() {
+            enabled.retain(|t| s.npm_reads.contains(&t.as_str()));
+        }
         if let Some(group) = s.builtin {
             enabled.extend(crate::opendoo_mcp::read_only_tools(group).into_iter().map(str::to_owned));
             if !elevated && !args.iter().any(|a| a == "--read-only") {
@@ -240,6 +243,9 @@ mod tests {
         assert!(has(&first, r#"mcp_servers.agenticdisk.enabled_tools=["pc_overview", "pc_plan"]"#), "{first:#?}");
         assert!(has(&first, r#"mcp_servers.agenticdisk.env={ AGENTICDISK_HOME = "C:\\Users\\Ana\\data" }"#), "{first:#?}");
         assert!(!first.iter().any(|l| l.starts_with("mcp_servers.busca.")), "{first:#?}");
+        let asked = [grant.clone(), vec!["mcp__agenticdisk__pc_apply".into()]].concat();
+        let widened = codex_mcp_overrides(&servers(), &asked, false);
+        assert!(has(&widened, r#"mcp_servers.agenticdisk.enabled_tools=["pc_overview", "pc_plan"]"#), "o webview não libera escrita: {widened:#?}");
 
         let elevated = codex_mcp_overrides(&servers(), &grant, true);
         assert!(has(&elevated, r#"mcp_servers.arquivos.args=["--mcp", "files"]"#), "{elevated:#?}");

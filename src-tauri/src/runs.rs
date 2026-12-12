@@ -164,6 +164,8 @@ pub enum FailCause {
     Interrupted,
     EmptyAnswer,
     NotInstalled,
+    /// Uma versão do agente na lista de defeitos conhecidos (`agent-blocklist.json`).
+    Blocked,
     NodeMissing,
     Storage,
     Permission,

@@ -4,31 +4,28 @@ import { Button } from "@/components/arc/button/button";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/arc/dialog/dialog";
 import { Textarea } from "@/components/arc/textarea/textarea";
 import { actionById } from "@/data/catalog";
-import { locale, texts } from "@/i18n";
+import { lang, locale, texts } from "@/i18n";
+import { collectionLink, readCollection } from "@/lib/collectionLink";
 import { uid } from "@/lib/uid";
 import { useDispatch } from "@/state/context";
 import { store } from "@/state/storeRef";
 import { CopyButton } from "./CopyButton";
 import styles from "./ShareCollection.module.css";
 
-const PREFIX = "opendoo-colecao:";
-/** Códigos gerados quando o app se chamava Doable. */
-const LEGACY_PREFIX = "doable-colecao:";
-
 const t = texts({
   en: {
     imported: "Imported collection",
     share: "Share",
     shareTitle: (name: string) => `Share ${name}`,
-    shareDescription: "Send this code to someone. In OpenDoo, they paste it in My actions, Import collection.",
-    copyCode: "Copy code",
-    shareNote: (n: number) => `${n} ${n === 1 ? "action" : "actions"}. The code only carries the list of actions, none of your data.`,
-    invalid: "This code isn't from an OpenDoo collection, or its actions don't exist in this version.",
+    shareDescription: "Send this link to someone. Whoever opens it sees the actions and how to install OpenDoo.",
+    copyCode: "Copy link",
+    shareNote: (n: number) => `${n} ${n === 1 ? "action" : "actions"}. The link only carries the list of actions, none of your data.`,
+    invalid: "This isn't a link or code from an OpenDoo collection, or its actions don't exist in this version.",
     importedName: (name: string) => `${name} (imported)`,
     done: (name: string, n: number) => `${name}: ${n} ${n === 1 ? "action added" : "actions added"}.`,
     importCollection: "Import collection",
-    importDescription: "Paste the code someone shared with you.",
-    codeLabel: "Collection code",
+    importDescription: "Paste the link or code someone shared with you.",
+    codeLabel: "Collection link or code",
     ok: "Done",
     import: "Import",
   },
@@ -36,15 +33,15 @@ const t = texts({
     imported: "Coleção importada",
     share: "Compartilhar",
     shareTitle: (name: string) => `Compartilhar ${name}`,
-    shareDescription: "Mande este código para alguém. No OpenDoo, a pessoa cola em Minhas ações, Importar coleção.",
-    copyCode: "Copiar código",
-    shareNote: (n: number) => `${n} ${n === 1 ? "ação" : "ações"}. O código leva só a lista de ações, nenhum dado seu.`,
-    invalid: "Este código não é de uma coleção do OpenDoo, ou as ações dele não existem nesta versão.",
+    shareDescription: "Mande este link para alguém. Quem abrir vê as ações e como instalar o OpenDoo.",
+    copyCode: "Copiar link",
+    shareNote: (n: number) => `${n} ${n === 1 ? "ação" : "ações"}. O link leva só a lista de ações, nenhum dado seu.`,
+    invalid: "Este não é um link ou código de uma coleção do OpenDoo, ou as ações dele não existem nesta versão.",
     importedName: (name: string) => `${name} (importada)`,
     done: (name: string, n: number) => `${name}: ${n} ${n === 1 ? "ação adicionada" : "ações adicionadas"}.`,
     importCollection: "Importar coleção",
-    importDescription: "Cole o código que alguém compartilhou com você.",
-    codeLabel: "Código da coleção",
+    importDescription: "Cole o link ou o código que alguém compartilhou com você.",
+    codeLabel: "Link ou código da coleção",
     ok: "Pronto",
     import: "Importar",
   },
@@ -52,15 +49,15 @@ const t = texts({
     imported: "Colección importada",
     share: "Compartir",
     shareTitle: (name: string) => `Compartir ${name}`,
-    shareDescription: "Envía este código a alguien. En OpenDoo, esa persona lo pega en Mis acciones, Importar colección.",
-    copyCode: "Copiar código",
-    shareNote: (n: number) => `${n} ${n === 1 ? "acción" : "acciones"}. El código solo lleva la lista de acciones, ningún dato tuyo.`,
-    invalid: "Este código no es de una colección de OpenDoo, o sus acciones no existen en esta versión.",
+    shareDescription: "Envía este enlace a alguien. Quien lo abra verá las acciones y cómo instalar OpenDoo.",
+    copyCode: "Copiar enlace",
+    shareNote: (n: number) => `${n} ${n === 1 ? "acción" : "acciones"}. El enlace solo lleva la lista de acciones, ningún dato tuyo.`,
+    invalid: "Esto no es un enlace ni un código de una colección de OpenDoo, o sus acciones no existen en esta versión.",
     importedName: (name: string) => `${name} (importada)`,
     done: (name: string, n: number) => `${name}: ${n} ${n === 1 ? "acción agregada" : "acciones agregadas"}.`,
     importCollection: "Importar colección",
-    importDescription: "Pega el código que alguien compartió contigo.",
-    codeLabel: "Código de la colección",
+    importDescription: "Pega el enlace o el código que alguien compartió contigo.",
+    codeLabel: "Enlace o código de la colección",
     ok: "Listo",
     import: "Importar",
   },
@@ -68,15 +65,15 @@ const t = texts({
     imported: "Collection importée",
     share: "Partager",
     shareTitle: (name: string) => `Partager ${name}`,
-    shareDescription: "Envoyez ce code à quelqu'un. Dans OpenDoo, il suffit de le coller dans Mes actions, Importer une collection.",
-    copyCode: "Copier le code",
-    shareNote: (n: number) => `${n} ${n === 1 ? "action" : "actions"}. Le code ne contient que la liste des actions, aucune de vos données.`,
-    invalid: "Ce code ne vient pas d'une collection OpenDoo, ou ses actions n'existent pas dans cette version.",
+    shareDescription: "Envoyez ce lien à quelqu'un. En l'ouvrant, il verra les actions et comment installer OpenDoo.",
+    copyCode: "Copier le lien",
+    shareNote: (n: number) => `${n} ${n === 1 ? "action" : "actions"}. Le lien ne contient que la liste des actions, aucune de vos données.`,
+    invalid: "Ce n'est pas un lien ou un code de collection OpenDoo, ou ses actions n'existent pas dans cette version.",
     importedName: (name: string) => `${name} (importée)`,
     done: (name: string, n: number) => `${name} : ${n} ${n === 1 ? "action ajoutée" : "actions ajoutées"}.`,
     importCollection: "Importer une collection",
-    importDescription: "Collez le code que quelqu'un vous a envoyé.",
-    codeLabel: "Code de la collection",
+    importDescription: "Collez le lien ou le code que quelqu'un vous a envoyé.",
+    codeLabel: "Lien ou code de la collection",
     ok: "OK",
     import: "Importer",
   },
@@ -84,15 +81,15 @@ const t = texts({
     imported: "导入的合集",
     share: "分享",
     shareTitle: (name: string) => `分享 ${name}`,
-    shareDescription: "把这段代码发给别人。对方在 OpenDoo 的“我的操作”里点“导入合集”，粘贴即可。",
-    copyCode: "复制代码",
-    shareNote: (n: number) => `${n} 个操作。代码里只有操作列表，没有你的任何数据。`,
-    invalid: "这段代码不是 OpenDoo 合集，或者其中的操作在这个版本里不存在。",
+    shareDescription: "把这个链接发给别人。对方打开后能看到这些操作，以及怎么安装 OpenDoo。",
+    copyCode: "复制链接",
+    shareNote: (n: number) => `${n} 个操作。链接里只有操作列表，没有你的任何数据。`,
+    invalid: "这不是 OpenDoo 合集的链接或代码，或者其中的操作在这个版本里不存在。",
     importedName: (name: string) => `${name}（导入）`,
     done: (name: string, n: number) => `${name}：已添加 ${n} 个操作。`,
     importCollection: "导入合集",
-    importDescription: "粘贴别人分享给你的代码。",
-    codeLabel: "合集代码",
+    importDescription: "粘贴别人分享给你的链接或代码。",
+    codeLabel: "合集链接或代码",
     ok: "完成",
     import: "导入",
   },
@@ -100,42 +97,22 @@ const t = texts({
     imported: "インポートしたコレクション",
     share: "共有",
     shareTitle: (name: string) => `${name}を共有`,
-    shareDescription: "このコードを相手に送ってください。相手はOpenDooの「マイアクション」で「コレクションをインポート」に貼り付けます。",
-    copyCode: "コードをコピー",
-    shareNote: (n: number) => `${n}個のアクション。コードに含まれるのはアクションの一覧だけで、あなたのデータは含まれません。`,
-    invalid: "このコードはOpenDooのコレクションではないか、そのアクションがこのバージョンにありません。",
+    shareDescription: "このリンクを相手に送ってください。開くとアクションの一覧とOpenDooのインストール方法が表示されます。",
+    copyCode: "リンクをコピー",
+    shareNote: (n: number) => `${n}個のアクション。リンクに含まれるのはアクションの一覧だけで、あなたのデータは含まれません。`,
+    invalid: "OpenDooのコレクションのリンクやコードではないか、そのアクションがこのバージョンにありません。",
     importedName: (name: string) => `${name}（インポート）`,
     done: (name: string, n: number) => `${name}：${n}個のアクションを追加しました。`,
     importCollection: "コレクションをインポート",
-    importDescription: "共有されたコードを貼り付けてください。",
-    codeLabel: "コレクションのコード",
+    importDescription: "共有されたリンクかコードを貼り付けてください。",
+    codeLabel: "コレクションのリンクまたはコード",
     ok: "完了",
     import: "インポート",
   },
 });
 
-/** Só o nome e as ações, em base64: nenhum dado da pessoa. */
-function shareCode(name: string, actionIds: string[]) {
-  const bytes = new TextEncoder().encode(JSON.stringify({ name, actions: actionIds }));
-  return PREFIX + btoa(Array.from(bytes, b => String.fromCharCode(b)).join(""));
-}
-
-function parseShareCode(text: string): { name: string; actionIds: string[] } | null {
-  const prefix = [PREFIX, LEGACY_PREFIX].find(p => text.includes(p));
-  if (!prefix) return null;
-  try {
-    const raw = atob(text.slice(text.indexOf(prefix) + prefix.length).trim().split(/\s/)[0] ?? "");
-    const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, c => c.charCodeAt(0)))) as { name?: unknown; actions?: unknown };
-    const actionIds = (Array.isArray(data.actions) ? data.actions : []).map(String).filter(id => actionById.has(id));
-    const name = typeof data.name === "string" && data.name.trim() ? data.name.trim().slice(0, 60) : t().imported;
-    return actionIds.length ? { name, actionIds: [...new Set(actionIds)] } : null;
-  } catch {
-    return null;
-  }
-}
-
 export function ShareCollectionButton({ name, actionIds }: { name: string; actionIds: string[] }) {
-  const code = shareCode(name, actionIds);
+  const code = collectionLink(lang(), name, actionIds);
   const s = t();
   return (
     <Dialog>
@@ -170,8 +147,9 @@ export function ImportCollectionButton() {
   const s = t();
 
   const importCode = (text: string) => {
-    const parsed = parseShareCode(text);
-    if (!parsed) return setForm({ status: "editing", text, error: s.invalid });
+    const read = readCollection(text, id => actionById.has(id));
+    if (!read) return setForm({ status: "editing", text, error: s.invalid });
+    const parsed = { name: read.name ?? s.imported, actionIds: read.actionIds };
     const taken = store().get().customCategories.some(c => c.name.toLocaleLowerCase(locale()) === parsed.name.toLocaleLowerCase(locale()));
     const name = taken ? s.importedName(parsed.name) : parsed.name;
     dispatch({ type: "install", ids: parsed.actionIds });
@@ -198,7 +176,7 @@ export function ImportCollectionButton() {
           ) : (
             <Textarea
               label={s.codeLabel}
-              placeholder={`${PREFIX}...`}
+              placeholder="https://opendoo.app/c/#…"
               value={form.text}
               error={form.error}
               rows={4}

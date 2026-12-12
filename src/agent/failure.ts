@@ -21,6 +21,7 @@ const KINDS: ReadonlySet<string> = new Set<FailKind>([
   "interrupted",
   "emptyAnswer",
   "notInstalled",
+  "blocked",
   "nodeMissing",
   "storage",
   "permission",

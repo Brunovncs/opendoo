@@ -140,18 +140,13 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       labels: { duckduckgo_web_search: "Searching the internet", duckduckgo_news_search: "Looking for news" },
     },
     "web-fetch": {
-      name: "Fetch",
-      description: "Fetches a web page or the captions of a YouTube video and returns the text.",
-      labels: {
-        fetch_readable: "Reading the page",
-        fetch_markdown: "Reading the page",
-        fetch_txt: "Reading the page",
-        fetch_youtube_transcript: "Fetching the video's captions",
-      },
+      name: "Read pages",
+      description: "Opens a web page or the captions of a YouTube video and returns the text, without running anything from the page. Before each one, you see the address and allow it. Addresses on your local network are refused.",
+      labels: { web_read: "Reading the page", youtube_transcript: "Fetching the video's captions" },
     },
     "open-meteo": {
-      name: "Open-Meteo",
-      description: "Weather forecast, rain, air quality and city search through Open-Meteo, with no sign-up.",
+      name: "Weather forecast",
+      description: "Weather forecast, rain, air quality and city search through Open-Meteo, with no sign-up. Only the city and the coordinates go to Open-Meteo.",
       labels: { geocoding: "Looking up the place", weather_forecast: "Checking the forecast", air_quality: "Checking air quality and sun" },
     },
   },
@@ -240,7 +235,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description: "The AI reads the page and summarizes it in plain English: what it's about, the main points and what to do with it.",
       steps: [
         "If I haven't sent the link yet, ask for it.",
-        "Read the page with fetch_readable. If it comes back empty or without the main text, try fetch_markdown.",
+        "Read the page with web_read. If it comes back empty or without the main text, try web_read with formato \"bruto\".",
         "Summarize in up to 5 points, with a final sentence on what to do. If the page doesn't open, say so and don't make up the content.",
       ],
       can: ["Open the page over the internet"],
@@ -284,7 +279,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "The AI searches DuckDuckGo, opens the most reliable pages and answers only with what it read on them, saying which site each piece of information came from. If the sources disagree or don't have the answer, it says so instead of guessing.",
       steps: [
         'Search my question with duckduckgo_web_search (region "wt-wt", limit 5). If the results don\'t answer it, do one more search with different words.',
-        "Open the 2 most reliable pages with fetch_readable: official sites, the press and well-known institutions before blogs and forums.",
+        "Open the 2 most reliable pages with web_read: official sites, the press and well-known institutions before blogs and forums.",
         "Answer the question in a few lines, using only what's on the pages. If the sources disagree or don't have the answer, say so.",
         'End with "Where I read it:" and the name and address of each site used.',
       ],
@@ -306,9 +301,9 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description:
         "The AI looks for the same claim in news outlets and fact-checking organizations, reads what it found and gives a verdict: confirmed, false, misleading or couldn't confirm. Lots of sites repeating the same thing don't count as proof.",
       steps: [
-        "If I sent a link, read the page with fetch_readable. Say in one sentence what is being claimed.",
+        "If I sent a link, read the page with web_read. Say in one sentence what is being claimed.",
         'Look up that claim with duckduckgo_news_search and with duckduckgo_web_search (region "wt-wt"). Also do a search with the word "hoax" or "false", to find fact-checking organizations such as Snopes, PolitiFact, Full Fact, AFP Fact Check and Reuters Fact Check.',
-        "Read with fetch_readable up to 2 results that deal directly with the subject.",
+        "Read with web_read up to 2 results that deal directly with the subject.",
         "Give the verdict with one of these words: confirmed, false, misleading or couldn't confirm. Explain in up to 3 points what the sources say. If you don't find a reliable source, the verdict is couldn't confirm.",
         "List the sources by site name and address.",
       ],
@@ -352,8 +347,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description:
         "The AI fetches the video's captions and summarizes the main points in the order they appear. For long videos, it tells you how far the summary goes. It only works on videos that have captions, even automatic ones.",
       steps: [
-        'Fetch the video\'s captions with fetch_youtube_transcript, first with lang "en". If they don\'t come, try with the video\'s own language code (e.g. lang "es" or "pt").',
-        "If the captions come back cut off because the video is long, fetch the rest with start_index, at most 2 more times.",
+        "Fetch the video's captions with youtube_transcript, with idioma \"en\". If the video has no English captions, the ones it has come instead: summarize them in English anyway.",
+        "If the answer brings proximo_inicio, the video is long: fetch the rest by passing that value as inicio, at most 2 more times.",
         "Summarize the main points in up to 6 items, in the order they appear, and end with a sentence on who the video is worth it for.",
         "If you only read part of the captions, say how far the summary goes. If the video has no captions, say so and don't make up the content.",
       ],
@@ -376,7 +371,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "The AI reads reviews and reports from people who bought it and tells you who it's for, what's good about it, what people complain about and how much it usually costs. It doesn't track prices in real time: it tells you how recent the information it found is.",
       steps: [
         'Search for the product with duckduckgo_web_search (region "wt-wt", limit 6): one search with "review" and another with "problems" or "defect".',
-        "Read up to 2 reviews from well-known sites with fetch_readable.",
+        "Read up to 2 reviews from well-known sites with web_read.",
         "Answer: who it's worth it for, 3 strengths, 3 weaknesses or recurring complaints, and the price range the pages mention, saying how recent the information is.",
         "Don't make up prices, ratings or specs. Whatever the pages don't have, say you didn't find it. List the sites you read.",
       ],
@@ -400,8 +395,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       steps: [
         "If I sent the site's address, first analyze it with link_inspect, which doesn't contact the site: domain age, swapped letters that imitate another store, link shortener.",
         'Search for the store with duckduckgo_web_search (region "wt-wt", limit 6): the name with "is it legit", with "complaints" (review sites such as Trustpilot, or Reclame Aqui in Brazil) and with "scam".',
-        "Read with fetch_readable up to 2 pages with customer reports, from sites other than the store's own.",
-        "Visiting the store's site lets its owner know someone visited. Only if I want to and agree after you explain this, use link_visit and read the home page with fetch_readable to look for a company registration number (such as the CNPJ in Brazil), an address and customer service channels. Don't fill in or submit anything on the site.",
+        "Read with web_read up to 2 pages with customer reports, from sites other than the store's own.",
+        "Visiting the store's site lets its owner know someone visited. Only if I want to and agree after you explain this, use link_visit and read the home page with web_read to look for a company registration number (such as the CNPJ in Brazil), an address and customer service channels. Don't fill in or submit anything on the site.",
         "Give the verdict with one of these phrases: looks trustworthy, has warning signs or looks like a scam. List the signs you found, such as no company registration number, only accepting instant bank transfers (like Pix), prices far below normal, unanswered complaints or a recently created site. Never say it's 100% safe.",
         "Say how to buy with less risk and list the sites you checked.",
       ],
@@ -424,7 +419,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "The AI searches for the message, prefers the manufacturer's official support and explains the error in one sentence. Then it lists the steps to fix it, from the simplest to the most involved. It won't tell you to download repair programs or tinker with the Windows Registry.",
       steps: [
         "Search for the error message in quotes with duckduckgo_web_search (limit 6). If little comes back, search again without quotes, together with the program name.",
-        "Read up to 2 pages with fetch_readable, preferring the manufacturer's official support.",
+        "Read up to 2 pages with web_read, preferring the manufacturer's official support.",
         "Explain in one sentence what the error means.",
         "Show up to 5 steps to fix it with show_steps, from the simplest and safest to the most work, with the question \"Did it work?\". Don't write the steps again in the text. If I answer it didn't work, suggest the next path.",
         "Don't tell me to download repair programs or edit the Windows Registry. If the fix requires that or seems risky, say to look for a technician. List the sites you read.",
@@ -447,7 +442,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description: "The AI looks for recipes that mainly use your ingredients, shows three options with the prep time and writes out the best one step by step, as it appears on the source site.",
       steps: [
         'Search for recipes with my ingredients with duckduckgo_web_search (region "wt-wt", limit 6).',
-        "Pick 3 recipes that are different from each other and mainly use what I have. Read the one that looks best with fetch_readable.",
+        "Pick 3 recipes that are different from each other and mainly use what I have. Read the one that looks best with web_read.",
         "Show the 3 options with the prep time and what's missing to buy for each one. For the best one, write the ingredients and a short version of the method, as it is on the page.",
         "Don't make up quantities or times. Say which site each recipe came from.",
       ],
@@ -471,7 +466,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       steps: [
         'Find the place with geocoding using only the city name, without state or country (e.g. name "Portland", language "en", count 10, and countryCode with the country\'s two-letter code if I said the country). If I said the state or region, pick the result whose admin1 is that state or region (OR is Oregon, ME is Maine); if there\'s more than one city with that name and I didn\'t say the state or region, ask which one.',
         'Use weather_forecast (timezone "auto") to check the forecast for the days of the outing. If the dates are more than 16 days away, say there\'s no forecast yet and carry on without it.',
-        'Look up things to do there with duckduckgo_web_search (region "wt-wt", limit 6) and read 1 or 2 itinerary pages with fetch_readable.',
+        'Look up things to do there with duckduckgo_web_search (region "wt-wt", limit 6) and read 1 or 2 itinerary pages with web_read.',
         "Build the itinerary by day, with morning, afternoon and evening, putting outdoor activities in the periods without rain.",
         "Say what to check before going, because opening hours and tickets change, and which sites the suggestions came from.",
       ],

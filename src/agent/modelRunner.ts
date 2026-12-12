@@ -648,6 +648,9 @@ const explained = (history: ChatMessage[]) => history.some(m => m.role === "assi
 
 const needsApproval = (route: Route | undefined) => route?.kind === "mcp" && !route.readOnly;
 
+/** Buscar uma página pede cartão, mas não muda nada: não exige explicação antes nem invalida leituras anteriores. */
+const isChange = (route: Route | undefined) => needsApproval(route) && !(route?.kind === "mcp" && route.asks);
+
 const sameArgs = (text: string) => {
   try {
     return JSON.stringify(JSON.parse(text || "{}"));
@@ -659,12 +662,12 @@ const sameArgs = (text: string) => {
 /** Modelos locais repetem a mesma leitura em laço (o Qwen3.6 chamou pc_overview 7 vezes). */
 function alreadyRead(history: ChatMessage[], call: ToolCall, routes: Map<string, Route>): string | null {
   // Uma prévia gera token novo a cada chamada: repetir a antiga devolveria um token talvez já usado.
-  if (needsApproval(routes.get(call.name)) || previewTools.has(call.name)) return null;
+  if (isChange(routes.get(call.name)) || previewTools.has(call.name)) return null;
   const args = sameArgs(call.arguments);
   const current = history.findLastIndex(m => m.role === "assistant");
   for (const m of history.slice(0, Math.max(current, 0)).toReversed()) {
     const calls = m.role === "assistant" ? (m.tool_calls ?? []) : [];
-    if (calls.some(c => needsApproval(routes.get(c.function.name)))) return null;
+    if (calls.some(c => isChange(routes.get(c.function.name)))) return null;
     const same = calls.find(c => c.function.name === call.name && sameArgs(c.function.arguments) === args);
     if (!same) continue;
     const answer = history.find(h => h.role === "tool" && h.tool_call_id === same.id);
@@ -913,7 +916,7 @@ async function execute(loop: Loop, phase: Extract<Phase, { name: "executing" }>)
   for (const call of phase.calls) {
     const route = phase.tools.routes.get(call.name);
     let result: unknown;
-    if (needsApproval(route) && !explained(loop.history)) {
+    if (isChange(route) && !explained(loop.history)) {
       result = deferChange();
       textOnly = "explainFirst";
     } else if ((previous = alreadyRead(loop.history, call, phase.tools.routes)) !== null) {
@@ -1175,7 +1178,8 @@ async function realMcpTool(control: Control, name: string, args: Record<string, 
   append(runId, { id: stepId, kind: "step", label: argLabel(name, args) ?? route.label, detail: name, status: "running", tool: { name, args, source: "mcp", mcpId: route.mcpId } });
   const t0 = performance.now();
   try {
-    const result = await port().mcpCall(route.mcpId, name, args);
+    const approval = route.readOnly ? undefined : await port().approvalGrant(route.mcpId, name, args);
+    const result = await port().mcpCall(route.mcpId, name, args, approval);
     const decoded = decodeMcpResult(result);
     // Só a IA local roda neste PC: na nuvem, o LM Studio é um programa como outro qualquer.
     const annotate = local && route.mcpId === "pc-doctor" && name === "pc_overview";

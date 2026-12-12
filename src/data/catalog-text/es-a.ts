@@ -140,18 +140,13 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       labels: { duckduckgo_web_search: "Buscando en internet", duckduckgo_news_search: "Buscando noticias" },
     },
     "web-fetch": {
-      name: "Fetch",
-      description: "Trae una página de internet o los subtítulos de un video de YouTube y devuelve el texto.",
-      labels: {
-        fetch_readable: "Leyendo la página",
-        fetch_markdown: "Leyendo la página",
-        fetch_txt: "Leyendo la página",
-        fetch_youtube_transcript: "Buscando los subtítulos del video",
-      },
+      name: "Leer páginas",
+      description: "Abre una página de internet o los subtítulos de un video de YouTube y devuelve el texto, sin ejecutar nada de la página. Antes de cada una, ves la dirección y la permites. Las direcciones de tu red local se rechazan.",
+      labels: { web_read: "Leyendo la página", youtube_transcript: "Buscando los subtítulos del video" },
     },
     "open-meteo": {
-      name: "Open-Meteo",
-      description: "Pronóstico del tiempo, lluvia, calidad del aire y búsqueda de ciudades con Open-Meteo, sin registro.",
+      name: "Pronóstico del tiempo",
+      description: "Pronóstico del tiempo, lluvia, calidad del aire y búsqueda de ciudades con Open-Meteo, sin registro. Solo la ciudad y las coordenadas van a Open-Meteo.",
       labels: { geocoding: "Buscando el lugar", weather_forecast: "Consultando el pronóstico", air_quality: "Consultando la calidad del aire y el sol" },
     },
   },
@@ -240,7 +235,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description: "La IA lee la página y la resume en español sencillo: de qué se trata, los puntos principales y qué hacer con eso.",
       steps: [
         "Si todavía no mandé el enlace, pídemelo.",
-        "Lee la página con fetch_readable. Si viene vacía o sin el texto principal, intenta con fetch_markdown.",
+        "Lee la página con web_read. Si viene vacía o sin el texto principal, intenta con web_read y formato \"bruto\".",
         "Resume en hasta 5 puntos, con una frase final sobre qué hacer. Si la página no abre, dilo y no inventes el contenido.",
       ],
       can: ["Abrir la página por internet"],
@@ -284,7 +279,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "La IA busca en DuckDuckGo, abre las páginas más confiables y responde solo con lo que leyó en ellas, diciendo de qué sitio salió cada dato. Si las fuentes no coinciden o no traen la respuesta, lo dice en vez de adivinar.",
       steps: [
         'Busca mi pregunta con duckduckgo_web_search (region "xl-es", limit 5). Si los resultados no la responden, haz una búsqueda más con otras palabras.',
-        "Abre con fetch_readable las 2 páginas más confiables: sitios oficiales, prensa e instituciones conocidas antes que blogs y foros.",
+        "Abre con web_read las 2 páginas más confiables: sitios oficiales, prensa e instituciones conocidas antes que blogs y foros.",
         "Responde la pregunta en pocas líneas, solo con lo que está en las páginas. Si las fuentes no coinciden o no traen la respuesta, dilo.",
         'Termina con "Dónde lo leí:" y el nombre y la dirección de cada sitio usado.',
       ],
@@ -306,9 +301,9 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description:
         "La IA busca la misma afirmación en medios de prensa y en agencias de verificación, lee lo que encontró y da un veredicto: confirmada, falsa, engañosa o no se pudo confirmar. Que varios sitios repitan lo mismo no cuenta como prueba.",
       steps: [
-        "Si mandé un enlace, lee la página con fetch_readable. Di en una frase qué se está afirmando.",
+        "Si mandé un enlace, lee la página con web_read. Di en una frase qué se está afirmando.",
         'Busca esa afirmación con duckduckgo_news_search y con duckduckgo_web_search (region "xl-es"). Haz también una búsqueda con la palabra "bulo" o "es falso", para encontrar agencias de verificación como Chequeado, Maldita.es, Newtral, Colombiacheck o AFP Factual.',
-        "Lee con fetch_readable hasta 2 resultados que traten directamente el tema.",
+        "Lee con web_read hasta 2 resultados que traten directamente el tema.",
         "Da el veredicto con una de estas palabras: confirmada, falsa, engañosa o no se pudo confirmar. Explica en hasta 3 puntos lo que dicen las fuentes. Si no encuentras una fuente confiable, el veredicto es no se pudo confirmar.",
         "Lista las fuentes por el nombre del sitio y la dirección.",
       ],
@@ -352,8 +347,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description:
         "La IA trae los subtítulos del video y resume los puntos principales en el orden en que aparecen. En videos largos avisa hasta dónde llega el resumen. Solo funciona en videos que tienen subtítulos, aunque sean automáticos.",
       steps: [
-        'Trae los subtítulos del video con fetch_youtube_transcript, primero con lang "es". Si no vienen, intenta con lang "en".',
-        "Si los subtítulos vienen cortados porque el video es largo, trae la continuación con start_index, como máximo 2 veces más.",
+        "Trae los subtítulos del video con youtube_transcript, con idioma \"es\". Si el video no tiene subtítulos en español, vienen los que haya: resúmelos igual en español.",
+        "Si la respuesta trae proximo_inicio, el video es largo: trae la continuación pasando ese valor en inicio, como máximo 2 veces más.",
         "Resume en hasta 6 puntos lo principal, en el orden en que aparece, y termina con una frase sobre para quién vale la pena el video.",
         "Si solo leíste parte de los subtítulos, di hasta dónde llega el resumen. Si el video no tiene subtítulos, dilo y no inventes el contenido.",
       ],
@@ -376,7 +371,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "La IA lee análisis y opiniones de quienes lo compraron y te cuenta para quién sirve, qué tiene de bueno, de qué se queja la gente y cuánto suele costar. No sigue los precios en tiempo real: dice de cuándo es la información que encontró.",
       steps: [
         'Busca el producto con duckduckgo_web_search (region "xl-es", limit 6): una búsqueda con "análisis" o "review" y otra con "problemas" o "defecto".',
-        "Lee con fetch_readable hasta 2 análisis de sitios conocidos.",
+        "Lee con web_read hasta 2 análisis de sitios conocidos.",
         "Responde: para quién vale la pena, 3 puntos fuertes, 3 puntos débiles o quejas que se repiten, y el rango de precio que citan las páginas, diciendo de cuándo es la información.",
         "No inventes precios, calificaciones ni especificaciones. Lo que las páginas no traigan, di que no lo encontraste. Lista los sitios que leíste.",
       ],
@@ -400,8 +395,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       steps: [
         "Si mandé la dirección del sitio, analízala primero con link_inspect, que no contacta al sitio: antigüedad del dominio, letras cambiadas que imitan otra tienda, acortador de enlaces.",
         'Busca la tienda con duckduckgo_web_search (region "xl-es", limit 6): el nombre con "es confiable", con "quejas" o "opiniones" y con "estafa".',
-        "Lee con fetch_readable hasta 2 páginas con opiniones de clientes, de otros sitios que no sean el de la tienda.",
-        "Entrar al sitio de la tienda le avisa a su dueño que alguien lo visitó. Solo si yo quiero y acepto después de que me expliques esto, usa link_visit y lee la página de inicio con fetch_readable para buscar el número de registro o identificación fiscal de la empresa, la dirección y los canales de atención. No llenes ni envíes nada en el sitio.",
+        "Lee con web_read hasta 2 páginas con opiniones de clientes, de otros sitios que no sean el de la tienda.",
+        "Entrar al sitio de la tienda le avisa a su dueño que alguien lo visitó. Solo si yo quiero y acepto después de que me expliques esto, usa link_visit y lee la página de inicio con web_read para buscar el número de registro o identificación fiscal de la empresa, la dirección y los canales de atención. No llenes ni envíes nada en el sitio.",
         "Da el veredicto con una de estas frases: parece confiable, tiene señales de alerta o tiene pinta de estafa. Lista las señales encontradas, como falta de número de registro de la empresa, aceptar solo transferencia bancaria, precio muy por debajo de lo normal, quejas sin respuesta o sitio creado hace poco. Nunca digas que es 100% segura.",
         "Di cómo comprar con menos riesgo y lista los sitios consultados.",
       ],
@@ -424,7 +419,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "La IA busca el mensaje, da preferencia al soporte oficial del fabricante y explica el error en una frase. Después lista los pasos para resolverlo, del más simple al más trabajoso. No te manda a descargar programas de reparación ni a tocar el Registro de Windows.",
       steps: [
         "Busca el mensaje de error entre comillas con duckduckgo_web_search (limit 6). Si sale poco, busca de nuevo sin comillas, junto con el nombre del programa.",
-        "Lee con fetch_readable hasta 2 páginas, prefiriendo el soporte oficial del fabricante.",
+        "Lee con web_read hasta 2 páginas, prefiriendo el soporte oficial del fabricante.",
         "Explica en una frase qué quiere decir el error.",
         "Muestra hasta 5 pasos para resolverlo con show_steps, del más simple y seguro al más trabajoso, con la pregunta \"¿Se resolvió?\". No vuelvas a escribir los pasos en el texto. Si respondo que no se resolvió, sugiere el siguiente camino.",
         "No mandes descargar programas de reparación ni editar el Registro de Windows. Si la solución lo exige o parece arriesgada, di que busque un técnico. Lista los sitios leídos.",
@@ -447,7 +442,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description: "La IA busca recetas que usen principalmente tus ingredientes, muestra tres opciones con el tiempo de preparación y escribe la mejor paso a paso, como está en el sitio de origen.",
       steps: [
         'Busca recetas con mis ingredientes con duckduckgo_web_search (region "xl-es", limit 6).',
-        "Elige 3 recetas distintas entre sí que usen principalmente lo que tengo. Lee con fetch_readable la que parezca mejor.",
+        "Elige 3 recetas distintas entre sí que usen principalmente lo que tengo. Lee con web_read la que parezca mejor.",
         "Muestra las 3 opciones con el tiempo de preparación y lo que falta comprar en cada una. Para la mejor, escribe los ingredientes y la preparación resumida, como está en la página.",
         "No inventes cantidades ni tiempos. Di de qué sitio salió cada receta.",
       ],
@@ -471,7 +466,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       steps: [
         'Busca el lugar con geocoding usando solo el nombre de la ciudad, sin estado, provincia ni país (ej.: name "Córdoba", language "es", count 10, y countryCode con el código del país si dije en qué país es). Si dije el estado o la provincia, elige el resultado cuyo admin1 es ese estado o provincia (NL es Nuevo León, BC es Baja California); si hay más de una ciudad con ese nombre y no dije el estado, pregunta cuál es.',
         'Consulta con weather_forecast (timezone "auto") el pronóstico de los días del paseo. Si las fechas están a más de 16 días, di que todavía no hay pronóstico y sigue sin él.',
-        'Busca qué hacer en el lugar con duckduckgo_web_search (region "xl-es", limit 6) y lee con fetch_readable 1 o 2 páginas de itinerarios.',
+        'Busca qué hacer en el lugar con duckduckgo_web_search (region "xl-es", limit 6) y lee con web_read 1 o 2 páginas de itinerarios.',
         "Arma el itinerario por día, con mañana, tarde y noche, poniendo las actividades al aire libre en los momentos sin lluvia.",
         "Di qué revisar antes de ir, porque los horarios de atención y las entradas cambian, y de qué sitios salieron las sugerencias.",
       ],

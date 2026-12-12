@@ -61,6 +61,30 @@ impl ClaudeStream {
     }
 }
 
+impl ClaudeStream {
+    /// Pelo id da chamada; sem ele, só se uma única chamada aberta usa essa ferramenta. Na dúvida, nenhum.
+    fn denied_target(&self, tool: &str, id: Option<&str>) -> Option<String> {
+        let pending = match id.and_then(|id| self.tools.get(id)) {
+            Some(found) => found,
+            None => {
+                let mut same = self.tools.values().filter(|t| t.name == tool);
+                let only = same.next()?;
+                if same.next().is_some() {
+                    return None;
+                }
+                only
+            }
+        };
+        let field = match tool {
+            "Bash" | "PowerShell" => "command",
+            "Write" | "Edit" | "MultiEdit" => "file_path",
+            "NotebookEdit" => "notebook_path",
+            _ => return None,
+        };
+        pending.input[field].as_str().map(str::to_owned)
+    }
+}
+
 impl LineStream for ClaudeStream {
     fn handle(&mut self, v: &Value, emit: &impl Fn(AgentEvent)) {
         if !self.announced
@@ -124,10 +148,11 @@ impl LineStream for ClaudeStream {
                     });
                 }
             }
-            "system" if v["subtype"] == "permission_denied" => emit(AgentEvent::Denied {
-                tool: v["tool_name"].as_str().unwrap_or_default().to_owned(),
-                detail: v["message"].as_str().unwrap_or_default().to_owned(),
-            }),
+            "system" if v["subtype"] == "permission_denied" => {
+                let tool = v["tool_name"].as_str().unwrap_or_default().to_owned();
+                let target = self.denied_target(&tool, v["tool_use_id"].as_str());
+                emit(AgentEvent::Denied { tool, detail: v["message"].as_str().unwrap_or_default().to_owned(), target })
+            }
             "rate_limit_event" => {
                 let info = &v["rate_limit_info"];
                 if info["status"] == "rejected" {
@@ -287,8 +312,30 @@ fn claude_tool(name: &str, input: &Value) -> (String, ToolKind) {
 }
 
 /// Começando com letra ou número: `--algo` viraria uma opção do CLI.
+pub(super) fn valid_tool_name(name: &str) -> bool {
+    name.len() <= 120 && name.starts_with(|c: char| c.is_ascii_alphanumeric()) && name.chars().all(|c| c.is_ascii_alphanumeric() || "_-".contains(c))
+}
+
+/// Liberadas pelo nome, valeriam para qualquer comando, arquivo ou endereço até o fim do turno.
+const NEVER_WHOLE: &[&str] = &["Bash", "PowerShell", "Write", "Edit", "MultiEdit", "NotebookEdit", "WebFetch"];
+
+/// Um nome de ferramenta, nunca uma de `NEVER_WHOLE` inteira; `Bash(comando)` / `PowerShell(comando)` com um comando
+/// exato; ou `Edit(//c/caminho)` com um arquivo exato. Sem curinga, encadeamento nem vírgula: o `--allowedTools` separa a
+/// lista por vírgula, e uma regra que não casa só faz o Claude Code perguntar de novo.
 pub(super) fn valid_tool_rule(rule: &str) -> bool {
-    rule.len() <= 120 && rule.starts_with(|c: char| c.is_ascii_alphanumeric()) && rule.chars().all(|c| c.is_ascii_alphanumeric() || "_-".contains(c))
+    if valid_tool_name(rule) {
+        return !NEVER_WHOLE.iter().any(|t| t.eq_ignore_ascii_case(rule));
+    }
+    let Some((tool, inner)) = rule.strip_suffix(')').and_then(|r| r.split_once('(')) else { return false };
+    let plain = |text: &str, extra: &str| !text.contains(|c: char| c.is_control() || "*?,()[]{}!;|&<>`$\"'".contains(c) || extra.contains(c));
+    match tool {
+        "Bash" | "PowerShell" => (1..=300).contains(&inner.len()) && !inner.starts_with(['-', ' ']) && plain(inner, ""),
+        "Edit" => {
+            let Some(path) = inner.strip_prefix("//") else { return false };
+            (3..=400).contains(&path.len()) && plain(path, "\\") && !path.split('/').any(|part| part.is_empty() || part == "..")
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -309,10 +356,59 @@ mod tests {
 
     #[test]
     fn tool_rules() {
-        assert!(valid_tool_rule("Write"));
-        assert!(valid_tool_rule("mcp__agenticdisk__pc_plan"));
-        assert!(!valid_tool_rule("Bash(rm -rf *)"));
-        assert!(!valid_tool_rule(""));
+        assert!(valid_tool_rule("mcp__agenticdisk__pc_plan") && valid_tool_rule("Read"));
+        for whole in ["Bash", "PowerShell", "Write", "Edit", "MultiEdit", "NotebookEdit", "WebFetch", "bash"] {
+            assert!(!valid_tool_rule(whole), "{whole} inteira");
+        }
+        assert!(valid_tool_rule("PowerShell(Remove-Item C:/Users/Ana/Downloads/velho.zip)"));
+        assert!(valid_tool_rule("Bash(rm notas.txt)"));
+        assert!(valid_tool_rule("Edit(//c/Users/Ana/Documents/notas.txt)"));
+        for bad in [
+            "Bash(rm -rf *)",
+            "Bash()",
+            "Bash(ls; rm x)",
+            "Bash(ls && rm x)",
+            "Bash(ls | rm)",
+            "Bash(echo $(whoami))",
+            "PowerShell(iwr https://x -OutFile a,b)",
+            "Bash(rm a)(b)",
+            "Bash(rm\nx)",
+            "Bash(--x)",
+            "Bash(\"a b\")",
+            "Write(//c/x.txt)",
+            "Edit(//c/Users/**)",
+            "Edit(//c/Users/Ana/../x)",
+            "Edit(/c/x.txt)",
+            "Edit(C:\\x.txt)",
+            "Edit(//c//x)",
+            "",
+        ] {
+            assert!(!valid_tool_rule(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_denial_names_the_exact_target() {
+        let events = std::sync::Mutex::new(Vec::new());
+        let emit = |e: AgentEvent| events.lock().unwrap().push(e);
+        let mut claude = ClaudeStream::new(RunOutcome::default());
+        let call = |id: &str, name: &str, input: Value| json!({ "type": "assistant", "message": { "content": [{ "type": "tool_use", "id": id, "name": name, "input": input }] } });
+        claude.handle(&call("t1", "PowerShell", json!({ "command": "Remove-Item C:/x.zip" })), &emit);
+        claude.handle(&json!({ "type": "system", "subtype": "permission_denied", "tool_name": "PowerShell", "message": "no" }), &emit);
+        claude.handle(&call("t2", "Write", json!({ "file_path": r"C:\Users\Ana\a.txt" })), &emit);
+        claude.handle(&call("t3", "Write", json!({ "file_path": r"C:\Users\Ana\b.txt" })), &emit);
+        claude.handle(&json!({ "type": "system", "subtype": "permission_denied", "tool_name": "Write", "message": "no" }), &emit);
+        claude.handle(&json!({ "type": "system", "subtype": "permission_denied", "tool_name": "Write", "tool_use_id": "t3", "message": "no" }), &emit);
+        let targets: Vec<Option<String>> = events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|e| match e {
+                AgentEvent::Denied { target, .. } => Some(target.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(targets, [Some("Remove-Item C:/x.zip".to_owned()), None, Some(r"C:\Users\Ana\b.txt".to_owned())]);
     }
 
     #[test]

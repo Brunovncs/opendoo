@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use ts_rs::{Config, TS};
 
-use crate::{agent_install, agents, cloud, hardware, limits, local, mcp, opendoo_mcp, runs, usage};
+use crate::{agent_install, agents, cloud, elevate, hardware, limits, local, mcp, opendoo_mcp, runs, usage};
 
 fn out_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/bindings")
@@ -29,6 +29,7 @@ fn export_types() {
         cloud::CloudModel::export_all,
         cloud::CloudChatRequest::export_all,
         usage::UsageSettings::export_all,
+        elevate::AdminScript::export_all,
         usage::ProblemReport::export_all,
         cloud::PublicPrice::export_all,
         local::Probe::export_all,
@@ -53,6 +54,12 @@ fn export_served_tools() {
     let served: BTreeMap<&str, Vec<&str>> =
         opendoo_mcp::Group::ALL.into_iter().map(|group| (group.as_str(), opendoo_mcp::served(group, false).iter().map(|t| t.name).collect())).collect();
     write_json("served-tools.json", &served);
+}
+
+#[test]
+fn export_npm_packages() {
+    let packages: BTreeMap<&str, &[&str]> = mcp::NPM_PACKAGES.iter().map(|p| (p.package, p.read_only)).collect();
+    write_json("npm-packages.json", &packages);
 }
 
 #[test]

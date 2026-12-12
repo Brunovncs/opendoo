@@ -7,10 +7,11 @@ import { uid } from "@/lib/uid";
 import { canResume, isActive } from "@/state/runMachine";
 import { store } from "@/state/storeRef";
 import type { Run, RunMessage, ToolTrace } from "@/state/types";
-import { mcpCall, type McpCallResult } from "./bridge";
+import type { McpCallResult } from "./bridge";
 import { alive, append, runLoop, runOf, save, update, type Control } from "./control";
 import { friendlyError } from "./errors";
 import { startMcp } from "./mcps";
+import { port } from "./port";
 import { undoMoves } from "./visuals/fromBuiltin";
 import { mcpVisuals } from "./visuals/fromTools";
 
@@ -230,7 +231,7 @@ export async function applyChoice(runId: string, visual: ChoiceVisual, picked: {
     if (visual.source === "agenticdisk") {
       const token = str(record(await step(control, mcpId, "pc_preview", { plan: visual.planId, actions: ids })).token);
       if (!alive(control) || !token) return null;
-      return t().note(labels, clipped(await step(control, mcpId, "pc_apply", { token })));
+      return t().note(labels, clipped(await step(control, mcpId, "pc_apply", { token }, true)));
     }
     switch (visual.kind) {
       case "organize": {
@@ -238,14 +239,14 @@ export async function applyChoice(runId: string, visual: ChoiceVisual, picked: {
         const movimentos = visual.groups
           .flatMap(g => g.items)
           .flatMap(({ id, to, files }) => (to && chosen.has(id) ? (files ?? []).map(arquivo => ({ arquivo, pasta: to })) : []));
-        return t().moveNote(labels, clipped(await step(control, mcpId, "files_move", { movimentos })));
+        return t().moveNote(labels, clipped(await step(control, mcpId, "files_move", { movimentos }, true)));
       }
       case "backup": {
         const dest = visual.destination?.path ?? "";
-        return t().copyNote(labels, dest, clipped(await step(control, mcpId, "files_copy", { arquivos: ids, destino: dest })));
+        return t().copyNote(labels, dest, clipped(await step(control, mcpId, "files_copy", { arquivos: ids, destino: dest }, true)));
       }
       case "recycle":
-        return t().recycleNote(labels, clipped(await step(control, mcpId, "files_to_recycle_bin", { arquivos: ids })));
+        return t().recycleNote(labels, clipped(await step(control, mcpId, "files_to_recycle_bin", { arquivos: ids }, true)));
     }
   });
 }
@@ -254,7 +255,7 @@ export async function undoMove(runId: string, visual: ChoiceVisual, result: Reco
   const movimentos = undoMoves(result);
   if (!movimentos.length) return;
   const mcpId = choiceMcp(visual);
-  await asChoice(runId, mcpId, async control => t().undoNote(clipped(await step(control, mcpId, "files_move", { movimentos }))));
+  await asChoice(runId, mcpId, async control => t().undoNote(clipped(await step(control, mcpId, "files_move", { movimentos }, true))));
 }
 
 async function asChoice(runId: string, mcpId: string, work: (control: Control) => Promise<string | null>): Promise<void> {
@@ -284,7 +285,8 @@ function clipped(result: unknown): string {
   return text.length > MAX_NOTE_RESULT ? `${text.slice(0, MAX_NOTE_RESULT)}...` : text;
 }
 
-async function step(control: Control, mcpId: string, name: string, args: Record<string, unknown>): Promise<unknown> {
+/** `approved`: a pessoa marcou e confirmou este passo no bloco de escolha; o Rust recebe o bilhete dele. */
+async function step(control: Control, mcpId: string, name: string, args: Record<string, unknown>, approved = false): Promise<unknown> {
   const label = mcpById.get(mcpId)?.labels?.[name] ?? name;
   const id = uid("step");
   append(control.runId, { id, kind: "step", label, detail: name, status: "running", tool: { name, args, source: "mcp", mcpId } });
@@ -292,7 +294,7 @@ async function step(control: Control, mcpId: string, name: string, args: Record<
   const trace = (result: unknown): ToolTrace => ({ name, args, source: "mcp", mcpId, result, ms: Math.round(performance.now() - t0) });
   let out: McpCallResult;
   try {
-    out = await mcpCall(mcpId, name, args);
+    out = await port().mcpCall(mcpId, name, args, approved ? await port().approvalGrant(mcpId, name, args) : undefined);
   } catch (error) {
     update(control.runId, id, { type: "stepFailed", tool: trace({ erro: friendlyError(error) }) });
     throw new Recorded(name);

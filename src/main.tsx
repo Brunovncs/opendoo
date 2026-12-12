@@ -14,6 +14,7 @@ import "@fontsource/inter/latin-ext-500.css";
 import "@/components/arc/foundation.css";
 import "./index.css";
 import { desktop } from "./agent/bridge";
+import { openHistory } from "./agent/history";
 import { App } from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LangRoot } from "./i18n/LangRoot";
@@ -21,8 +22,8 @@ import { initLanguage } from "./i18n/language";
 import { DesktopOnly } from "./pages/DesktopOnly";
 import { StoreProvider } from "./state/store";
 
-// O idioma vem antes da primeira tela, para ela não abrir em outro e trocar.
-void initLanguage().then(() =>
+// O idioma vem antes da primeira tela, para ela não abrir em outro e trocar; o histórico, antes da primeira leitura.
+void Promise.all([initLanguage(), desktop ? openHistory() : null]).then(() =>
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <ErrorBoundary>

@@ -33,6 +33,34 @@ describe("integridade do catálogo", () => {
   });
 });
 
+describe("buscar uma URL nunca passa sozinho", () => {
+  it("o que pede um cartão a cada endereço nunca está em readOnly e tem cartão próprio", () => {
+    for (const m of mcps) {
+      for (const name of m.asks ?? []) {
+        expect(m.readOnly ?? [], `${m.id}: ${name}`).not.toContain(name);
+        expect(approvalFor(name, { url: "https://x" }, m.id)?.items, `${m.id}: ${name}`).toEqual([{ label: "https://x" }]);
+      }
+    }
+    const fetch = mcpById.get("web-fetch");
+    expect(fetch?.readOnly).toEqual([]);
+    expect([...(fetch?.asks ?? [])].sort()).toEqual(["web_read", "youtube_transcript"]);
+  });
+});
+
+const npmPackages = Object.values(import.meta.glob<Record<string, string[]>>("../bindings/npm-packages.json", { eager: true, import: "default" }))[0];
+
+describe("contrato catálogo × lista de pacotes do Rust", () => {
+  it("cada MCP do npm está na lista do Rust, com as mesmas leituras", () => {
+    if (!npmPackages) throw new Error("src/bindings/npm-packages.json não existe: rode os testes do Rust para gerar.");
+    for (const m of mcps) {
+      if (m.runtime.kind !== "npm") continue;
+      const reads = npmPackages[m.runtime.package];
+      expect(reads, `${m.id}: ${m.runtime.package} não está em mcp.rs (NPM_PACKAGES)`).toBeDefined();
+      expect([...(m.readOnly ?? [])].sort(), m.id).toEqual([...(reads ?? [])].sort());
+    }
+  });
+});
+
 // Gerado pelo Rust (opendoo_mcp.rs). O glob devolve {} se o arquivo não existe.
 const served = Object.values(import.meta.glob<Record<string, string[]>>("../bindings/served-tools.json", { eager: true, import: "default" }))[0];
 

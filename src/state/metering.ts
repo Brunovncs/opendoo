@@ -40,7 +40,7 @@ const t = texts({
     capReachedDetail: (cap: string) => `You set a cap of ${cap} a month on OpenRouter, and this month's spending has already reached it.`,
     adjustCap: "Adjust cap",
     connectAi: "Connect an AI",
-    connectAiDetail: "Actions need an AI to work.",
+    connectAiDetail: "Actions need an AI to work. Meanwhile, the overview of your PC works without one.",
     stopped: "Stopped: monthly cap reached",
     stoppedDetail: (cap: string, spent: string) =>
       `You set a cap of ${cap} a month on OpenRouter, and this conversation reached it (${spent} spent this month). Nothing else was sent to the model.`,
@@ -73,7 +73,7 @@ const t = texts({
     capReachedDetail: (cap: string) => `Você definiu um teto de ${cap} por mês no OpenRouter, e o gasto deste mês já chegou nele.`,
     adjustCap: "Ajustar teto",
     connectAi: "Conecte uma IA",
-    connectAiDetail: "As ações precisam de uma IA para funcionar.",
+    connectAiDetail: "As ações precisam de uma IA para funcionar. Enquanto isso, o panorama do PC funciona sem IA.",
     stopped: "Parei: teto do mês atingido",
     stoppedDetail: (cap: string, spent: string) =>
       `Você definiu um teto de ${cap} por mês no OpenRouter, e esta conversa chegou nele (${spent} gastos este mês). Nada mais foi pedido ao modelo.`,
@@ -106,7 +106,7 @@ const t = texts({
     capReachedDetail: (cap: string) => `Pusiste un límite de ${cap} por mes en OpenRouter, y el gasto de este mes ya lo alcanzó.`,
     adjustCap: "Ajustar límite",
     connectAi: "Conecta una IA",
-    connectAiDetail: "Las acciones necesitan una IA para funcionar.",
+    connectAiDetail: "Las acciones necesitan una IA para funcionar. Mientras tanto, el panorama de la PC funciona sin IA.",
     stopped: "Me detuve: se alcanzó el límite del mes",
     stoppedDetail: (cap: string, spent: string) =>
       `Pusiste un límite de ${cap} por mes en OpenRouter, y esta conversación lo alcanzó (${spent} gastados este mes). No se le pidió nada más al modelo.`,
@@ -139,7 +139,7 @@ const t = texts({
     capReachedDetail: (cap: string) => `Vous avez fixé un plafond de ${cap} par mois sur OpenRouter, et les dépenses de ce mois l'ont déjà atteint.`,
     adjustCap: "Ajuster le plafond",
     connectAi: "Connectez une IA",
-    connectAiDetail: "Les actions ont besoin d'une IA pour fonctionner.",
+    connectAiDetail: "Les actions ont besoin d'une IA pour fonctionner. En attendant, l'aperçu du PC marche sans IA.",
     stopped: "Arrêté : plafond du mois atteint",
     stoppedDetail: (cap: string, spent: string) =>
       `Vous avez fixé un plafond de ${cap} par mois sur OpenRouter, et cette conversation l'a atteint (${spent} dépensés ce mois-ci). Plus rien n'a été envoyé au modèle.`,
@@ -172,7 +172,7 @@ const t = texts({
     capReachedDetail: (cap: string) => `你在 OpenRouter 上设置了每月 ${cap} 的上限，本月的花费已经达到了。`,
     adjustCap: "调整上限",
     connectAi: "连接一个 AI",
-    connectAiDetail: "操作需要 AI 才能运行。",
+    connectAiDetail: "操作需要 AI 才能运行。在此之前，电脑概况不用 AI 也能看。",
     stopped: "已停止：达到本月上限",
     stoppedDetail: (cap: string, spent: string) => `你在 OpenRouter 上设置了每月 ${cap} 的上限，这个对话达到了上限（本月已花费 ${spent}）。没有再向模型发送任何请求。`,
   },
@@ -204,7 +204,7 @@ const t = texts({
     capReachedDetail: (cap: string) => `OpenRouterで月${cap}の上限を設定していて、今月の支出がすでに達しています。`,
     adjustCap: "上限を調整",
     connectAi: "AIをつなぐ",
-    connectAiDetail: "アクションを動かすにはAIが必要です。",
+    connectAiDetail: "アクションを動かすにはAIが必要です。それまでのあいだも、PCの概要はAIなしで見られます。",
     stopped: "停止：今月の上限に達しました",
     stoppedDetail: (cap: string, spent: string) => `OpenRouterで月${cap}の上限を設定していて、この会話で達しました（今月の支出：${spent}）。モデルにはこれ以上何も送っていません。`,
   },
@@ -312,7 +312,7 @@ export function planWarning(c: Connection): string | null {
 }
 
 function notConnected(): Gate {
-  return blocked(t().connectAi, t().connectAiDetail, "connect", t().connect);
+  return { ok: false, limit: { title: t().connectAi, detail: t().connectAiDetail, cta: "connect", ctaLabel: t().connect, pcNow: true } };
 }
 
 function blocked(title: string, detail: string, cta: Limit["cta"], ctaLabel: string): Gate {

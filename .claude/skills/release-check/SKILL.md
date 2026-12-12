@@ -33,12 +33,13 @@ State the tag and the number of changed files. Route each changed file to a gate
 For each gate, run `git diff <tag>..HEAD -- <paths>`, read the change, and answer **pass**, **risk** (explain) or
 **stop** (fix before tagging).
 
-**A. Saved data (`localStorage`).** Paths: `src/state/persist.ts`, `src/state/storage.ts`, `src/state/storageKeys.ts`,
-`src/state/legacy.ts`, `src/state/types.ts`. Every format an installed app may have saved must still be read
+**A. Saved data (`localStorage` and the history files).** Paths: `src/state/persist.ts`, `src/state/storage.ts`,
+`src/state/storageKeys.ts`, `src/state/legacy.ts`, `src/state/types.ts`, `src/agent/history.ts`,
+`src-tauri/src/history.rs`. Every format an installed app may have saved must still be read
 ([decision 13](../../../docs/decisions.md#13-each-conversation-is-saved-under-its-own-key)): renamed or removed fields
 converted on read, a schema bump with a numbered migration and a test, an unreadable conversation sent to the safety
 copy, not dropped. Stop on any path that can delete saved conversations, favorites or collections. Run
-`npx vitest run src/test/persist.test.ts src/test/legacy.test.ts`.
+`npx vitest run src/test/persist.test.ts src/test/legacy.test.ts src/test/history.test.ts`.
 
 **B. Coming from Doable.** Paths: `src-tauri/src/legacy.rs`, `src/state/legacy.ts`, `src-tauri/windows/installer.nsi`
 (`RemoveLegacyInstall`, `LEGACYNAME`). The migration from the old name

@@ -1,6 +1,10 @@
-import { useMemo, useState } from "react";
-import { Check, Undo } from "@keyline-icons/react";
+import { useEffect, useMemo, useState } from "react";
+import { Check, ShieldCheck, Undo } from "@keyline-icons/react";
+import { adminScriptRead, adminScriptRun } from "@/agent/bridge";
 import { appliedFrom, applyChoice, choiceKind, undoMove, type Applied } from "@/agent/choice";
+import { friendlyError } from "@/agent/errors";
+import type { AdminScript } from "@/bindings/AdminScript";
+import { useDisclosure } from "@/hooks/useDisclosure";
 import { Badge } from "@/components/arc/badge/badge";
 import { Button } from "@/components/arc/button/button";
 import type { ChoiceGroup, ChoiceItem, ChoiceVisual } from "@/data/types";
@@ -40,6 +44,12 @@ const t = texts({
     applied: "Done",
     runScript: (admin: boolean) => `Run this in PowerShell${admin ? " opened as administrator" : ""} to finish:`,
     notChosen: "not checked",
+    lastStep: "One step left, and it needs administrator rights",
+    runAdmin: "Run as administrator",
+    viewScript: "See the script",
+    uacNote: "Windows will ask whether PowerShell can make changes. That's Windows' own prompt; saying no changes nothing. Then the script asks before each step.",
+    opened: "PowerShell opened as administrator. Answer the questions in its window.",
+    refused: "You said no to Windows' prompt. Nothing was changed.",
   },
   "pt-BR": {
     organize: (n: number) => (n === 1 ? "Guardar 1 arquivo na pasta" : `Guardar ${n} arquivos nas pastas`),
@@ -66,6 +76,12 @@ const t = texts({
     applied: "Feito",
     runScript: (admin: boolean) => `Para terminar, rode isto no PowerShell${admin ? " aberto como administrador" : ""}:`,
     notChosen: "não marcado",
+    lastStep: "Falta 1 passo, que precisa de administrador",
+    runAdmin: "Executar como administrador",
+    viewScript: "Ver o script",
+    uacNote: "O Windows vai perguntar se o PowerShell pode fazer alterações. É o aviso do próprio Windows; recusar não muda nada. Depois, o script pergunta antes de cada passo.",
+    opened: "O PowerShell abriu como administrador. Responda às perguntas na janela dele.",
+    refused: "Você recusou o pedido do Windows. Nada foi mudado.",
   },
   es: {
     organize: (n: number) => (n === 1 ? "Guardar 1 archivo en su carpeta" : `Guardar ${n} archivos en sus carpetas`),
@@ -92,6 +108,12 @@ const t = texts({
     applied: "Hecho",
     runScript: (admin: boolean) => `Para terminar, ejecuta esto en PowerShell${admin ? " abierto como administrador" : ""}:`,
     notChosen: "no marcado",
+    lastStep: "Falta 1 paso, que necesita administrador",
+    runAdmin: "Ejecutar como administrador",
+    viewScript: "Ver el script",
+    uacNote: "Windows va a preguntar si PowerShell puede hacer cambios. Es el aviso del propio Windows; si lo rechazas, no cambia nada. Después, el script pregunta antes de cada paso.",
+    opened: "PowerShell se abrió como administrador. Responde las preguntas en su ventana.",
+    refused: "Rechazaste el aviso de Windows. No se cambió nada.",
   },
   fr: {
     organize: (n: number) => (n === 1 ? "Ranger 1 fichier dans son dossier" : `Ranger ${n} fichiers dans leurs dossiers`),
@@ -118,6 +140,12 @@ const t = texts({
     applied: "Fait",
     runScript: (admin: boolean) => `Pour terminer, lancez ceci dans PowerShell${admin ? " ouvert en tant qu'administrateur" : ""} :`,
     notChosen: "non coché",
+    lastStep: "Il reste une étape, qui demande les droits d'administrateur",
+    runAdmin: "Exécuter en tant qu'administrateur",
+    viewScript: "Voir le script",
+    uacNote: "Windows va demander si PowerShell peut faire des modifications. C'est l'avertissement de Windows lui-même ; refuser ne change rien. Ensuite, le script demande avant chaque étape.",
+    opened: "PowerShell s'est ouvert en tant qu'administrateur. Répondez aux questions dans sa fenêtre.",
+    refused: "Vous avez refusé la demande de Windows. Rien n'a été modifié.",
   },
   "zh-CN": {
     organize: (n: number) => `把 ${n} 个文件放进对应文件夹`,
@@ -143,6 +171,12 @@ const t = texts({
     applied: "完成",
     runScript: (admin: boolean) => `最后一步，在${admin ? "以管理员身份打开的 " : " "}PowerShell 中运行：`,
     notChosen: "未勾选",
+    lastStep: "还差最后一步，需要管理员权限",
+    runAdmin: "以管理员身份运行",
+    viewScript: "查看脚本",
+    uacNote: "Windows 会询问是否允许 PowerShell 进行更改。这是 Windows 自己的提示，拒绝的话什么都不会改。之后，脚本在每一步之前都会先问你。",
+    opened: "PowerShell 已以管理员身份打开。请在它的窗口里回答问题。",
+    refused: "你拒绝了 Windows 的请求。什么都没改。",
   },
   ja: {
     organize: (n: number) => `${n}個のファイルをフォルダーに整理`,
@@ -168,6 +202,12 @@ const t = texts({
     applied: "完了",
     runScript: (admin: boolean) => `最後に、${admin ? "管理者として開いた" : ""}PowerShellで次を実行してください：`,
     notChosen: "未選択",
+    lastStep: "残り1ステップです。管理者の権限が必要です",
+    runAdmin: "管理者として実行",
+    viewScript: "スクリプトを見る",
+    uacNote: "PowerShellに変更を許可するかWindowsが確認します。Windows自身の確認で、拒否すれば何も変わりません。そのあと、スクリプトが各ステップの前に確認します。",
+    opened: "PowerShellが管理者として開きました。そのウィンドウで質問に答えてください。",
+    refused: "Windowsの確認を拒否しました。何も変更していません。",
   },
 });
 
@@ -285,15 +325,7 @@ export function ChoiceView({ visual, runId }: { visual: ChoiceVisual; runId: str
               </Button>
             )}
           </div>
-          {script && (
-            <div className={styles.script}>
-              <span className={styles.caption}>{s.runScript(adminInScript)}</span>
-              <div className={styles.command}>
-                <code>{`powershell -ExecutionPolicy Bypass -File "${script}"`}</code>
-                <CopyButton value={`powershell -ExecutionPolicy Bypass -File "${script}"`} iconOnly variant="ghost" />
-              </div>
-            </div>
-          )}
+          {script && <AdminScriptRun path={script} admin={adminInScript} />}
         </div>
       ) : (
         <div className={styles.foot}>
@@ -388,6 +420,66 @@ function Group({ group, tiles, chosen, applied, toggle }: { group: ChoiceGroup; 
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+type RunState = { kind: "idle" } | { kind: "starting" } | { kind: "opened" } | { kind: "refused" } | { kind: "failed"; message: string };
+
+/** O hash lido aqui é o que roda: se o arquivo mudar depois, o Rust recusa. */
+function AdminScriptRun({ path, admin }: { path: string; admin: boolean }) {
+  const [loaded, setLoaded] = useState<AdminScript | null>(null);
+  const [state, setState] = useState<RunState>({ kind: "idle" });
+  const { open, buttonProps, panelProps } = useDisclosure();
+  const s = t();
+  const command = `powershell -ExecutionPolicy Bypass -File "${path}"`;
+
+  useEffect(() => {
+    let live = true;
+    adminScriptRead(path).then(
+      script => live && setLoaded(script),
+      (error: unknown) => live && setState({ kind: "failed", message: friendlyError(error) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [path]);
+
+  const run = () => {
+    if (!loaded) return;
+    pressKeySound();
+    setState({ kind: "starting" });
+    adminScriptRun(path, loaded.sha256).then(
+      () => setState({ kind: "opened" }),
+      (error: unknown) => setState((error as { kind?: string } | null)?.kind === "cancelled" ? { kind: "refused" } : { kind: "failed", message: friendlyError(error) }),
+    );
+  };
+
+  return (
+    <div className={styles.script}>
+      <span className={styles.scriptTitle}>{s.lastStep}</span>
+      <div className={styles.scriptActions}>
+        <Button variant="key" disabled={!loaded || state.kind === "starting"} loading={state.kind === "starting"} onClick={run}>
+          <ShieldCheck size={16} strokeWidth={1.75} aria-hidden="true" />
+          {s.runAdmin}
+        </Button>
+        <Button variant="ghost" disabled={!loaded} {...buttonProps}>
+          {s.viewScript}
+        </Button>
+      </div>
+      <p className={styles.caption} role="status">
+        {state.kind === "opened" ? s.opened : state.kind === "refused" ? s.refused : state.kind === "failed" ? state.message : s.uacNote}
+      </p>
+      {open && loaded && (
+        <div {...panelProps} className={styles.scriptPanel}>
+          <pre className={styles.scriptText}>{loaded.text}</pre>
+          <span className={styles.caption}>{s.runScript(admin)}</span>
+          <div className={styles.command}>
+            <code>{command}</code>
+            <CopyButton value={command} iconOnly variant="ghost" />
+          </div>
+        </div>
       )}
     </div>
   );

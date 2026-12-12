@@ -6,7 +6,7 @@ import type { ChoiceBody, Tone, Visual } from "@/data/types";
 import { isReady, patchLocal } from "./connection";
 import { closeOpenMessages, patchMessage, type MessageEvent } from "./messageMachine";
 import { isActive, nextStatus, sealHistory, type RunEvent } from "./runMachine";
-import { migrate, runKey, savedRunIds, STORAGE_KEY } from "./storage";
+import { historyStore, migrate, runKey, savedRunIds, STORAGE_KEY } from "./storage";
 import type { AgentConnection, AgentRunState, AppState, ApprovalMessage, ByokEstimate, ChatMessage, Connection, CustomCategory, InputMessage, LocalConfig, OpenRouterConfig, Run, RunMessage, RunStats, RunTrust, RunWait, Settings } from "./types";
 
 export { STORAGE_KEY } from "./storage";
@@ -315,7 +315,7 @@ const runStatuses = new Set<unknown>(["running", "waiting", "done", "cancelled",
 export function load(): Loaded {
   let raw: string | null;
   try {
-    raw = localStorage.getItem(STORAGE_KEY);
+    raw = historyStore().getItem(STORAGE_KEY);
   } catch {
     return { state: initialState, damaged: { raw: null, fields: ["armazenamento"] } };
   }
@@ -338,7 +338,7 @@ export function load(): Loaded {
   // Conversas na sua chave que o índice não lista (uma versão anterior gravou por cima) voltam.
   if (Array.isArray(saved.runs)) {
     const listed = new Set(saved.runs.flatMap(r => (isRecord(r) && isString(r.id) ? [r.id] : [])));
-    const orphans = readRuns(savedRunIds(localStorage).filter(id => !listed.has(id)), brokenRuns, fromKeys);
+    const orphans = readRuns(savedRunIds(historyStore()).filter(id => !listed.has(id)), brokenRuns, fromKeys);
     if (orphans.length) saved = { ...saved, runs: [...saved.runs, ...orphans].sort((a, b) => startedAt(b) - startedAt(a)).slice(0, 50) };
   }
   if (Object.keys(brokenRuns).length) fields.push("runs");
@@ -444,7 +444,7 @@ const startedAt = (run: unknown) => (isRecord(run) && typeof run.startedAt === "
 
 function readRuns(ids: unknown[], broken: Record<string, string>, texts: Record<string, string>): unknown[] {
   return ids.filter(isString).flatMap(id => {
-    const text = localStorage.getItem(runKey(id));
+    const text = historyStore().getItem(runKey(id));
     if (text === null) return [];
     try {
       const run: unknown = JSON.parse(text);

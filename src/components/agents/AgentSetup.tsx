@@ -62,6 +62,8 @@ const t = texts({
     copyCommand: "Copy command",
     installPage: "Install page",
     alreadyInstalled: "I've installed it",
+    installFrom: (from: string) => `Install ${from}`,
+    noChecksum: (name: string) => `${name} doesn't publish a code to check the download, so OpenDoo doesn't download it for you. Install it from the website and come back: OpenDoo finds the program on its own.`,
     installedByDoable: "installed by OpenDoo",
     installedByYou: "installed by you",
     failed: "That didn't work",
@@ -107,6 +109,8 @@ const t = texts({
     copyCommand: "Copiar comando",
     installPage: "Página de instalação",
     alreadyInstalled: "Já instalei",
+    installFrom: (from: string) => `Instalar ${from}`,
+    noChecksum: (name: string) => `${name} não publica um código para conferir o download, então o OpenDoo não baixa por você. Instale pelo site e volte aqui: o OpenDoo encontra o programa sozinho.`,
     installedByDoable: "instalado pelo OpenDoo",
     installedByYou: "instalado por você",
     failed: "Não deu certo",
@@ -152,6 +156,8 @@ const t = texts({
     copyCommand: "Copiar comando",
     installPage: "Página de instalación",
     alreadyInstalled: "Ya lo instalé",
+    installFrom: (from: string) => `Instalar ${from}`,
+    noChecksum: (name: string) => `${name} no publica un código para comprobar la descarga, así que OpenDoo no la descarga por ti. Instálalo desde el sitio y vuelve aquí: OpenDoo encuentra el programa solo.`,
     installedByDoable: "instalado por OpenDoo",
     installedByYou: "instalado por ti",
     failed: "No funcionó",
@@ -197,6 +203,8 @@ const t = texts({
     copyCommand: "Copier la commande",
     installPage: "Page d'installation",
     alreadyInstalled: "Je l'ai installé",
+    installFrom: (from: string) => `Installer ${from}`,
+    noChecksum: (name: string) => `${name} ne publie pas de code pour vérifier le téléchargement, donc OpenDoo ne le télécharge pas pour vous. Installez-le depuis le site et revenez ici : OpenDoo trouve le programme tout seul.`,
     installedByDoable: "installé par OpenDoo",
     installedByYou: "installé par vous",
     failed: "Ça n'a pas marché",
@@ -242,6 +250,8 @@ const t = texts({
     copyCommand: "复制命令",
     installPage: "安装页面",
     alreadyInstalled: "我已安装",
+    installFrom: (from: string) => `${from}安装`,
+    noChecksum: (name: string) => `${name} 没有公布用于核对下载的校验码，所以 OpenDoo 不会替你下载。请从官网安装后回到这里：OpenDoo 会自动找到这个程序。`,
     installedByDoable: "由 OpenDoo 安装",
     installedByYou: "由你安装",
     failed: "没有成功",
@@ -287,6 +297,8 @@ const t = texts({
     copyCommand: "コマンドをコピー",
     installPage: "インストールページ",
     alreadyInstalled: "インストールしました",
+    installFrom: (from: string) => `${from}インストール`,
+    noChecksum: (name: string) => `${name} はダウンロードを確認するためのコードを公開していないため、OpenDoo は代わりにダウンロードしません。サイトからインストールしてここに戻ってください。OpenDoo が自動でプログラムを見つけます。`,
     installedByDoable: "OpenDooがインストール",
     installedByYou: "自分でインストール",
     failed: "うまくいきませんでした",
@@ -577,7 +589,7 @@ function AgentConnect({ agent, free, onDone }: { agent: AgentInfo; free: boolean
       )}
 
       {agent.notice && status?.plan !== "api" && (
-        <Alert tone="warning" title={agent.notice.title}>
+        <Alert tone="info" title={agent.notice.title}>
           {agent.notice.text}
         </Alert>
       )}
@@ -733,15 +745,30 @@ function SignIn({
 
 function InstallChoice({ agent, checking, onInstall, onRefresh }: { agent: AgentInfo; checking: boolean; onInstall: () => void; onRefresh: () => void }) {
   const s = t();
+  // Sem hash para conferir, o Rust não baixa (decisão 35): o caminho que funciona é o site do fabricante.
+  const bySite = !agent.download.checked;
   return (
     <div className={styles.install}>
       <div className={setup.actions}>
-        <Button onClick={onInstall}>
-          <Download size={16} strokeWidth={1.75} aria-hidden="true" />
-          {s.prepare}
-        </Button>
+        {bySite ? (
+          <>
+            <Button onClick={() => openLink(agent.install.page)}>
+              <SquareArrowOutUpRight size={16} strokeWidth={1.75} aria-hidden="true" />
+              {s.installFrom(agent.download.from)}
+            </Button>
+            <Button variant="ghost" size="sm" loading={checking} onClick={onRefresh}>
+              <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
+              {s.alreadyInstalled}
+            </Button>
+          </>
+        ) : (
+          <Button onClick={onInstall}>
+            <Download size={16} strokeWidth={1.75} aria-hidden="true" />
+            {s.prepare}
+          </Button>
+        )}
       </div>
-      <p className={styles.fine}>{s.downloads(agent.program, agent.by, Boolean(agent.signIn))}</p>
+      <p className={styles.fine}>{bySite ? s.noChecksum(agent.name) : s.downloads(agent.program, agent.by, Boolean(agent.signIn))}</p>
       <TechDetails label={s.installYourself}>
         {agent.install.command && (
           <div className={styles.command}>

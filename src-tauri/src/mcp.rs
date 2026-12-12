@@ -32,6 +32,8 @@ struct Server {
 struct Running {
     server: Arc<Server>,
     info: StartInfo,
+    /// O que roda sem bilhete: as leituras do grupo embutido ou de `NPM_PACKAGES`, nunca o que o servidor anuncia.
+    reads: Vec<&'static str>,
 }
 
 #[derive(Default)]
@@ -41,6 +43,7 @@ pub struct McpHub {
     starting: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// Uma partida que termina depois de um `mcp_stop` vê o número mudar e fecha o processo.
     stops: Mutex<HashMap<String, u64>>,
+    grants: crate::approval::Grants,
 }
 
 #[derive(Debug, Deserialize)]
@@ -82,6 +85,16 @@ impl McpSpec {
         let launch = match (self.package.as_deref(), self.builtin.as_deref()) {
             (Some(package), None) if valid_package(package) => {
                 let id = &self.id;
+                if npm_package(package).is_none() {
+                    return Err(tr!(
+                        format!("The tool {id} isn't in OpenDoo's catalog: {package}"),
+                        format!("A ferramenta {id} não está no catálogo do OpenDoo: {package}"),
+                        format!("La herramienta {id} no está en el catálogo de OpenDoo: {package}"),
+                        format!("L'outil {id} n'est pas dans le catalogue d'OpenDoo : {package}"),
+                        format!("工具 {id} 不在 OpenDoo 的目录中：{package}"),
+                        format!("ツール {id} は OpenDoo のカタログにありません：{package}")
+                    ));
+                }
                 let node = self.node.ok_or_else(|| {
                     tr!(
                         format!("The tool {id} doesn't say which Node.js it needs."),
@@ -155,20 +168,63 @@ fn no_exe(e: std::io::Error) -> String {
 const ALLOWED_ENV: &[&str] =
     &["AGENTICDISK_HOME", "DDG_MAX_RESULTS", "DDG_MAX_SNIPPET_LENGTH", "DDG_OUTPUT_FORMAT", "RATE_LIMIT_PER_SECOND", "LOG_LEVEL", "DEFAULT_LIMIT"];
 
-/// `--npx --node <pasta> -y <pacote> ...`, para os agentes: o npx do Node do OpenDoo, num job que leva junto o que ele abrir.
-/// Não por `cmd /c npx`: o cmd interpretaria `&`, `%` e `^` dos caminhos ("Empresa & Cia").
+/// Um pacote do npm que o OpenDoo abre, na versão revisada, e as ferramentas dele que só leem.
+pub struct NpmPackage {
+    pub package: &'static str,
+    pub read_only: &'static [&'static str],
+}
+
+const FILESYSTEM_READ_ONLY: &[&str] = &[
+    "list_allowed_directories",
+    "list_directory",
+    "list_directory_with_sizes",
+    "directory_tree",
+    "search_files",
+    "get_file_info",
+    "read_file",
+    "read_text_file",
+    "read_media_file",
+    "read_multiple_files",
+];
+
+/// Só estes abrem, nem que o webview peça outro. O catálogo (`src/data/catalog.ts`) repete os pacotes e as leituras;
+/// o teste de contrato confere com `src/bindings/npm-packages.json`.
+pub const NPM_PACKAGES: &[NpmPackage] = &[
+    NpmPackage {
+        package: "agenticdisk@0.1.1",
+        read_only: &["pc_goals", "pc_overview", "pc_plan", "pc_preview", "pc_inspect", "pc_disk", "pc_explain", "pc_history", "pc_clean_preview", "pc_rules"],
+    },
+    NpmPackage { package: "@modelcontextprotocol/server-filesystem@2.2.0", read_only: FILESYSTEM_READ_ONLY },
+    NpmPackage { package: "@ericthered926/duckduckgo-mcp-server@0.6.0", read_only: &["duckduckgo_web_search", "duckduckgo_news_search"] },
+];
+
+/// Contatam um endereço que a IA escolhe: nunca passam sem um cartão com o endereço, nem liberadas no turno aprovado.
+pub const ALWAYS_ASK: &[&str] = &["web_read", "youtube_transcript", "link_visit"];
+
+pub fn npm_package(package: &str) -> Option<&'static NpmPackage> {
+    NPM_PACKAGES.iter().find(|p| p.package == package)
+}
+
+/// `--npx [--read-only] --node <pasta> -y <pacote> ...`, para os agentes: o npx do Node do OpenDoo, num job que leva
+/// junto o que ele abrir. Não por `cmd /c npx`: o cmd interpretaria `&`, `%` e `^` dos caminhos ("Empresa & Cia").
+/// Com `--read-only`, o agente só vê e só chama as ferramentas de leitura do pacote.
 pub fn run_npx(args: &[String]) -> i32 {
-    let node = match args {
-        [flag, dir, y, package, ..] if flag == "--node" && y == "-y" && valid_package(package) => Node::at(Path::new(dir).join("node.exe")),
+    let (read_only, args) = match args.split_first() {
+        Some((flag, rest)) if flag == "--read-only" => (true, rest),
+        _ => (false, args),
+    };
+    let found = match args {
+        [flag, dir, y, package, ..] if flag == "--node" && y == "-y" => npm_package(package).zip(node_runtime::verified_at(Path::new(dir))),
         _ => None,
     };
-    let Some(node) = node else {
+    let Some((package, node)) = found else {
         eprintln!("Pedido inválido para o npx.");
         return 2;
     };
     let mut cmd = std::process::Command::new(&node.exe);
     cmd.arg(&node.npx_cli).args(&args[2..]).env("PATH", node.path_env());
-    process::run_attached(cmd).unwrap_or_else(|e| {
+    let ran = if read_only { crate::npx_filter::run(cmd, package.read_only) } else { process::run_attached(cmd) };
+    ran.unwrap_or_else(|e| {
         eprintln!("Não consegui rodar o npx: {e}");
         1
     })
@@ -213,10 +269,11 @@ pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 40 && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
+/// Sempre `nome@x.y.z`: sem versão, o npx pegaria a mais nova publicada.
 pub fn valid_package(p: &str) -> bool {
     let (body, version) = match p.rfind('@') {
-        Some(i) if i > 0 => (&p[..i], Some(&p[i + 1..])),
-        _ => (p, None),
+        Some(i) if i > 0 => (&p[..i], &p[i + 1..]),
+        _ => return false,
     };
     let part = |s: &str| {
         !s.is_empty()
@@ -228,7 +285,18 @@ pub fn valid_package(p: &str) -> bool {
         Some(scoped) => scoped.split_once('/').is_some_and(|(scope, name)| part(scope) && part(name)),
         None => part(body),
     };
-    body_ok && version.is_none_or(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c)))
+    body_ok && exact_version(version)
+}
+
+fn exact_version(v: &str) -> bool {
+    let (core, pre) = match v.split_once('-') {
+        Some((core, pre)) => (core, Some(pre)),
+        None => (v, None),
+    };
+    let numbers: Vec<&str> = core.split('.').collect();
+    numbers.len() == 3
+        && numbers.iter().all(|n| !n.is_empty() && n.len() <= 9 && n.chars().all(|c| c.is_ascii_digit()))
+        && pre.is_none_or(|p| !p.is_empty() && p.len() <= 40 && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '.'))
 }
 
 pub fn valid_arg(a: &str) -> bool {
@@ -401,9 +469,11 @@ fn remove_broken_npx(npx: &Path) {
 }
 
 /// `prefer_offline`: as versões são fixas, então o pacote do cache serve sem perguntar ao registro antes de abrir.
-pub fn npm_env(cache: &Path) -> [(&'static str, String); 6] {
+/// `ignore_scripts`: nenhum `postinstall` de uma dependência roda ao instalar.
+pub fn npm_env(cache: &Path) -> [(&'static str, String); 7] {
     [
         ("npm_config_cache", cache.display().to_string()),
+        ("npm_config_ignore_scripts", "true".into()),
         ("npm_config_prefer_offline", "true".into()),
         ("npm_config_update_notifier", "false".into()),
         ("npm_config_fund", "false".into()),
@@ -530,7 +600,9 @@ async fn start(app: &AppHandle, hub: &McpHub, spec: &McpSpec) -> Result<StartInf
     let generation = hub.generation(&spec.id);
     // O tempo conta do processo para a frente: um download do Node.js, na primeira vez, tem o próprio passo.
     let started;
-    let (server, installed) = match spec.launch()? {
+    let launch = spec.launch()?;
+    let reads = reads_of(&launch);
+    let (server, installed) = match launch {
         Launch::Package { package, node } => {
             let node = package_node(app, node).await.map_err(|e| Failure::new(e, FailCause::NodeMissing))?;
             started = Instant::now();
@@ -565,7 +637,7 @@ async fn start(app: &AppHandle, hub: &McpHub, spec: &McpSpec) -> Result<StartInf
         ms: started.elapsed().as_millis() as u64,
         first_run: installed.is_some_and(|(_, _, first_run)| first_run),
     };
-    if !hub.keep(&spec.id, generation, Running { server, info: info.clone() }).await {
+    if !hub.keep(&spec.id, generation, Running { server, info: info.clone(), reads }).await {
         return Err(tr!(
             "The tool was closed while it was starting.",
             "A ferramenta foi fechada enquanto iniciava.",
@@ -579,17 +651,58 @@ async fn start(app: &AppHandle, hub: &McpHub, spec: &McpSpec) -> Result<StartInf
     Ok(info)
 }
 
-#[tauri::command]
-pub async fn mcp_call(hub: State<'_, McpHub>, id: String, name: String, arguments: Value) -> Result<Value, String> {
-    let server = hub.servers.lock().await.get(&id).map(|running| running.server.clone()).ok_or(tr!(
+fn reads_of(launch: &Launch<'_>) -> Vec<&'static str> {
+    match launch {
+        Launch::Builtin { group } => crate::opendoo_mcp::read_only_tools(*group),
+        Launch::Package { package, .. } => npm_package(package).map(|p| p.read_only.to_vec()).unwrap_or_default(),
+    }
+}
+
+fn not_open() -> String {
+    tr!(
         "This tool isn't open.",
         "Esta ferramenta não está aberta.",
         "Esta herramienta no está abierta.",
         "Cet outil n'est pas ouvert.",
         "这个工具没有打开。",
         "このツールは開いていません。"
-    ))?;
-    let arguments = if arguments.is_object() { arguments } else { json!({}) };
+    )
+    .into()
+}
+
+fn object_or_empty(arguments: Value) -> Value {
+    if arguments.is_object() { arguments } else { json!({}) }
+}
+
+impl McpHub {
+    async fn grant(&self, id: &str, name: &str, arguments: &Value) -> Result<String, String> {
+        if !self.servers.lock().await.contains_key(id) {
+            return Err(not_open());
+        }
+        self.grants.issue(crate::approval::key(id, name, arguments), Instant::now())
+    }
+
+    /// Uma leitura passa; o resto só com o bilhete desta chamada, que sai gasto.
+    async fn authorized(&self, id: &str, name: &str, arguments: &Value, approval: Option<&str>) -> Result<Arc<Server>, String> {
+        let (server, read) = self.servers.lock().await.get(id).map(|r| (r.server.clone(), r.reads.contains(&name))).ok_or_else(not_open)?;
+        if read || self.grants.take(approval.unwrap_or_default(), &crate::approval::key(id, name, arguments), Instant::now()) {
+            Ok(server)
+        } else {
+            Err(crate::approval::not_approved())
+        }
+    }
+}
+
+/// O bilhete de uma chamada que a pessoa permitiu; `mcp_call` o confere e gasta.
+#[tauri::command]
+pub async fn approval_grant(hub: State<'_, McpHub>, id: String, name: String, arguments: Value) -> Result<String, String> {
+    hub.grant(&id, &name, &object_or_empty(arguments)).await
+}
+
+#[tauri::command]
+pub async fn mcp_call(hub: State<'_, McpHub>, id: String, name: String, arguments: Value, approval: Option<String>) -> Result<Value, String> {
+    let arguments = object_or_empty(arguments);
+    let server = hub.authorized(&id, &name, &arguments, approval.as_deref()).await?;
     let result = server.request("tools/call", json!({ "name": name, "arguments": arguments }), Duration::from_secs(300)).await?;
     Ok(crate::limits::cap_tool_result(redact_tool_error(result)))
 }
@@ -672,7 +785,7 @@ rl.on("line", line => {
         let _ = std::fs::remove_file(script);
 
         let hub = McpHub::default();
-        let running = || Running { server: server.clone(), info: StartInfo::default() };
+        let running = || Running { server: server.clone(), info: StartInfo::default(), reads: vec![] };
         let generation = hub.generation("x");
         hub.stop("x").await;
         assert!(!hub.keep("x", generation, running()).await);
@@ -682,20 +795,87 @@ rl.on("line", line => {
         assert!(hub.servers.lock().await.is_empty());
     }
 
+    #[tokio::test]
+    async fn only_reads_run_without_a_grant() {
+        let hub = McpHub::default();
+        let mut cmd = Command::new("cmd");
+        cmd.args(["/c", "exit"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let server = Server::attach(Tree::spawn(&mut cmd).unwrap()).unwrap();
+        let reads = reads_of(&Launch::Builtin { group: Group::Files });
+        assert!(reads.contains(&"files_scan") && !reads.contains(&"files_to_recycle_bin"));
+        assert!(hub.keep("file-scout", hub.generation("file-scout"), Running { server, info: StartInfo::default(), reads }).await);
+
+        let args = json!({ "arquivos": ["~/a.txt"] });
+        assert!(hub.authorized("file-scout", "files_scan", &json!({}), None).await.is_ok());
+        assert!(hub.authorized("file-scout", "files_to_recycle_bin", &args, None).await.is_err());
+        assert!(hub.authorized("file-scout", "ferramenta_nova", &json!({}), None).await.is_err(), "o que não está na lista pede bilhete");
+
+        let token = hub.grant("file-scout", "files_to_recycle_bin", &args).await.unwrap();
+        let other = json!({ "arquivos": ["~/b.txt"] });
+        assert!(hub.authorized("file-scout", "files_to_recycle_bin", &other, Some(&token)).await.is_err(), "outro arquivo");
+        let token = hub.grant("file-scout", "files_to_recycle_bin", &args).await.unwrap();
+        assert!(hub.authorized("file-scout", "files_copy", &args, Some(&token)).await.is_err(), "outra ferramenta");
+        let token = hub.grant("file-scout", "files_to_recycle_bin", &args).await.unwrap();
+        assert!(hub.authorized("pc-doctor", "files_to_recycle_bin", &args, Some(&token)).await.is_err(), "servidor fechado");
+        assert!(hub.authorized("file-scout", "files_to_recycle_bin", &args, Some(&token)).await.is_ok());
+        assert!(hub.authorized("file-scout", "files_to_recycle_bin", &args, Some(&token)).await.is_err(), "o bilhete vale uma vez");
+        assert!(hub.grant("pc-doctor", "x", &json!({})).await.is_err(), "nada de bilhete para um servidor fechado");
+
+        let fetch = reads_of(&Launch::Builtin { group: Group::Web });
+        assert!(fetch.is_empty(), "ler uma página sempre pede bilhete");
+        let npm = reads_of(&Launch::Package { package: "agenticdisk@0.1.1", node: 22 });
+        assert!(npm.contains(&"pc_preview") && !npm.contains(&"pc_apply"));
+        assert!(reads_of(&Launch::Package { package: "left-pad@1.3.0", node: 22 }).is_empty());
+        hub.stop("file-scout").await;
+    }
+
     #[test]
     fn package_names() {
-        for ok in [
-            "agenticdisk",
-            "@modelcontextprotocol/server-filesystem",
-            "mcp-fetch-server@1.1.2",
-            "open-meteo-mcp-server",
-            "@ericthered926/duckduckgo-mcp-server@0.6.0",
-        ] {
+        for ok in ["agenticdisk@0.1.1", "@modelcontextprotocol/server-filesystem@2.2.0", "mcp-fetch-server@1.1.2", "x@1.2.3-beta.1"] {
             assert!(valid_package(ok), "{ok}");
         }
-        for bad in ["", "Agentic", "foo bar", "foo&calc", "@scope", "@/x", "../x", "x@", "x@1;rm"] {
+        for bad in [
+            "",
+            "agenticdisk",
+            "@modelcontextprotocol/server-filesystem",
+            "x@latest",
+            "x@^1.2.3",
+            "x@~1.2.3",
+            "x@1.2",
+            "x@1.2.x",
+            "x@>=1.0.0",
+            "Agentic@1.0.0",
+            "foo bar@1.0.0",
+            "foo&calc@1.0.0",
+            "@scope@1.0.0",
+            "@/x@1.0.0",
+            "../x@1.0.0",
+            "x@",
+            "x@1;rm",
+            "x@1.0.0-",
+        ] {
             assert!(!valid_package(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn only_catalog_packages_open() {
+        for p in NPM_PACKAGES {
+            assert!(valid_package(p.package), "{}", p.package);
+            let ok = spec(json!({ "id": "x", "package": p.package, "node": 18 }));
+            assert!(ok.launch().is_ok(), "{}", p.package);
+        }
+        for bad in ["agenticdisk@0.1.2", "left-pad@1.3.0", "mcp-fetch-server@1.1.2"] {
+            let err = spec(json!({ "id": "x", "package": bad, "node": 18 })).launch().unwrap_err();
+            assert!(err.contains(bad), "{err}");
+        }
+        assert!(npm_package("mcp-fetch-server@1.1.2").is_none(), "ler páginas é do OpenDoo (opendoo --mcp web), não de um pacote npm");
+    }
+
+    #[test]
+    fn npm_never_runs_install_scripts() {
+        let env = npm_env(Path::new("C:/cache"));
+        assert!(env.contains(&("npm_config_ignore_scripts", "true".to_owned())));
     }
 
     fn spec(value: Value) -> McpSpec {
@@ -707,19 +887,20 @@ rl.on("line", line => {
         assert_eq!(spec(json!({ "id": "pc", "builtin": "pc" })).launch(), Ok(Launch::Builtin { group: Group::Pc }));
         assert_eq!(spec(json!({ "id": "arquivos", "builtin": "files", "args": ["--read-only"] })).launch(), Ok(Launch::Builtin { group: Group::Files }));
         assert_eq!(
-            spec(json!({ "id": "agenticdisk", "package": "agenticdisk@1.2.0", "node": 18, "args": ["mcp"] })).launch(),
-            Ok(Launch::Package { package: "agenticdisk@1.2.0", node: 18 })
+            spec(json!({ "id": "agenticdisk", "package": "agenticdisk@0.1.1", "node": 18, "args": ["mcp"] })).launch(),
+            Ok(Launch::Package { package: "agenticdisk@0.1.1", node: 18 })
         );
         for bad in [
             json!({ "id": "x" }),
-            json!({ "id": "x", "builtin": "pc", "package": "agenticdisk", "node": 18 }),
+            json!({ "id": "x", "builtin": "pc", "package": "agenticdisk@0.1.1", "node": 18 }),
             json!({ "id": "x", "builtin": "shell" }),
             json!({ "id": "x", "builtin": "pc", "args": ["--outra-coisa"] }),
             json!({ "id": "x", "builtin": "pc", "env": { "path": "x" } }),
             json!({ "id": "X Y", "builtin": "pc" }),
-            json!({ "id": "x", "package": "agenticdisk" }),
+            json!({ "id": "x", "package": "agenticdisk@0.1.1" }),
+            json!({ "id": "x", "package": "agenticdisk", "node": 18 }),
             json!({ "id": "x", "package": "foo&calc", "node": 18 }),
-            json!({ "id": "x", "package": "agenticdisk", "node": 18, "args": ["a b"] }),
+            json!({ "id": "x", "package": "agenticdisk@0.1.1", "node": 18, "args": ["a b"] }),
         ] {
             assert!(spec(bad.clone()).launch().is_err(), "{bad}");
         }
@@ -751,10 +932,10 @@ rl.on("line", line => {
             "OUTRA",
         ] {
             assert!(!valid_env_key(bad), "{bad}");
-            let err = spec(json!({ "id": "x", "package": "agenticdisk", "node": 18, "env": HashMap::from([(bad, "x")]) })).launch().unwrap_err();
+            let err = spec(json!({ "id": "x", "package": "agenticdisk@0.1.1", "node": 18, "env": HashMap::from([(bad, "x")]) })).launch().unwrap_err();
             assert!(err.contains(bad), "{err}");
         }
-        assert!(spec(json!({ "id": "x", "package": "agenticdisk", "node": 18, "env": { "AGENTICDISK_HOME": "{data}" } })).launch().is_ok());
+        assert!(spec(json!({ "id": "x", "package": "agenticdisk@0.1.1", "node": 18, "env": { "AGENTICDISK_HOME": "{data}" } })).launch().is_ok());
     }
 
     #[test]
@@ -786,15 +967,17 @@ rl.on("line", line => {
         std::fs::write(dir.join("node_modules/npm/bin/npx-cli.js"), b"").unwrap();
         let shown = dir.display().to_string();
         let ask = |parts: &[&str]| run_npx(&parts.iter().map(|p| (*p).to_owned()).collect::<Vec<_>>());
-        assert_eq!(ask(&["-y", "agenticdisk"]), 2, "sem o Node do OpenDoo");
-        assert_eq!(ask(&["--node", "C:/nada", "-y", "agenticdisk"]), 2);
+        assert_eq!(ask(&["-y", "agenticdisk@0.1.1"]), 2, "sem o Node do OpenDoo");
+        assert_eq!(ask(&["--node", "C:/nada", "-y", "agenticdisk@0.1.1"]), 2);
+        assert_eq!(ask(&["--node", &shown, "-y", "agenticdisk@0.1.1"]), 2, "uma pasta qualquer com node.exe");
+        assert_eq!(ask(&["--read-only", "--node", &shown, "-y", "agenticdisk@0.1.1"]), 2);
         assert_eq!(ask(&["--node", &shown, "-y", "foo&calc"]), 2);
-        assert_eq!(ask(&["--node", &shown, "agenticdisk"]), 2);
+        assert_eq!(ask(&["--node", &shown, "agenticdisk@0.1.1"]), 2);
 
         let node = Node::at(dir.join("node.exe")).unwrap();
-        let (program, args) = npx_command(&node, "agenticdisk@1.2.0", ["mcp".to_owned()]).unwrap();
+        let (program, args) = npx_command(&node, "agenticdisk@0.1.1", ["mcp".to_owned()]).unwrap();
         assert!(program.ends_with(".exe") || !cfg!(windows), "{program}");
-        assert_eq!(args, ["--npx", "--node", &shown, "-y", "agenticdisk@1.2.0", "mcp"]);
+        assert_eq!(args, ["--npx", "--node", &shown, "-y", "agenticdisk@0.1.1", "mcp"]);
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -40,6 +40,8 @@ const t = texts({
     reminderSame: "create reminders",
     visitTitle: "Visit the link's website",
     visitDetail: "OpenDoo will contact this address to look at the site. Nothing is downloaded or installed, but the site may record that the link was opened.",
+    fetchTitle: "Open this page for the AI?",
+    fetchDetail: "The AI wants to read this address. The site receives the full address, including anything written after the ? sign. If it has something you didn't type or don't recognize, don't allow it.",
     moveTitle: (name: string) => `Move ${name}`,
     moveDetail: (from: string, to: string) => `From ${from} to ${to}.`,
     moveSame: "move files",
@@ -82,6 +84,8 @@ const t = texts({
     reminderSame: "criar lembretes",
     visitTitle: "Acessar o site do link",
     visitDetail: "O OpenDoo vai contatar este endereço para ver o site. Nada é baixado nem instalado, mas o site pode registrar que o link foi aberto.",
+    fetchTitle: "Abrir esta página para a IA?",
+    fetchDetail: "A IA quer ler este endereço. O site recebe o endereço inteiro, inclusive o que vem depois do sinal ?. Se ele tiver algo que você não digitou ou não reconhece, não permita.",
     moveTitle: (name: string) => `Mover ${name}`,
     moveDetail: (from: string, to: string) => `De ${from} para ${to}.`,
     moveSame: "mover arquivos",
@@ -124,6 +128,8 @@ const t = texts({
     reminderSame: "crear recordatorios",
     visitTitle: "Entrar al sitio del enlace",
     visitDetail: "OpenDoo va a contactar esta dirección para ver el sitio. No se descarga ni se instala nada, pero el sitio puede registrar que se abrió el enlace.",
+    fetchTitle: "¿Abrir esta página para la IA?",
+    fetchDetail: "La IA quiere leer esta dirección. El sitio recibe la dirección completa, incluido lo que va después del signo ?. Si tiene algo que no escribiste o no reconoces, no lo permitas.",
     moveTitle: (name: string) => `Mover ${name}`,
     moveDetail: (from: string, to: string) => `De ${from} a ${to}.`,
     moveSame: "mover archivos",
@@ -166,6 +172,8 @@ const t = texts({
     reminderSame: "créer des rappels",
     visitTitle: "Visiter le site du lien",
     visitDetail: "OpenDoo va contacter cette adresse pour regarder le site. Rien n'est téléchargé ni installé, mais le site peut enregistrer que le lien a été ouvert.",
+    fetchTitle: "Ouvrir cette page pour l'IA ?",
+    fetchDetail: "L'IA veut lire cette adresse. Le site reçoit l'adresse entière, y compris ce qui suit le signe ?. Si elle contient quelque chose que vous n'avez pas tapé ou ne reconnaissez pas, ne l'autorisez pas.",
     moveTitle: (name: string) => `Déplacer ${name}`,
     moveDetail: (from: string, to: string) => `De ${from} vers ${to}.`,
     moveSame: "déplacer des fichiers",
@@ -208,6 +216,8 @@ const t = texts({
     reminderSame: "创建提醒",
     visitTitle: "访问链接的网站",
     visitDetail: "OpenDoo 会联系这个地址来查看网站。不会下载或安装任何东西，但网站可能会记录该链接被打开过。",
+    fetchTitle: "要为 AI 打开这个网页吗？",
+    fetchDetail: "AI 想读取这个网址。网站会收到完整的网址，包括 ? 号后面的内容。如果其中有你没输入过或不认识的内容，请不要允许。",
     moveTitle: (name: string) => `移动 ${name}`,
     moveDetail: (from: string, to: string) => `从 ${from} 到 ${to}。`,
     moveSame: "移动文件",
@@ -250,6 +260,8 @@ const t = texts({
     reminderSame: "リマインダーを作成する",
     visitTitle: "リンク先のサイトにアクセス",
     visitDetail: "OpenDoo はサイトを見るためにこのアドレスに接続します。何もダウンロードやインストールはされませんが、リンクが開かれたことをサイトが記録する場合があります。",
+    fetchTitle: "AI のためにこのページを開きますか？",
+    fetchDetail: "AI がこのアドレスを読もうとしています。サイトには ? 以降も含めたアドレス全体が届きます。入力した覚えのない内容や見覚えのない内容が含まれていたら、許可しないでください。",
     moveTitle: (name: string) => `${name} を移動`,
     moveDetail: (from: string, to: string) => `${from} から ${to} へ。`,
     moveSame: "ファイルを移動する",
@@ -397,7 +409,8 @@ const passwordCheck = (): ToolDef => ({
   },
 });
 
-export type Route = { kind: "opendoo" } | { kind: "secret" } | { kind: "mcp"; mcpId: string; readOnly: boolean; label: string };
+/** `asks`: só lê, mas contata um endereço escolhido pela IA; pede um cartão a cada chamada, sem "explique antes". */
+export type Route = { kind: "opendoo" } | { kind: "secret" } | { kind: "mcp"; mcpId: string; readOnly: boolean; asks: boolean; label: string };
 
 export interface Toolset {
   defs: ToolDef[];
@@ -470,7 +483,8 @@ export function toolsForAction(action: Action, installedMcps: string[]): Toolset
       // A lista do catálogo manda: a dica "só leitura" do MCP só pode deixar mais restrito.
       const listed = mcp.readOnly?.includes(tool.name) ?? false;
       const readOnly = listed && tool.annotations?.readOnlyHint !== false && tool.annotations?.destructiveHint !== true;
-      routes.set(tool.name, { kind: "mcp", mcpId: mcp.id, readOnly, label: mcp.labels?.[tool.name] ?? tool.annotations?.title ?? tool.title ?? tool.name });
+      const asks = mcp.asks?.includes(tool.name) ?? false;
+      routes.set(tool.name, { kind: "mcp", mcpId: mcp.id, readOnly: readOnly && !asks, asks, label: mcp.labels?.[tool.name] ?? tool.annotations?.title ?? tool.title ?? tool.name });
     }
   }
   return { defs, routes, skipped };
@@ -575,6 +589,12 @@ export function approvalFor(name: string, args: Record<string, unknown>, mcpId =
         detail: s.visitDetail,
         items: url ? [{ label: url }] : undefined,
       };
+    }
+    case "web_read":
+    case "youtube_transcript": {
+      // Sem "o mesmo de novo": cada endereço é visto antes, porque pode levar para fora o que a IA leu.
+      const url = String(args.url ?? "").trim();
+      return { title: s.fetchTitle, detail: s.fetchDetail, items: [{ label: url || "?" }] };
     }
     case "move_file":
       return {

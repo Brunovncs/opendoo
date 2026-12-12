@@ -140,18 +140,13 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       labels: { duckduckgo_web_search: "正在上网搜索", duckduckgo_news_search: "正在查找新闻" },
     },
     "web-fetch": {
-      name: "Fetch",
-      description: "获取一个网页或 YouTube 视频的字幕，并返回文字。",
-      labels: {
-        fetch_readable: "正在阅读网页",
-        fetch_markdown: "正在阅读网页",
-        fetch_txt: "正在阅读网页",
-        fetch_youtube_transcript: "正在获取视频字幕",
-      },
+      name: "读取网页",
+      description: "打开一个网页或 YouTube 视频的字幕，并返回文字，不运行页面里的任何东西。每次打开前，你都会先看到网址并决定是否允许。局域网中的地址会被拒绝。",
+      labels: { web_read: "正在阅读网页", youtube_transcript: "正在获取视频字幕" },
     },
     "open-meteo": {
-      name: "Open-Meteo",
-      description: "通过 Open-Meteo 查询天气预报、降雨、空气质量和城市，无需注册。",
+      name: "天气预报",
+      description: "通过 Open-Meteo 查询天气预报、降雨、空气质量和城市，无需注册。只有城市和坐标会发送给 Open-Meteo。",
       labels: { geocoding: "正在查找地点", weather_forecast: "正在查看天气预报", air_quality: "正在查看空气质量和日照" },
     },
   },
@@ -240,7 +235,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description: "AI 会阅读网页并用大白话总结：讲的是什么、要点有哪些、你可以怎么做。",
       steps: [
         "如果我还没发链接，先问我要。",
-        "用 fetch_readable 阅读网页。如果返回为空或没有正文，试试 fetch_markdown。",
+        "用 web_read 阅读网页。如果返回为空或没有正文，试试 formato 为 \"bruto\" 的 web_read。",
         "最多用 5 点总结，最后用一句话说明可以怎么做。如果网页打不开，就直说，不要编造内容。",
       ],
       can: ["通过互联网打开网页"],
@@ -284,7 +279,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "AI 会在 DuckDuckGo 上搜索，打开最可靠的网页，只根据读到的内容回答，并说明每条信息来自哪个网站。如果来源说法不一或没有答案，它会直说，而不是去猜。",
       steps: [
         '用 duckduckgo_web_search（region "wt-wt"，limit 5）搜索我的问题。如果结果回答不了，换个说法再搜一次。',
-        "用 fetch_readable 打开最可靠的 2 个网页：官方网站、新闻媒体和知名机构优先于博客和论坛。",
+        "用 web_read 打开最可靠的 2 个网页：官方网站、新闻媒体和知名机构优先于博客和论坛。",
         "用几行字回答问题，只用网页上的内容。如果来源说法不一或没有答案，就直说。",
         "最后写上“我读过的来源：”，列出用到的每个网站的名称和地址。",
       ],
@@ -306,9 +301,9 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description:
         "AI 会在新闻媒体和事实核查机构中查找同一说法，阅读找到的内容，并给出结论：属实、不实、误导或无法证实。很多网站重复同一件事并不算证据。",
       steps: [
-        "如果我发了链接，用 fetch_readable 阅读网页。用一句话说明它声称了什么。",
+        "如果我发了链接，用 web_read 阅读网页。用一句话说明它声称了什么。",
         '用 duckduckgo_news_search 和 duckduckgo_web_search（region "wt-wt"）搜索这个说法。再加上“谣言”或“辟谣”搜索一次，找到事实核查机构，例如中国互联网联合辟谣平台、Snopes、AFP Fact Check 和 Reuters Fact Check。',
-        "用 fetch_readable 阅读最多 2 个直接讨论这件事的结果。",
+        "用 web_read 阅读最多 2 个直接讨论这件事的结果。",
         "用以下词语之一给出结论：属实、不实、误导或无法证实。最多用 3 点说明来源怎么说。如果找不到可靠来源，结论就是无法证实。",
         "列出来源的网站名称和地址。",
       ],
@@ -352,8 +347,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description:
         "AI 会获取视频字幕，按出现顺序总结要点。视频很长时，它会告诉你总结到哪里为止。只适用于有字幕的视频，自动生成的字幕也可以。",
       steps: [
-        '用 fetch_youtube_transcript 获取视频字幕，先用 lang "zh-Hans"。如果没有，试试 lang "zh-CN"，再试视频本身的语言代码（例如 lang "en"）。',
-        "如果视频太长导致字幕被截断，用 start_index 获取剩下的部分，最多再取 2 次。",
+        "用 youtube_transcript 获取视频字幕，idioma 填 \"zh\"。如果视频没有中文字幕，会返回现有的字幕：照样用中文总结。",
+        "如果回答里有 proximo_inicio，说明视频较长：把这个值填进 inicio 获取剩下的部分，最多再取 2 次。",
         "最多用 6 条按出现顺序总结要点，最后用一句话说明这个视频适合谁看。",
         "如果只读了部分字幕，说明总结到哪里为止。如果视频没有字幕，就直说，不要编造内容。",
       ],
@@ -376,7 +371,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "AI 会阅读评测和买家反馈，告诉你它适合谁、好在哪里、大家抱怨什么，以及通常卖多少钱。它不实时追踪价格：会告诉你找到的信息有多新。",
       steps: [
         '用 duckduckgo_web_search（region "wt-wt"，limit 6）搜索这件商品：一次加“评测”，另一次加“问题”或“毛病”。',
-        "用 fetch_readable 阅读知名网站上的最多 2 篇评测。",
+        "用 web_read 阅读知名网站上的最多 2 篇评测。",
         "回答：值得给谁买、3 个优点、3 个缺点或常见抱怨，以及网页上提到的价格区间，并说明信息有多新。",
         "不要编造价格、评分或参数。网页上没有的，就说没找到。列出你读过的网站。",
       ],
@@ -400,8 +395,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       steps: [
         "如果我发了网站地址，先用 link_inspect 分析，它不会连接网站：域名注册时长、冒充其他商店的替换字母、短链接。",
         '用 duckduckgo_web_search（region "wt-wt"，limit 6）搜索这家店：店名加“靠谱吗”、加“投诉”（评价网站如黑猫投诉、Trustpilot，巴西有 Reclame Aqui），以及加“骗局”。',
-        "用 fetch_readable 阅读最多 2 个有顾客评价的网页，要来自商店自己网站以外的网站。",
-        "访问商店网站会让网站主人知道有人来过。只有在你解释这一点之后我仍然想要并同意，才用 link_visit，并用 fetch_readable 阅读首页，查找企业注册号（例如营业执照信息，巴西为 CNPJ）、地址和客服渠道。不要在网站上填写或提交任何东西。",
+        "用 web_read 阅读最多 2 个有顾客评价的网页，要来自商店自己网站以外的网站。",
+        "访问商店网站会让网站主人知道有人来过。只有在你解释这一点之后我仍然想要并同意，才用 link_visit，并用 web_read 阅读首页，查找企业注册号（例如营业执照信息，巴西为 CNPJ）、地址和客服渠道。不要在网站上填写或提交任何东西。",
         "用以下说法之一给出结论：看起来可信、有危险信号或看起来是诈骗。列出你找到的迹象，例如没有企业注册号、只接受即时转账（如巴西的 Pix）、价格远低于正常水平、投诉无人回应或网站刚建立不久。绝不要说它 100% 安全。",
         "说明怎样买风险更小，并列出你查过的网站。",
       ],
@@ -424,7 +419,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "AI 会搜索这条信息，优先参考厂商的官方支持，用一句话解释这个错误。然后列出解决步骤，从最简单的到最费事的。它不会让你下载修复软件或改动 Windows 注册表。",
       steps: [
         "用 duckduckgo_web_search（limit 6）搜索加了引号的错误信息。如果结果很少，去掉引号并加上程序名称再搜一次。",
-        "用 fetch_readable 阅读最多 2 个网页，优先选厂商的官方支持。",
+        "用 web_read 阅读最多 2 个网页，优先选厂商的官方支持。",
         "用一句话解释这个错误是什么意思。",
         "用 show_steps 显示最多 5 个解决步骤，从最简单、最安全的到最费事的，并问“成功了吗？”。不要在文字里再写一遍步骤。如果我回答没成功，建议下一步。",
         "不要让我下载修复软件或修改 Windows 注册表。如果解决办法需要这样做或看起来有风险，就建议找技术人员。列出你读过的网站。",
@@ -447,7 +442,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description: "AI 会查找主要用你现有食材的菜谱，给出三个选择和所需时间，并把最好的那道按原网站的写法一步步写出来。",
       steps: [
         '用 duckduckgo_web_search（region "wt-wt"，limit 6）搜索用我的食材能做的菜谱。',
-        "挑 3 道彼此不同、主要用我现有食材的菜谱。用 fetch_readable 阅读看起来最好的那道。",
+        "挑 3 道彼此不同、主要用我现有食材的菜谱。用 web_read 阅读看起来最好的那道。",
         "列出 3 个选择、所需时间和每道还缺什么要买。最好的那道，按网页上的内容写出食材和简短的做法。",
         "不要编造用量或时间。说明每道菜谱来自哪个网站。",
       ],
@@ -471,7 +466,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       steps: [
         '只用城市名在 geocoding 中查找地点，不要带省份或国家（例如 name "苏州"、language "zh"、count 10；如果我说了国家，再用 countryCode 填该国的两个字母代码）。如果我说了省份或地区，就选 admin1 是该省份或地区的结果（例如我说“苏州，江苏”，就选 admin1 为江苏省的那个）；如果同名城市不止一个，而我没说省份或地区，就问我是哪一个。',
         '用 weather_forecast（timezone "auto"）查看出游那几天的预报。如果日期在 16 天以后，就说还没有预报，然后不靠预报继续安排。',
-        '用 duckduckgo_web_search（region "wt-wt"，limit 6）查找当地可以做的事，并用 fetch_readable 阅读 1 到 2 个行程攻略网页。',
+        '用 duckduckgo_web_search（region "wt-wt"，limit 6）查找当地可以做的事，并用 web_read 阅读 1 到 2 个行程攻略网页。',
         "按天安排行程，分上午、下午和晚上，把户外活动放在不下雨的时段。",
         "说明出发前要确认什么，因为开放时间和门票会变，并说明建议来自哪些网站。",
       ],

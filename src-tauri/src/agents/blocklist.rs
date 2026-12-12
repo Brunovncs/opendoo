@@ -1,4 +1,5 @@
-//! Sem rede ou com a lista ilegível, nada é bloqueado.
+//! Versões de agentes com defeito conhecido: não instalam e não rodam (docs/decisions.md, 24 e 33).
+//! Sem rede, vale a última lista baixada; sempre vale também a que veio com o app.
 
 use std::{
     collections::HashMap,
@@ -15,6 +16,24 @@ const FETCH_TIMEOUT: Duration = Duration::from_secs(4);
 const KEEP_FOR: Duration = Duration::from_secs(6 * 60 * 60);
 const KEEP_FAILURE_FOR: Duration = Duration::from_secs(10 * 60);
 const MAX_SIZE: usize = 256 * 1024;
+const BUNDLED: &str = include_str!("../../../agent-blocklist.json");
+const SAVED: &str = "agent-blocklist.json";
+
+fn saved() -> Option<Blocklist> {
+    let text = std::fs::read_to_string(crate::agent_install::runtime_dir(SAVED)?).ok()?;
+    Blocklist::parse(&text)
+}
+
+fn save(text: &str) {
+    let Some(file) = crate::agent_install::runtime_dir(SAVED) else { return };
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let tmp = file.with_extension("json.tmp");
+    if std::fs::write(&tmp, text).is_ok() {
+        let _ = std::fs::rename(&tmp, &file);
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,6 +67,18 @@ impl Blocklist {
             })
             .collect();
         Some(Self(agents))
+    }
+
+    fn merge(mut self, other: Blocklist) -> Self {
+        for (id, entries) in other.0 {
+            let mine = self.0.entry(id).or_default();
+            for entry in entries {
+                if !mine.iter().any(|(v, _)| *v == entry.0) {
+                    mine.push(entry);
+                }
+            }
+        }
+        self
     }
 
     pub fn reason(&self, id: AgentId, version: &str) -> Option<String> {
@@ -91,9 +122,10 @@ pub async fn current() -> Arc<Blocklist> {
     {
         return list.clone();
     }
+    let bundled = Blocklist::parse(BUNDLED).unwrap_or_default();
     let (list, keep) = match fetch().await {
-        Some(list) => (Arc::new(list), KEEP_FOR),
-        None => (Arc::new(Blocklist::default()), KEEP_FAILURE_FOR),
+        Some(list) => (Arc::new(list.merge(bundled)), KEEP_FOR),
+        None => (Arc::new(saved().unwrap_or_default().merge(bundled)), KEEP_FAILURE_FOR),
     };
     if let Ok(mut cache) = CACHE.lock() {
         *cache = Some((Instant::now(), keep, list.clone()));
@@ -111,7 +143,10 @@ async fn fetch() -> Option<Blocklist> {
     if bytes.len() > MAX_SIZE {
         return None;
     }
-    Blocklist::parse(&String::from_utf8_lossy(&bytes))
+    let text = String::from_utf8_lossy(&bytes);
+    let list = Blocklist::parse(&text)?;
+    save(&text);
+    Some(list)
 }
 
 pub async fn reason(id: AgentId, version: &str) -> Option<String> {
@@ -136,6 +171,15 @@ mod tests {
         assert_eq!(list.reason(AgentId::Codex, "2.1.40"), None);
         assert!(Blocklist::parse(r#"{ "schemaVersion": 2, "agents": {} }"#).is_none());
         assert!(Blocklist::parse("<html>").is_none());
+    }
+
+    #[test]
+    fn the_bundled_list_reads_and_merges() {
+        assert!(Blocklist::parse(BUNDLED).is_some(), "agent-blocklist.json do repositório");
+        let fetched = Blocklist::parse(r#"{ "schemaVersion": 1, "agents": { "codex": [{ "version": "1.0.0", "reason": "a" }] } }"#).unwrap();
+        let merged = Blocklist::parse(SAMPLE).unwrap().merge(fetched);
+        assert_eq!(merged.reason(AgentId::Codex, "1.0.0").as_deref(), Some("a"));
+        assert!(merged.reason(AgentId::ClaudeCode, "2.1.40").is_some());
     }
 
     #[test]

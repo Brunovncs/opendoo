@@ -1,4 +1,5 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import type { AdminScript } from "@/bindings/AdminScript";
 import type { AgentEvent } from "@/bindings/AgentEvent";
 import type { ChatEvent } from "@/bindings/ChatEvent";
 import type { ChatOutcome } from "@/bindings/ChatOutcome";
@@ -116,7 +117,13 @@ export interface McpCallResult {
 
 export const mcpStart = (spec: McpSpec) => invoke<McpStart>("mcp_start", { spec });
 
-export const mcpCall = (id: string, name: string, args: Record<string, unknown>) => invoke<McpCallResult>("mcp_call", { id, name, arguments: args });
+/** Sem bilhete, o Rust só roda as leituras do catálogo (src-tauri/src/approval.rs). */
+export const mcpCall = (id: string, name: string, args: Record<string, unknown>, approval?: string) => invoke<McpCallResult>("mcp_call", { id, name, arguments: args, approval: approval ?? null });
+/** Cada conversa num arquivo (src-tauri/src/history.rs): id -> texto JSON. */
+export const historyLoad = () => invoke<Record<string, string>>("history_load");
+export const historyWrite = (put: Record<string, string>, remove: string[]) => invoke<void>("history_write", { put, remove });
+/** Depois do sim da pessoa: vale uma vez, para esta ferramenta com estes argumentos. */
+export const approvalGrant = (id: string, name: string, args: Record<string, unknown>) => invoke<string>("approval_grant", { id, name, arguments: args });
 
 export const mcpStop = (id: string) => invoke<void>("mcp_stop", { id });
 
@@ -212,6 +219,11 @@ export function openLink(url: string) {
 export const showFile = (path: string, open: boolean) => invoke<void>("file_show", { path, open });
 
 export const diagnosticsReport = () => invoke<string>("diagnostics_report");
+
+/** Só um script do agenticdisk; `run` roda o conteúdo cujo hash a pessoa viu, pelo pedido de administrador do Windows. */
+export const adminScriptRead = (path: string) => invoke<AdminScript>("admin_script_read", { path });
+
+export const adminScriptRun = (path: string, sha256: string) => invoke<void>("admin_script_run", { path, sha256 });
 
 export const usageSettings = () => invoke<UsageSettings>("usage_settings");
 

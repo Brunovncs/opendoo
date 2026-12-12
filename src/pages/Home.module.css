@@ -232,3 +232,29 @@
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
+
+.noAi {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+.noAiTitle {
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+
+.noAiText {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.noAiActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}

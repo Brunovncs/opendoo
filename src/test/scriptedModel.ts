@@ -1,6 +1,7 @@
 import type { ChatEvent, ChatOutcome, CloudChatRequest, McpCallResult, McpSpec, McpTool } from "@/agent/bridge";
 import type { FailCause, RetryingEvent } from "@/agent/failure";
 import type { ModelPort } from "@/agent/port";
+import { mcpById } from "@/data/catalog";
 
 export interface Turn {
   content?: string;
@@ -27,6 +28,8 @@ export function scriptedModel(
   const requests: CloudChatRequest[] = [];
   const calls: Script["calls"] = [];
   const running = new Set<string>();
+  // Como o Rust (approval.rs): sem bilhete, só as leituras do catálogo; o bilhete vale uma vez, para a chamada exata.
+  const grants = new Map<string, string>();
   let n = 0;
 
   const answer = async (request: CloudChatRequest, onEvent: (event: ChatEvent) => void): Promise<ChatOutcome> => {
@@ -70,10 +73,28 @@ export function scriptedModel(
       mcpStop: async (id: string) => {
         running.delete(id);
       },
-      mcpCall: async (id: string, name: string, args: Record<string, unknown>) => {
+      approvalGrant: async (id: string, name: string, args: Record<string, unknown>) => {
+        const token = `bilhete-${grants.size + 1}-${Math.random()}`;
+        grants.set(token, callKey(id, name, args));
+        return token;
+      },
+      mcpCall: async (id: string, name: string, args: Record<string, unknown>, approval?: string) => {
+        if (!mcpById.get(id)?.readOnly?.includes(name)) {
+          const granted = approval !== undefined && grants.get(approval) === callKey(id, name, args);
+          if (approval !== undefined) grants.delete(approval);
+          if (!granted) throw new Error(`O OpenDoo não rodou isto: ${name} sem bilhete.`);
+        }
         calls.push({ id, name, args });
         return result(name, args);
       },
     },
   };
+}
+
+const callKey = (id: string, name: string, args: Record<string, unknown>) => JSON.stringify([id, name, sorted(args)]);
+
+function sorted(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sorted);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, sorted(v)]));
+  return value;
 }

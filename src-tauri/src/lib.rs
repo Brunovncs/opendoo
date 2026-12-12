@@ -2,17 +2,21 @@
 mod i18n;
 mod agent_install;
 mod agents;
+mod approval;
 #[cfg(test)]
 mod bindings;
 mod cloud;
 mod diagnostics;
+mod elevate;
 mod hardware;
+mod history;
 mod jsonrpc;
 mod legacy;
 mod limits;
 mod local;
 mod mcp;
 mod node_runtime;
+mod npx_filter;
 mod opendoo_mcp;
 mod places;
 mod process;
@@ -172,6 +176,7 @@ pub fn run() {
             i18n::installer_language,
             mcp::mcp_start,
             mcp::mcp_call,
+            mcp::approval_grant,
             mcp::mcp_stop,
             mcp::mcp_running,
             mcp::mcp_cached,
@@ -190,10 +195,14 @@ pub fn run() {
             agent_install::agent_uninstall,
             node_runtime::node_prepare,
             diagnostics::diagnostics_report,
+            elevate::admin_script_read,
+            elevate::admin_script_run,
             usage::usage_settings,
             usage::usage_set,
             usage::usage_note_run,
             usage::usage_report,
+            history::history_load,
+            history::history_write,
         ])
         .build(context)
         .expect("error while building tauri application")

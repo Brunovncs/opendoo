@@ -72,11 +72,31 @@ impl Node {
 
 /// Só a versão fixada: com outra, o próximo `ensure` baixa esta e apaga a antiga.
 pub fn ready() -> Option<Node> {
-    let managed = agent_install::managed_at(&agent_install::runtime_dir("node")?)?;
+    ready_in(&agent_install::runtime_dir("node")?)
+}
+
+fn ready_in(base: &Path) -> Option<Node> {
+    let managed = agent_install::managed_at(base)?;
     if managed.version != VERSION {
         return None;
     }
     Node::at(managed.exe)
+}
+
+/// O app instalado e o perfil de desenvolvimento (`tauri.conf.json` e `tauri.dev.conf.json`; um teste confere).
+const IDENTIFIERS: [&str; 2] = ["app.opendoo.desktop", "app.opendoo.desktop.dev"];
+
+/// O `--npx` roda sem o Tauri, a pedido de um agente: só aceita a pasta do Node.js que o próprio OpenDoo baixou e
+/// conferiu, nunca uma pasta qualquer com um `node.exe` dentro.
+pub fn verified_at(dir: &Path) -> Option<Node> {
+    let local = dirs::data_local_dir()?;
+    let bases = IDENTIFIERS.map(|id| local.join(id).join("runtime").join("node"));
+    verified_among(dir, &bases)
+}
+
+fn verified_among(dir: &Path, bases: &[PathBuf]) -> Option<Node> {
+    let asked = std::fs::canonicalize(dir).ok()?;
+    bases.iter().filter_map(|base| ready_in(base)).find(|node| std::fs::canonicalize(node.dir()).is_ok_and(|real| real == asked))
 }
 
 type Job = Shared<BoxFuture<'static, Result<(), String>>>;
@@ -205,6 +225,8 @@ pub async fn node_prepare(runtime: State<'_, NodeRuntime>, on_event: Channel<Ins
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]
@@ -229,7 +251,7 @@ mod tests {
             .skip(1)
             .filter_map(|entry| entry.split_once("node: ")?.1.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok())
             .collect();
-        assert!(wanted.len() >= 5, "{wanted:?}");
+        assert_eq!(wanted.len(), crate::mcp::NPM_PACKAGES.len(), "{wanted:?}");
         assert!(wanted.iter().all(|&n| unsupported(n).is_none()), "{wanted:?} > {MAJOR}");
         assert!(unsupported(MAJOR + 1).is_some());
     }
@@ -247,6 +269,39 @@ mod tests {
         let path = node.path_env();
         assert_eq!(std::env::split_paths(&path).next(), Some(dir.clone()));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn npx_takes_only_the_verified_copy() {
+        let root = std::env::temp_dir().join(format!("opendoo-node-verified-{}", std::process::id()));
+        let base = root.join("runtime").join("node");
+        let copy = base.join("v");
+        std::fs::create_dir_all(copy.join("node_modules/npm/bin")).unwrap();
+        std::fs::write(copy.join("node.exe"), b"").unwrap();
+        std::fs::write(copy.join("node_modules/npm/bin/npx-cli.js"), b"").unwrap();
+        let manifest = |version: &str| json!({ "version": version, "dir": "v", "executable": "node.exe", "source": "t", "digest": "t" }).to_string();
+        std::fs::write(base.join("current.json"), manifest(VERSION)).unwrap();
+        let bases = [base.clone()];
+        assert!(verified_among(&copy, &bases).is_some());
+
+        let stray = root.join("outro");
+        std::fs::create_dir_all(stray.join("node_modules/npm/bin")).unwrap();
+        std::fs::write(stray.join("node.exe"), b"").unwrap();
+        std::fs::write(stray.join("node_modules/npm/bin/npx-cli.js"), b"").unwrap();
+        assert!(Node::at(stray.join("node.exe")).is_some() && verified_among(&stray, &bases).is_none(), "uma pasta qualquer com node.exe");
+        assert!(verified_among(&root.join("nada"), &bases).is_none());
+
+        std::fs::write(base.join("current.json"), manifest("1.0.0")).unwrap();
+        assert!(verified_among(&copy, &bases).is_none(), "outra versão");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn identifiers_match_the_configs() {
+        for (file, id) in [(include_str!("../tauri.conf.json"), IDENTIFIERS[0]), (include_str!("../tauri.dev.conf.json"), IDENTIFIERS[1])] {
+            let conf: serde_json::Value = serde_json::from_str(file).unwrap();
+            assert_eq!(conf["identifier"], id);
+        }
     }
 
     /// Baixa de verdade (uns 36 MB): `cargo test --lib node_runtime::tests::real_download -- --ignored --nocapture`.

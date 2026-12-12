@@ -10,6 +10,8 @@ pub(crate) mod organize;
 pub(crate) mod paths;
 pub(crate) mod printers;
 mod totals;
+pub(crate) mod weather;
+pub(crate) mod web;
 
 pub(crate) use crate::places::{Folder, home, known, tidy, tidy_str};
 use paths::local_real;

@@ -118,7 +118,7 @@ fn with_scheme(raw: &str) -> String {
     if raw.contains("://") { raw.to_owned() } else { format!("https://{raw}") }
 }
 
-fn parse_web_url(raw: &str) -> Result<Url, String> {
+pub(crate) fn parse_web_url(raw: &str) -> Result<Url, String> {
     let url = Url::parse(&with_scheme(raw)).map_err(|_| {
         tr!(
             format!("This doesn't look like a website address: {raw}"),
@@ -734,20 +734,31 @@ async fn public_addrs(url: &Url) -> Result<Vec<SocketAddr>, (String, bool)> {
     Ok(ips.into_iter().map(|ip| SocketAddr::new(ip, port)).collect())
 }
 
+/// Um endereço da rede local ou deste computador, pelo que o próprio link diz (antes de consultar o DNS).
+pub(crate) fn is_local(url: &Url) -> bool {
+    analyze(url).local
+}
+
 #[derive(Default)]
-struct Visit {
+pub(crate) struct Visit {
     chain: Vec<Value>,
-    final_url: Option<Url>,
-    status: Option<u16>,
-    title: Option<String>,
+    pub final_url: Option<Url>,
+    pub status: Option<u16>,
+    pub title: Option<String>,
     tls_ok: Option<bool>,
-    error: Option<String>,
-    content_type: Option<String>,
-    blocked_local: bool,
+    pub error: Option<String>,
+    pub content_type: Option<String>,
+    pub blocked_local: bool,
+    /// Até `cap` bytes do corpo da resposta final.
+    pub body: Vec<u8>,
+}
+
+async fn follow(start: &Url) -> Visit {
+    fetch(start, PAGE_CAP).await
 }
 
 /// Prende a conexão aos endereços conferidos: o nome não troca de endereço no meio.
-async fn follow(start: &Url) -> Visit {
+pub(crate) async fn fetch(start: &Url, cap: usize) -> Visit {
     let started = Instant::now();
     let mut out = Visit::default();
     let mut url = start.clone();
@@ -843,16 +854,17 @@ async fn follow(start: &Url) -> Visit {
         out.content_type = resp.headers().get("content-type").and_then(|v| v.to_str().ok()).map(str::to_owned);
         let mut body = Vec::new();
         let mut resp = resp;
-        while body.len() < PAGE_CAP {
+        while body.len() < cap {
             match resp.chunk().await {
                 Ok(Some(chunk)) => body.extend_from_slice(&chunk),
                 _ => break,
             }
         }
-        body.truncate(PAGE_CAP);
+        body.truncate(cap);
         if out.content_type.as_deref().is_none_or(|t| t.contains("html")) {
-            out.title = page_title(&String::from_utf8_lossy(&body));
+            out.title = page_title(&String::from_utf8_lossy(&body[..body.len().min(PAGE_CAP)]));
         }
+        out.body = body;
         out.final_url = Some(url);
         return out;
     }

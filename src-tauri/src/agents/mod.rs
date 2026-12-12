@@ -43,7 +43,7 @@ use crate::{
 pub use self::locate::probe_version;
 use self::{
     acp::{Acp, initialize_params, run_acp},
-    claude::{run_claude, valid_tool_rule},
+    claude::{run_claude, valid_tool_name},
     codex::run_codex,
     locate::{Located, version_of},
     sign_in::{LineChild, model_config_option},
@@ -234,6 +234,20 @@ fn not_installed() -> Failure {
     )
 }
 
+fn blocked(version: &str, reason: &str) -> Failure {
+    Failure::new(
+        tr!(
+            format!("Version {version} of this AI has a known problem ({reason}), so OpenDoo won't run it. Update it in Connect."),
+            format!("A versão {version} desta IA tem um problema conhecido ({reason}), então o OpenDoo não a usa. Atualize em Conectar."),
+            format!("La versión {version} de esta IA tiene un problema conocido ({reason}), así que OpenDoo no la usa. Actualízala en Conectar."),
+            format!("La version {version} de cette IA a un problème connu ({reason}), donc OpenDoo ne l'utilise pas. Mettez-la à jour dans Votre IA."),
+            format!("这个 AI 的 {version} 版本有已知问题（{reason}），所以 OpenDoo 不会使用它。请在“你的 AI”中更新。"),
+            format!("この AI のバージョン {version} には既知の問題（{reason}）があるため、OpenDoo は使いません。「あなたの AI」で更新してください。")
+        ),
+        FailCause::Blocked,
+    )
+}
+
 /// Vai como argumento e em `-c model="..."`: `--algo` viraria uma opção do CLI.
 fn valid_model(model: &str) -> bool {
     model.len() <= 120
@@ -310,6 +324,10 @@ pub enum AgentEvent {
     Denied {
         tool: String,
         detail: String,
+        /// O comando ou o arquivo exato que foi negado: é o único que pode ser liberado no turno aprovado.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        target: Option<String>,
     },
     Limits {
         five_hour: Option<f64>,
@@ -649,6 +667,11 @@ async fn run(app: &AppHandle, hub: &AgentHub, request: &RunRequest, on_event: &C
     let (_registered, previous) = hub.runs.replace(request.run_id.clone(), ctl.clone());
     previous.iter().for_each(|p| p.stop());
     let agent = Located::find(request.agent).await.ok_or_else(not_installed)?;
+    if let Some(version) = hub.version(&agent).await
+        && let Some(reason) = blocklist::reason(request.agent, &version).await
+    {
+        return Err(blocked(&version, &reason));
+    }
     let workspace = workspace(app).await?;
     let servers = mcp_servers(app, &request.mcps).await?;
     if ctl.is_cancelled() {
@@ -835,6 +858,8 @@ struct McpLaunch {
     args: Vec<String>,
     env: Vec<(String, String)>,
     builtin: Option<Group>,
+    /// Do npm: as leituras do pacote na lista do Rust, o único que vale antes de a pessoa aprovar.
+    npm_reads: &'static [&'static str],
 }
 
 async fn mcp_servers(app: &AppHandle, specs: &[McpSpec]) -> Result<Vec<McpLaunch>, String> {
@@ -845,7 +870,7 @@ async fn mcp_servers(app: &AppHandle, specs: &[McpSpec]) -> Result<Vec<McpLaunch
             mcp::Launch::Builtin { group } => {
                 let (exe, args) = mcp::builtin_command(group, &spec.args)?;
                 let env = spec.env.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-                servers.push(McpLaunch { id: spec.id.clone(), command: exe.display().to_string(), args, env, builtin: Some(group) });
+                servers.push(McpLaunch { id: spec.id.clone(), command: exe.display().to_string(), args, env, builtin: Some(group), npm_reads: &[] });
                 continue;
             }
         };
@@ -854,7 +879,8 @@ async fn mcp_servers(app: &AppHandle, specs: &[McpSpec]) -> Result<Vec<McpLaunch
         let (command, args) = mcp::npx_command(&node, package, spec.args.iter().map(|a| mcp::expand(a, &folders)))?;
         let mut env: Vec<(String, String)> = spec.env.iter().map(|(k, v)| (k.clone(), mcp::expand(v, &folders))).collect();
         env.extend(mcp::npm_env(&cache).map(|(k, v)| (k.to_owned(), v)));
-        servers.push(McpLaunch { id: spec.id.clone(), command, args, env, builtin: None });
+        let npm_reads = mcp::npm_package(package).map(|p| p.read_only).unwrap_or_default();
+        servers.push(McpLaunch { id: spec.id.clone(), command, args, env, builtin: None, npm_reads });
     }
     Ok(servers)
 }
@@ -1088,6 +1114,7 @@ mod tests {
                 args: vec!["--mcp".into(), "files".into()],
                 env: vec![],
                 builtin: Some(Group::Files),
+                npm_reads: &[],
             },
             McpLaunch {
                 id: "agenticdisk".into(),
@@ -1095,8 +1122,9 @@ mod tests {
                 args: vec!["--npx".into(), "--node".into(), "C:/node".into(), "-y".into(), "agenticdisk".into()],
                 env: vec![("AGENTICDISK_HOME".into(), r"C:\Users\Ana\data".into())],
                 builtin: None,
+                npm_reads: &["pc_plan", "pc_overview"],
             },
-            McpLaunch { id: "busca".into(), command: "npx".into(), args: vec![], env: vec![], builtin: None },
+            McpLaunch { id: "busca".into(), command: "npx".into(), args: vec![], env: vec![], builtin: None, npm_reads: &[] },
         ]
     }
 
@@ -1338,7 +1366,7 @@ mod tests {
         for bad in ["", "--dangerously-skip-permissions", "--dangerously-bypass-approvals-and-sandbox", "-", "a b", "a;b"] {
             assert!(!valid_session(bad), "{bad}");
         }
-        assert!(!valid_tool_rule("--dangerously-skip-permissions") && !valid_tool_rule("-x"));
+        assert!(!claude::valid_tool_rule("--dangerously-skip-permissions") && !claude::valid_tool_rule("-x"));
     }
 
     fn tool(id: &str, title: &str, status: ToolStatus) -> AgentEvent {

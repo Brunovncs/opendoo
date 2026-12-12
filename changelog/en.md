@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Before opening any web page, the AI shows you the address and waits for you to allow it.
+- "See my PC now" shows an overview of your computer without needing an AI, right on the first screen.
+- Scripts that need an administrator run with a button, through Windows' own prompt, with no command to paste.
+- Web pages and YouTube captions are now read by OpenDoo itself, with nothing to download, and addresses on your local network are refused.
+- The weather forecast now comes straight from OpenDoo, with nothing to download: the 5 weather actions no longer ask for community-tool consent.
+- Your conversation history is now saved in files on your computer, without the old space limit.
+- Sharing a collection makes a link to the site, which shows the actions and how to install OpenDoo. Old codes still work.
+- **OpenDoo no longer installs Cursor.** Cursor doesn't publish a code to check the download; the screen now takes you straight to Cursor's website, and OpenDoo finds it once installed.
+- Fixes and performance improvements.
+
 ## 0.6.4
 
 - OpenDoo now speaks French, Simplified Chinese and Japanese. Pick one in Settings.

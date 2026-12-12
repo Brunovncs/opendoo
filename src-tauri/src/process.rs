@@ -82,6 +82,28 @@ pub fn run_attached(mut cmd: std::process::Command) -> std::io::Result<i32> {
     Ok(child.wait()?.code().unwrap_or(1))
 }
 
+/// Como `run_attached`, com stdin e stdout em pipe para quem chamou: o job vive enquanto o valor viver.
+pub struct Piped {
+    pub child: std::process::Child,
+    #[cfg(windows)]
+    _job: Option<job::Job>,
+}
+
+pub fn spawn_piped(mut cmd: std::process::Command) -> std::io::Result<Piped> {
+    std_hidden(&mut cmd);
+    let child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn()?;
+    #[cfg(windows)]
+    let _job = {
+        use std::os::windows::io::AsRawHandle;
+        job::Job::adopt(child.as_raw_handle())
+    };
+    Ok(Piped {
+        child,
+        #[cfg(windows)]
+        _job,
+    })
+}
+
 pub const NO_WINDOW: u32 = 0x0800_0000;
 
 pub fn std_hidden(cmd: &mut std::process::Command) -> &mut std::process::Command {

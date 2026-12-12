@@ -140,18 +140,13 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       labels: { duckduckgo_web_search: "Recherche sur Internet", duckduckgo_news_search: "Recherche d'actualités" },
     },
     "web-fetch": {
-      name: "Fetch",
-      description: "Récupère une page Web ou les sous-titres d'une vidéo YouTube et renvoie le texte.",
-      labels: {
-        fetch_readable: "Lecture de la page",
-        fetch_markdown: "Lecture de la page",
-        fetch_txt: "Lecture de la page",
-        fetch_youtube_transcript: "Récupération des sous-titres de la vidéo",
-      },
+      name: "Lire des pages",
+      description: "Ouvre une page Web ou les sous-titres d'une vidéo YouTube et renvoie le texte, sans rien exécuter de la page. Avant chaque page, vous voyez l'adresse et l'autorisez. Les adresses de votre réseau local sont refusées.",
+      labels: { web_read: "Lecture de la page", youtube_transcript: "Récupération des sous-titres de la vidéo" },
     },
     "open-meteo": {
-      name: "Open-Meteo",
-      description: "Prévisions météo, pluie, qualité de l'air et recherche de villes avec Open-Meteo, sans inscription.",
+      name: "Prévisions météo",
+      description: "Prévisions météo, pluie, qualité de l'air et recherche de villes avec Open-Meteo, sans inscription. Seules la ville et les coordonnées partent vers Open-Meteo.",
       labels: { geocoding: "Recherche du lieu", weather_forecast: "Consultation des prévisions", air_quality: "Consultation de la qualité de l'air et du soleil" },
     },
   },
@@ -240,7 +235,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description: "L'IA lit la page et la résume en français simple : de quoi elle parle, les points principaux et quoi en faire.",
       steps: [
         "Si je n'ai pas encore envoyé le lien, demande-le.",
-        "Lis la page avec fetch_readable. Si elle revient vide ou sans le texte principal, essaie fetch_markdown.",
+        "Lis la page avec web_read. Si elle revient vide ou sans le texte principal, essaie web_read avec formato \"bruto\".",
         "Résume en 5 points maximum, avec une phrase finale sur quoi faire. Si la page ne s'ouvre pas, dis-le et n'invente pas le contenu.",
       ],
       can: ["Ouvrir la page sur Internet"],
@@ -284,7 +279,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "L'IA cherche sur DuckDuckGo, ouvre les pages les plus fiables et ne répond qu'avec ce qu'elle y a lu, en disant de quel site vient chaque information. Si les sources se contredisent ou n'ont pas la réponse, elle le dit au lieu de deviner.",
       steps: [
         'Cherche ma question avec duckduckgo_web_search (region "fr-fr", limit 5). Si les résultats n\'y répondent pas, fais une autre recherche avec d\'autres mots.',
-        "Ouvre les 2 pages les plus fiables avec fetch_readable : sites officiels, presse et institutions reconnues avant les blogs et les forums.",
+        "Ouvre les 2 pages les plus fiables avec web_read : sites officiels, presse et institutions reconnues avant les blogs et les forums.",
         "Réponds à la question en quelques lignes, en utilisant seulement ce qui est sur les pages. Si les sources se contredisent ou n'ont pas la réponse, dis-le.",
         'Termine par « Où je l\'ai lu : » et le nom et l\'adresse de chaque site utilisé.',
       ],
@@ -306,9 +301,9 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description:
         "L'IA cherche la même affirmation dans les médias et chez les spécialistes de la vérification des faits, lit ce qu'elle a trouvé et donne un verdict : confirmé, faux, trompeur ou impossible à confirmer. Beaucoup de sites qui répètent la même chose ne valent pas une preuve.",
       steps: [
-        "Si j'ai envoyé un lien, lis la page avec fetch_readable. Dis en une phrase ce qui est affirmé.",
+        "Si j'ai envoyé un lien, lis la page avec web_read. Dis en une phrase ce qui est affirmé.",
         'Cherche cette affirmation avec duckduckgo_news_search et avec duckduckgo_web_search (region "fr-fr"). Fais aussi une recherche avec le mot « intox » ou « faux », pour trouver des services de vérification comme AFP Factuel, Les Décodeurs du Monde, CheckNews de Libération ou Vrai ou faux de franceinfo.',
-        "Lis avec fetch_readable jusqu'à 2 résultats qui traitent directement du sujet.",
+        "Lis avec web_read jusqu'à 2 résultats qui traitent directement du sujet.",
         "Donne le verdict avec l'un de ces mots : confirmé, faux, trompeur ou impossible à confirmer. Explique en 3 points maximum ce que disent les sources. Si tu ne trouves pas de source fiable, le verdict est impossible à confirmer.",
         "Liste les sources avec le nom et l'adresse du site.",
       ],
@@ -352,8 +347,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description:
         "L'IA récupère les sous-titres de la vidéo et résume les points principaux dans l'ordre où ils apparaissent. Pour les longues vidéos, elle dit jusqu'où va le résumé. Cela ne marche qu'avec les vidéos qui ont des sous-titres, même automatiques.",
       steps: [
-        'Récupère les sous-titres de la vidéo avec fetch_youtube_transcript, d\'abord avec lang "fr". S\'ils ne viennent pas, essaie avec le code de la langue de la vidéo (ex. lang "en" ou "es").',
-        "Si les sous-titres reviennent coupés parce que la vidéo est longue, récupère la suite avec start_index, 2 fois de plus au maximum.",
+        "Récupère les sous-titres de la vidéo avec youtube_transcript, avec idioma \"fr\". Si la vidéo n'a pas de sous-titres en français, ceux qui existent arrivent à la place : résume-les quand même en français.",
+        "Si la réponse renvoie proximo_inicio, la vidéo est longue : récupère la suite en passant cette valeur dans inicio, 2 fois de plus au maximum.",
         "Résume les points principaux en 6 éléments maximum, dans l'ordre où ils apparaissent, et termine par une phrase sur à qui la vidéo est utile.",
         "Si tu n'as lu qu'une partie des sous-titres, dis jusqu'où va le résumé. Si la vidéo n'a pas de sous-titres, dis-le et n'invente pas le contenu.",
       ],
@@ -376,7 +371,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "L'IA lit des tests et des avis de gens qui l'ont acheté et vous dit à qui il convient, ce qu'il a de bien, de quoi les gens se plaignent et combien il coûte en général. Elle ne suit pas les prix en temps réel : elle vous dit de quand datent les informations trouvées.",
       steps: [
         'Cherche le produit avec duckduckgo_web_search (region "fr-fr", limit 6) : une recherche avec « test » ou « avis » et une autre avec « problèmes » ou « défaut ».',
-        "Lis jusqu'à 2 tests de sites connus avec fetch_readable.",
+        "Lis jusqu'à 2 tests de sites connus avec web_read.",
         "Réponds : à qui il convient, 3 points forts, 3 points faibles ou plaintes récurrentes, et la fourchette de prix que citent les pages, en disant de quand datent les informations.",
         "N'invente pas de prix, de notes ni de caractéristiques. Ce que les pages n'ont pas, dis que tu ne l'as pas trouvé. Liste les sites que tu as lus.",
       ],
@@ -400,8 +395,8 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       steps: [
         "Si j'ai envoyé l'adresse du site, analyse-la d'abord avec link_inspect, qui ne contacte pas le site : âge du domaine, lettres échangées qui imitent une autre boutique, raccourcisseur de liens.",
         'Cherche la boutique avec duckduckgo_web_search (region "fr-fr", limit 6) : le nom avec « fiable », avec « avis » ou « plaintes » (sites d\'avis comme Trustpilot, Avis Vérifiés ou, au Brésil, Reclame Aqui) et avec « arnaque ».',
-        "Lis avec fetch_readable jusqu'à 2 pages avec des avis de clients, sur des sites autres que celui de la boutique.",
-        "Visiter le site de la boutique permet à son propriétaire de savoir que quelqu'un est passé. Seulement si je le veux et que j'accepte après que tu l'as expliqué, utilise link_visit et lis la page d'accueil avec fetch_readable pour chercher un numéro d'immatriculation de l'entreprise (comme le SIRET en France ou le CNPJ au Brésil), une adresse et des moyens de contacter le service client. Ne remplis et n'envoie rien sur le site.",
+        "Lis avec web_read jusqu'à 2 pages avec des avis de clients, sur des sites autres que celui de la boutique.",
+        "Visiter le site de la boutique permet à son propriétaire de savoir que quelqu'un est passé. Seulement si je le veux et que j'accepte après que tu l'as expliqué, utilise link_visit et lis la page d'accueil avec web_read pour chercher un numéro d'immatriculation de l'entreprise (comme le SIRET en France ou le CNPJ au Brésil), une adresse et des moyens de contacter le service client. Ne remplis et n'envoie rien sur le site.",
         "Donne le verdict avec l'une de ces expressions : semble fiable, présente des signaux d'alerte ou ressemble à une arnaque. Liste les signes trouvés, comme l'absence de numéro d'immatriculation, le paiement accepté uniquement par virement instantané (comme le Pix au Brésil), des prix bien en dessous de la normale, des plaintes sans réponse ou un site créé récemment. Ne dis jamais que c'est sûr à 100 %.",
         "Dis comment acheter avec moins de risques et liste les sites que tu as consultés.",
       ],
@@ -424,7 +419,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
         "L'IA cherche le message, privilégie l'assistance officielle du fabricant et explique l'erreur en une phrase. Puis elle liste les étapes pour la corriger, de la plus simple à la plus compliquée. Elle ne vous dira pas de télécharger des programmes de réparation ni de toucher au Registre de Windows.",
       steps: [
         "Cherche le message d'erreur entre guillemets avec duckduckgo_web_search (limit 6). Si peu de résultats reviennent, cherche à nouveau sans guillemets, avec le nom du programme.",
-        "Lis jusqu'à 2 pages avec fetch_readable, en privilégiant l'assistance officielle du fabricant.",
+        "Lis jusqu'à 2 pages avec web_read, en privilégiant l'assistance officielle du fabricant.",
         "Explique en une phrase ce que veut dire l'erreur.",
         "Montre jusqu'à 5 étapes pour la corriger avec show_steps, de la plus simple et la plus sûre à celle qui demande le plus de travail, avec la question « Ça a marché ? ». Ne réécris pas les étapes dans le texte. Si je réponds que ça n'a pas marché, propose la piste suivante.",
         "Ne me dis pas de télécharger des programmes de réparation ni de modifier le Registre de Windows. Si la solution demande cela ou semble risquée, dis de faire appel à un technicien. Liste les sites que tu as lus.",
@@ -447,7 +442,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       description: "L'IA cherche des recettes qui utilisent surtout vos ingrédients, montre trois options avec le temps de préparation et détaille la meilleure étape par étape, telle qu'elle figure sur le site d'origine.",
       steps: [
         'Cherche des recettes avec mes ingrédients avec duckduckgo_web_search (region "fr-fr", limit 6).',
-        "Choisis 3 recettes différentes les unes des autres et qui utilisent surtout ce que j'ai. Lis celle qui semble la meilleure avec fetch_readable.",
+        "Choisis 3 recettes différentes les unes des autres et qui utilisent surtout ce que j'ai. Lis celle qui semble la meilleure avec web_read.",
         "Montre les 3 options avec le temps de préparation et ce qu'il manque à acheter pour chacune. Pour la meilleure, écris les ingrédients et une version courte de la préparation, telle qu'elle est sur la page.",
         "N'invente ni quantités ni temps. Dis de quel site vient chaque recette.",
       ],
@@ -471,7 +466,7 @@ export const part: Pick<CatalogText, "categories" | "passwordField" | "mcps"> & 
       steps: [
         'Trouve le lieu avec geocoding en utilisant seulement le nom de la ville, sans région ni pays (ex. name "Valence", language "fr", count 10, et countryCode avec le code à deux lettres du pays si j\'ai dit le pays). Si j\'ai dit la région, le département ou la province, choisis le résultat dont admin1 ou admin2 correspond (Drôme est dans Auvergne-Rhône-Alpes, QC est le Québec) ; s\'il y a plus d\'une ville de ce nom et que je n\'ai pas dit la région, demande laquelle.',
         'Utilise weather_forecast (timezone "auto") pour consulter les prévisions des jours de la sortie. Si les dates sont dans plus de 16 jours, dis qu\'il n\'y a pas encore de prévisions et continue sans.',
-        'Cherche quoi faire sur place avec duckduckgo_web_search (region "fr-fr", limit 6) et lis 1 ou 2 pages d\'itinéraires avec fetch_readable.',
+        'Cherche quoi faire sur place avec duckduckgo_web_search (region "fr-fr", limit 6) et lis 1 ou 2 pages d\'itinéraires avec web_read.',
         "Construis l'itinéraire par jour, avec matin, après-midi et soir, en plaçant les activités en plein air aux moments sans pluie.",
         "Dis quoi vérifier avant de partir, parce que les horaires et les billets changent, et de quels sites viennent les suggestions.",
       ],

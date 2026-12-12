@@ -7,7 +7,36 @@ const RUN_PREFIX = storageKeys.runPrefix;
 
 export const runKey = (id: string) => `${RUN_PREFIX}${id}`;
 
-export function savedRunIds(storage: Storage): string[] {
+/** O id de uma chave de conversa; `null` para as outras. */
+export const runIdOf = (key: string) => (key.startsWith(RUN_PREFIX) ? key.slice(RUN_PREFIX.length) : null);
+
+/** O que o app usa do `localStorage`; as conversas em arquivos imitam isso (src/agent/history.ts). */
+export type KeyValueStore = Pick<Storage, "length" | "key" | "getItem" | "setItem" | "removeItem">;
+
+let history: KeyValueStore | null = null;
+let flushFiles: () => Promise<void> = async () => undefined;
+const filesFailed = new Set<() => void>();
+
+/** Chamado antes da primeira leitura do estado, em main.tsx; sem isso (testes, falha ao abrir), o `localStorage`. */
+export function setHistoryStore(store: KeyValueStore | null, flush: () => Promise<void> = async () => undefined) {
+  history = store;
+  flushFiles = flush;
+}
+
+export const historyStore = (): KeyValueStore => history ?? localStorage;
+
+export const flushHistoryFiles = () => flushFiles();
+
+export function historyFilesFailed() {
+  for (const listener of filesFailed) listener();
+}
+
+export function onHistoryFilesFailed(listener: () => void) {
+  filesFailed.add(listener);
+  return () => void filesFailed.delete(listener);
+}
+
+export function savedRunIds(storage: KeyValueStore): string[] {
   const ids: string[] = [];
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i);

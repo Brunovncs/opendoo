@@ -1,5 +1,17 @@
 # Changelog
 
+## Sin publicar
+
+- Antes de abrir cualquier página de internet, la IA te muestra la dirección y espera a que la permitas.
+- "Ver mi PC ahora" muestra el panorama de la computadora sin necesitar una IA, desde la primera pantalla.
+- Los scripts que necesitan administrador se ejecutan con un botón, con el aviso del propio Windows, sin pegar comandos.
+- Las páginas y los subtítulos de YouTube ahora los lee el propio OpenDoo, sin descargar nada, y las direcciones de tu red local se rechazan.
+- El pronóstico del tiempo ahora viene directo de OpenDoo, sin descargar nada: las 5 acciones del clima ya no piden el consentimiento de herramienta de la comunidad.
+- El historial de conversaciones ahora se guarda en archivos en tu computadora, sin el límite de espacio de antes.
+- Compartir una colección genera un enlace del sitio, que muestra las acciones y cómo instalar OpenDoo. Los códigos antiguos siguen funcionando.
+- **OpenDoo ya no instala Cursor.** Cursor no publica un código para comprobar la descarga; la pantalla ahora lleva directo al sitio de Cursor, y OpenDoo lo encuentra una vez instalado.
+- Correcciones y mejoras de rendimiento.
+
 ## 0.6.4
 
 - OpenDoo ahora habla francés, chino simplificado y japonés. Elígelo en Configuración.

@@ -74,7 +74,8 @@ impl Located {
     pub(super) fn find_now(id: AgentId) -> Option<Self> {
         let dirs = search_dirs();
         let copy = crate::agent_install::managed(id);
-        let exe = find_installed(id, &dirs).or_else(|| copy.as_ref().map(|m| m.exe.clone()))?;
+        // A cópia conferida pelo OpenDoo vem antes do PATH, onde qualquer programa pode pôr um `codex.exe`.
+        let exe = copy.as_ref().map(|m| m.exe.clone()).or_else(|| find_installed(id, &dirs))?;
         let extra = copy.filter(|m| m.exe == exe).map(|m| m.path_dirs);
         let path = child_path(extra.as_deref().unwrap_or_default(), &dirs);
         Some(Self { id, exe, managed: extra.is_some(), path })

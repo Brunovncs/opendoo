@@ -14,7 +14,7 @@ export interface Category {
   name: string;
 }
 
-type BuiltinGroup = "pc" | "net" | "files" | "docs" | "printers" | "link" | "calendar" | "guide" | "find" | "organize" | "backup";
+type BuiltinGroup = "pc" | "net" | "files" | "docs" | "printers" | "link" | "calendar" | "guide" | "find" | "organize" | "backup" | "web" | "weather";
 
 /** Argumentos e variáveis aceitam {data}, {home}, {downloads}, {documents} e {desktop}. */
 type McpRuntime =
@@ -40,6 +40,11 @@ export interface Mcp {
   runtime: McpRuntime;
   /** Para MCPs sem `readOnlyHint`; as outras ferramentas pedem confirmação. */
   readOnly?: string[];
+  /**
+   * Só leem, mas contatam um endereço que a IA escolhe: um cartão com o endereço a cada chamada, sem "permitir tudo".
+   * Nunca em `readOnly`: o endereço pode levar para fora o que a IA leu.
+   */
+  asks?: string[];
   labels?: Record<string, string>;
 }
 

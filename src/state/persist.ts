@@ -2,7 +2,7 @@ import { appliedTools } from "@/agent/choice";
 import { texts } from "@/i18n";
 import { createSignal } from "@/lib/signal";
 import { isActive } from "./runMachine";
-import { runKey, savedRunIds, SCHEMA_VERSION, STORAGE_KEY } from "./storage";
+import { flushHistoryFiles, historyStore, onHistoryFilesFailed, runKey, savedRunIds, SCHEMA_VERSION, STORAGE_KEY, type KeyValueStore } from "./storage";
 import { storageKeys } from "./storageKeys";
 import { clearLoadDamage, loadDamage, loadedNewer, onStoreChange, store } from "./storeRef";
 import type { AppState, ChatMessage, Run, RunMessage } from "./types";
@@ -10,7 +10,8 @@ import type { AppState, ChatMessage, Run, RunMessage } from "./types";
 const t = texts({
   en: {
     damaged: "OpenDoo couldn't save your changes. What was already saved was kept.",
-    trimmed: "The history got too big to save in full: the oldest conversations won't show up when the app opens again.",
+    pruned: "The history got too big to save in full: results of the oldest steps were shortened. The conversations are all still there.",
+    trimmed: (n: number) => `The history got too big to save in full: only the ${n} most recent conversations will show up when the app opens again. Clearing old conversations in History frees up space.`,
     failed: "OpenDoo couldn't save your changes on this computer.",
     full: "There's no space left to save your changes. Clearing the history in History frees up space.",
     newer: "These settings were saved by a newer version of OpenDoo. To protect them, nothing you change now is saved. Update OpenDoo to keep using them.",
@@ -18,7 +19,8 @@ const t = texts({
   },
   "pt-BR": {
     damaged: "O OpenDoo não conseguiu guardar as suas mudanças. O que já estava salvo foi mantido.",
-    trimmed: "O histórico ficou grande demais para guardar inteiro: as conversas mais antigas não vão aparecer quando o app abrir de novo.",
+    pruned: "O histórico ficou grande demais para guardar inteiro: os resultados dos passos mais antigos foram encurtados. As conversas continuam todas lá.",
+    trimmed: (n: number) => `O histórico ficou grande demais para guardar inteiro: só as ${n} conversas mais recentes vão aparecer quando o app abrir de novo. Apagar conversas antigas em Histórico libera espaço.`,
     failed: "O OpenDoo não conseguiu guardar as suas mudanças neste computador.",
     full: "Não sobrou espaço para guardar as suas mudanças. Apagar o histórico em Histórico libera espaço.",
     newer: "Estes dados foram gravados por uma versão mais nova do OpenDoo. Para protegê-los, nada do que você mudar agora é guardado. Atualize o OpenDoo para continuar usando.",
@@ -26,7 +28,8 @@ const t = texts({
   },
   es: {
     damaged: "OpenDoo no pudo guardar tus cambios. Lo que ya estaba guardado se mantuvo.",
-    trimmed: "El historial creció demasiado para guardarlo completo: las conversaciones más antiguas no van a aparecer cuando la app se abra de nuevo.",
+    pruned: "El historial creció demasiado para guardarlo completo: se acortaron los resultados de los pasos más antiguos. Las conversaciones siguen todas ahí.",
+    trimmed: (n: number) => `El historial creció demasiado para guardarlo completo: solo las ${n} conversaciones más recientes van a aparecer cuando la app se abra de nuevo. Borrar conversaciones antiguas en Historial libera espacio.`,
     failed: "OpenDoo no pudo guardar tus cambios en esta computadora.",
     full: "No queda espacio para guardar tus cambios. Borrar el historial en Historial libera espacio.",
     newer: "Estos datos los guardó una versión más nueva de OpenDoo. Para protegerlos, no se guarda nada de lo que cambies ahora. Actualiza OpenDoo para seguir usándolos.",
@@ -34,7 +37,8 @@ const t = texts({
   },
   fr: {
     damaged: "OpenDoo n'a pas pu enregistrer vos changements. Ce qui était déjà enregistré a été conservé.",
-    trimmed: "L'historique est devenu trop gros pour être enregistré en entier : les conversations les plus anciennes n'apparaîtront pas à la prochaine ouverture de l'application.",
+    pruned: "L'historique est devenu trop gros pour être enregistré en entier : les résultats des étapes les plus anciennes ont été raccourcis. Toutes les conversations sont toujours là.",
+    trimmed: (n: number) => `L'historique est devenu trop gros pour être enregistré en entier : seules les ${n} conversations les plus récentes apparaîtront à la prochaine ouverture de l'application. Effacer d'anciennes conversations dans Historique libère de la place.`,
     failed: "OpenDoo n'a pas pu enregistrer vos changements sur cet ordinateur.",
     full: "Il n'y a plus de place pour enregistrer vos changements. Effacer l'historique dans Historique libère de la place.",
     newer: "Ces données ont été enregistrées par une version plus récente d'OpenDoo. Pour les protéger, rien de ce que vous changez maintenant n'est enregistré. Mettez OpenDoo à jour pour continuer à les utiliser.",
@@ -42,7 +46,8 @@ const t = texts({
   },
   "zh-CN": {
     damaged: "OpenDoo 没能保存你的更改。已经保存的内容都还在。",
-    trimmed: "历史记录太大，无法完整保存：下次打开应用时，最早的对话不会显示。",
+    pruned: "历史记录太大，无法完整保存：最早步骤的结果已被缩短。所有对话都还在。",
+    trimmed: (n: number) => `历史记录太大，无法完整保存：下次打开应用时只会显示最近的 ${n} 个对话。在“历史记录”中删除旧对话可以腾出空间。`,
     failed: "OpenDoo 没能在这台电脑上保存你的更改。",
     full: "没有空间保存你的更改了。在“历史记录”中清除历史记录可以腾出空间。",
     newer: "这些数据是由更新版本的 OpenDoo 保存的。为了保护它们，你现在做的任何更改都不会保存。请更新 OpenDoo 后继续使用。",
@@ -50,7 +55,8 @@ const t = texts({
   },
   ja: {
     damaged: "OpenDooは変更を保存できませんでした。保存済みの内容はそのまま残っています。",
-    trimmed: "履歴が大きくなりすぎて全部は保存できません。次にアプリを開いたとき、古い会話は表示されません。",
+    pruned: "履歴が大きくなりすぎて全部は保存できません。古い手順の結果を短くしました。会話はすべて残っています。",
+    trimmed: (n: number) => `履歴が大きくなりすぎて全部は保存できません。次にアプリを開いたとき、表示されるのは最新の${n}件の会話だけです。「履歴」で古い会話を消すと空きができます。`,
     failed: "OpenDooはこのPCに変更を保存できませんでした。",
     full: "変更を保存する空き容量がありません。「履歴」で履歴を消去すると空きができます。",
     newer: "このデータはOpenDooの新しいバージョンで保存されました。データを守るため、今の変更は保存されません。引き続き使うにはOpenDooを更新してください。",
@@ -58,13 +64,22 @@ const t = texts({
   },
 });
 
-type Warning = "damaged" | "trimmed" | "failed" | "full" | "newer";
+type Warning = "damaged" | "pruned" | "failed" | "full" | "newer" | `trimmed:${number}`;
 
 const BACKUP_KEY = storageKeys.backup;
+export const MIN_RUNS = 10;
 
 /** Durante o streaming o estado muda a cada 60 ms: grava a cada 3 s. */
 const IDLE_MS = 500;
 const ACTIVE_MS = 3000;
+
+let flushPending: () => void = () => undefined;
+
+/** Antes de o instalador fechar o app: o que falta vai agora, e as conversas chegam ao disco. */
+export async function saveNow() {
+  flushPending();
+  await flushHistoryFiles();
+}
 
 /** O estado lido só é gravado após a 1ª mudança: um salvo danificado vira cópia antes. */
 export function startPersisting() {
@@ -77,8 +92,9 @@ export function startPersisting() {
     if (timer !== null) window.clearTimeout(timer);
     timer = null;
     const state = get();
-    if (state !== saved && write(localStorage, state)) saved = state;
+    if (state !== saved && write(historyStore(), state)) saved = state;
   };
+  flushPending = flush;
 
   const schedule = (state: AppState) => {
     const delay = state.runs.some(r => isActive(r.status)) ? ACTIVE_MS : IDLE_MS;
@@ -101,15 +117,18 @@ export function startPersisting() {
 let lastBase: string | null = null;
 const written = new Map<string, Run>();
 
+/** Os resultados grandes das conversas mais antigas saem primeiro; conversas inteiras só depois, e nunca todas. */
 const levels: { prune: Prune; keepRuns: number }[] = [
   { prune: { recent: 10, limit: 20_000 }, keepRuns: Infinity },
+  { prune: { recent: 10, limit: 2_000 }, keepRuns: Infinity },
   { prune: { recent: 0, limit: 2_000 }, keepRuns: Infinity },
-  { prune: { recent: 0, limit: 2_000 }, keepRuns: 20 },
-  { prune: { recent: 0, limit: 2_000 }, keepRuns: 10 },
-  { prune: { recent: 0, limit: 2_000 }, keepRuns: 0 },
+  { prune: { recent: 0, limit: 200 }, keepRuns: Infinity },
+  { prune: { recent: 0, limit: 200 }, keepRuns: 50 },
+  { prune: { recent: 0, limit: 200 }, keepRuns: 20 },
+  { prune: { recent: 0, limit: 200 }, keepRuns: MIN_RUNS },
 ];
 
-export function write(storage: Storage, state: AppState): boolean {
+export function write(storage: KeyValueStore, state: AppState): boolean {
   // Gravado por um OpenDoo mais novo: não grava por cima.
   if (loadedNewer() !== null) {
     setWarning("newer");
@@ -138,8 +157,7 @@ export function write(storage: Storage, state: AppState): boolean {
       writeRuns(storage, next.runs);
       writeBase(storage, next);
       removeStale(storage, next.runs);
-      setWarning(level.keepRuns < state.runs.length ? "trimmed" : null);
-      if (i > 0) console.warn(`Estado gravado com cortes (nível ${i}).`);
+      setWarning(next.runs.length < state.runs.length ? `trimmed:${next.runs.length}` : i > 0 && pruneCuts(state, level.prune) ? "pruned" : null);
       return true;
     } catch (error) {
       if (!isQuota(error)) {
@@ -155,7 +173,7 @@ export function write(storage: Storage, state: AppState): boolean {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Até a 0.5.5 as conversas ficavam na chave principal: move uma a uma, sem ocupar o dobro da cota. */
-function moveOldRuns(storage: Storage, runs: Run[]) {
+function moveOldRuns(storage: KeyValueStore, runs: Run[]) {
   const raw = storage.getItem(STORAGE_KEY);
   if (raw === null || raw === lastBase || !raw.includes('"runs"')) return;
   let base: Record<string, unknown>;
@@ -178,7 +196,7 @@ function moveOldRuns(storage: Storage, runs: Run[]) {
 }
 
 /** Conversas antes da chave principal: o índice nunca aponta para uma que não foi gravada. */
-function writeRuns(storage: Storage, runs: Run[]) {
+function writeRuns(storage: KeyValueStore, runs: Run[]) {
   for (const run of runs) {
     if (written.get(run.id) === run) continue;
     storage.setItem(runKey(run.id), JSON.stringify(run));
@@ -186,7 +204,7 @@ function writeRuns(storage: Storage, runs: Run[]) {
   }
 }
 
-function writeBase(storage: Storage, state: AppState) {
+function writeBase(storage: KeyValueStore, state: AppState) {
   const { runs, ...rest } = state;
   const text = JSON.stringify({ schema: SCHEMA_VERSION, ...rest, runIds: runs.map(r => r.id) });
   if (text === lastBase) return;
@@ -194,7 +212,7 @@ function writeBase(storage: Storage, state: AppState) {
   lastBase = text;
 }
 
-function removeStale(storage: Storage, runs: Run[]) {
+function removeStale(storage: KeyValueStore, runs: Run[]) {
   const kept = new Set(runs.map(r => r.id));
   for (const id of savedRunIds(storage)) {
     if (kept.has(id)) continue;
@@ -203,7 +221,7 @@ function removeStale(storage: Storage, runs: Run[]) {
   }
 }
 
-function backup(storage: Storage, raw: string): boolean {
+function backup(storage: KeyValueStore, raw: string): boolean {
   try {
     storage.setItem(BACKUP_KEY, raw);
     return true;
@@ -249,11 +267,22 @@ function pruneHistory(message: ChatMessage, limit: number): ChatMessage {
 
 const cut = (text: string, limit: number) => `${text.slice(0, limit)}\n${t().cut}`;
 
+const pruneCuts = (state: AppState, prune: Prune) => state.runs.some((run, i) => i >= prune.recent && !isActive(run.status) && pruneRun(run, prune.limit) !== run);
+
 const warning = createSignal<Warning | null>(null);
 
 const setWarning = warning.set;
 
+// A gravação das conversas em arquivo termina depois do `write`: a falha chega por aqui.
+onHistoryFilesFailed(() => setWarning("failed"));
+
+function warningText(current: Warning | null): string | null {
+  if (current === null) return null;
+  return current.startsWith("trimmed:") ? t().trimmed(Number(current.slice(8))) : t()[current as Exclude<Warning, `trimmed:${number}`>];
+}
+
+export const storageWarning = () => warningText(warning.get());
+
 export function useStorageWarning(): string | null {
-  const current = warning.use();
-  return current && t()[current];
+  return warningText(warning.use());
 }

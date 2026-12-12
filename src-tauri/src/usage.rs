@@ -7,7 +7,6 @@
 //! (already redacted). The site keeps no IP. Debug builds never send anything.
 
 use std::collections::BTreeMap;
-use std::hash::{BuildHasher, Hasher};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -18,7 +17,7 @@ use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::agents::AgentHub;
 
-const SITE: &str = "https://opendoo.brunovncs.workers.dev";
+const SITE: &str = "https://opendoo.app";
 const FILE: &str = "usage.json";
 /// While the app stays open, how often it checks whether a new day began.
 const CHECK_EVERY: Duration = Duration::from_secs(3 * 60 * 60);
@@ -47,17 +46,14 @@ fn today() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64 / 86_400).unwrap_or(0)
 }
 
-/// 128 random bits as hex. `RandomState` is seeded by the OS; the time and process id only add to it.
+/// 128 bits from the OS generator (as in `cloud.rs`). Empty if it fails: an invalid id sends nothing and is made again.
 fn new_install_id() -> String {
-    let mut id = String::with_capacity(32);
-    for salt in [0u64, 1] {
-        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-        h.write_u64(salt);
-        h.write_u128(SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
-        h.write_u32(std::process::id());
-        id.push_str(&format!("{:016x}", h.finish()));
+    use ring::rand::SecureRandom;
+    let mut bytes = [0u8; 16];
+    if ring::rand::SystemRandom::new().fill(&mut bytes).is_err() {
+        return String::new();
     }
-    id
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn valid_id(id: &str) -> bool {
@@ -131,7 +127,7 @@ async fn post(path: &str, body: &serde_json::Value) -> Result<(), String> {
 async fn send_if_due<R: Runtime>(app: &AppHandle<R>) {
     let state = app.state::<UsageState>();
     let Some((body, runs, failures)) = with(app, &state, |u| {
-        if u.off || u.sent_day >= today() {
+        if u.off || u.sent_day >= today() || !valid_id(&u.install) {
             return None;
         }
         let mut body = common(app);
@@ -245,7 +241,7 @@ pub async fn usage_report(app: AppHandle, hub: State<'_, AgentHub>, state: State
     if let Some(context) = report.context.filter(|c| !c.is_empty()) {
         body["context"] = json!(context.chars().take(200).collect::<String>());
     }
-    let install = with(&app, &state, |u| (!u.off).then(|| u.install.clone()));
+    let install = with(&app, &state, |u| (!u.off && valid_id(&u.install)).then(|| u.install.clone()));
     if let Some(install) = install {
         body["install"] = json!(install);
     }

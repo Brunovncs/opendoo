@@ -10,6 +10,7 @@ import { History } from "@/pages/History";
 import { Home } from "@/pages/Home";
 import { Library } from "@/pages/Library";
 import { Marketplace } from "@/pages/Marketplace";
+import { PcPage } from "@/pages/PcPage";
 import { RunPage } from "@/pages/RunPage";
 import { Settings } from "@/pages/Settings";
 import { Welcome } from "@/pages/Welcome";
@@ -45,6 +46,7 @@ export function App() {
       {route.name === "history" && <History />}
       {route.name === "settings" && <Settings />}
       {route.name === "connect" && <Connect />}
+      {route.name === "pc" && <PcPage />}
     </Shell>
   );
 }

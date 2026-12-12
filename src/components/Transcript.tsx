@@ -1,5 +1,5 @@
 import { memo, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Bot, Brain, Check, CircleAlert, CircleDashed, CircleMinus, Eye, Globe, LoaderCircle, ShieldCheck, X } from "@keyline-icons/react";
+import { Bot, Brain, Check, ChevronDown, CircleAlert, CircleDashed, CircleMinus, Eye, Globe, LoaderCircle, ShieldCheck, X } from "@keyline-icons/react";
 import { desktop, diagnosticsReport, openLink } from "@/agent/bridge";
 import { answerApproval, answerInput, type InputAnswer } from "@/agent/control";
 import { cleanSearch, isInternalStep, isSearchStep, isTechnicalError } from "@/agent/agentSteps";
@@ -42,12 +42,13 @@ const t = texts({
     actionInstructions: "Action instructions",
     approvalRole: "confirmation request",
     allow: "Allow",
-    allowSame: "Allow the next identical ones",
-    allowAll: "Allow everything",
+    allowSame: "Allow this and the next identical ones",
+    allowAll: "Allow everything in this conversation",
     readOnly: "Only looks",
     deny: "Don't allow",
-    sameHint: (label: string) => `Identical requests here: ${label}. Everything else still asks for your confirmation.`,
-    allHint: '"Allow everything" is for this conversation only.',
+    moreOptions: "More options",
+    sameHint: (label: string) => `Identical requests: ${label}. Only in this conversation.`,
+    allHint: "The next requests in this conversation won't ask again. Opening a page still asks.",
     allowed: "You allowed it",
     denied: "You didn't allow it",
     thinking: "Thinking",
@@ -69,6 +70,8 @@ const t = texts({
     copyDiagnostics: "Copy diagnostics",
     diagnosticsNote: "The diagnostics only go to your clipboard: nothing leaves your computer unless you paste it somewhere.",
     reportProblem: "Report this problem",
+    pcNow: "See my PC without AI",
+    copyDetails: "Copy details",
   },
   "pt-BR": {
     conversation: "Conversa com o agente",
@@ -76,12 +79,13 @@ const t = texts({
     actionInstructions: "Instruções da ação",
     approvalRole: "pedido de confirmação",
     allow: "Permitir",
-    allowSame: "Permitir os próximos iguais",
-    allowAll: "Permitir tudo",
+    allowSame: "Permitir este e os próximos iguais",
+    allowAll: "Permitir tudo nesta conversa",
     readOnly: "Só olha",
     deny: "Não permitir",
-    sameHint: (label: string) => `Pedidos iguais aqui: ${label}. O resto continua pedindo a sua confirmação.`,
-    allHint: '"Permitir tudo" vale só para esta conversa.',
+    moreOptions: "Mais opções",
+    sameHint: (label: string) => `Pedidos iguais: ${label}. Só nesta conversa.`,
+    allHint: "Os próximos pedidos desta conversa não perguntam mais. Abrir uma página continua perguntando.",
     allowed: "Você permitiu",
     denied: "Você não permitiu",
     thinking: "Pensando",
@@ -103,6 +107,8 @@ const t = texts({
     copyDiagnostics: "Copiar diagnóstico",
     diagnosticsNote: "O diagnóstico vai só para a área de transferência: nada sai do computador, a não ser que você cole em algum lugar.",
     reportProblem: "Relatar este problema",
+    pcNow: "Ver meu PC sem IA",
+    copyDetails: "Copiar detalhes",
   },
   es: {
     conversation: "Conversación con el agente",
@@ -110,12 +116,13 @@ const t = texts({
     actionInstructions: "Instrucciones de la acción",
     approvalRole: "solicitud de confirmación",
     allow: "Permitir",
-    allowSame: "Permitir las próximas iguales",
-    allowAll: "Permitir todo",
+    allowSame: "Permitir esta y las próximas iguales",
+    allowAll: "Permitir todo en esta conversación",
     readOnly: "Solo mira",
     deny: "No permitir",
-    sameHint: (label: string) => `Solicitudes iguales aquí: ${label}. Lo demás sigue pidiendo tu confirmación.`,
-    allHint: '"Permitir todo" vale solo para esta conversación.',
+    moreOptions: "Más opciones",
+    sameHint: (label: string) => `Solicitudes iguales: ${label}. Solo en esta conversación.`,
+    allHint: "Las próximas solicitudes de esta conversación ya no preguntan. Abrir una página sigue preguntando.",
     allowed: "Lo permitiste",
     denied: "No lo permitiste",
     thinking: "Pensando",
@@ -137,6 +144,8 @@ const t = texts({
     copyDiagnostics: "Copiar diagnóstico",
     diagnosticsNote: "El diagnóstico solo va al portapapeles: nada sale de tu computadora a menos que lo pegues en algún lugar.",
     reportProblem: "Informar este problema",
+    pcNow: "Ver mi PC sin IA",
+    copyDetails: "Copiar detalles",
   },
   fr: {
     conversation: "Conversation avec l'agent",
@@ -144,12 +153,13 @@ const t = texts({
     actionInstructions: "Instructions de l'action",
     approvalRole: "demande de confirmation",
     allow: "Autoriser",
-    allowSame: "Autoriser les suivantes identiques",
-    allowAll: "Tout autoriser",
+    allowSame: "Autoriser celle-ci et les suivantes identiques",
+    allowAll: "Tout autoriser dans cette conversation",
     readOnly: "Regarde seulement",
     deny: "Refuser",
-    sameHint: (label: string) => `Demandes identiques ici : ${label}. Tout le reste demande toujours votre confirmation.`,
-    allHint: "« Tout autoriser » ne vaut que pour cette conversation.",
+    moreOptions: "Plus d'options",
+    sameHint: (label: string) => `Demandes identiques : ${label}. Seulement dans cette conversation.`,
+    allHint: "Les prochaines demandes de cette conversation ne demandent plus. Ouvrir une page demande toujours.",
     allowed: "Vous avez autorisé",
     denied: "Vous avez refusé",
     thinking: "Réflexion",
@@ -171,6 +181,8 @@ const t = texts({
     copyDiagnostics: "Copier le diagnostic",
     diagnosticsNote: "Le diagnostic va seulement dans le presse-papiers : rien ne quitte votre ordinateur, sauf si vous le collez quelque part.",
     reportProblem: "Signaler ce problème",
+    pcNow: "Voir mon PC sans IA",
+    copyDetails: "Copier les détails",
   },
   "zh-CN": {
     conversation: "与智能体的对话",
@@ -178,12 +190,13 @@ const t = texts({
     actionInstructions: "操作说明",
     approvalRole: "确认请求",
     allow: "允许",
-    allowSame: "以后相同的都允许",
-    allowAll: "全部允许",
+    allowSame: "允许这次和以后相同的请求",
+    allowAll: "本次对话中全部允许",
     readOnly: "只查看",
     deny: "不允许",
-    sameHint: (label: string) => `这里的相同请求：${label}。其他请求仍会征求你的确认。`,
-    allHint: "“全部允许”只对这次对话有效。",
+    moreOptions: "更多选项",
+    sameHint: (label: string) => `相同的请求：${label}。仅限本次对话。`,
+    allHint: "本次对话后面的请求不再询问。打开网页仍会询问。",
     allowed: "你已允许",
     denied: "你没有允许",
     thinking: "思考中",
@@ -205,6 +218,8 @@ const t = texts({
     copyDiagnostics: "复制诊断信息",
     diagnosticsNote: "诊断信息只会复制到剪贴板：除非你把它粘贴到别处，否则什么都不会离开你的电脑。",
     reportProblem: "报告这个问题",
+    pcNow: "不用 AI 查看电脑",
+    copyDetails: "复制详情",
   },
   ja: {
     conversation: "エージェントとの会話",
@@ -212,12 +227,13 @@ const t = texts({
     actionInstructions: "アクションの指示",
     approvalRole: "確認のリクエスト",
     allow: "許可",
-    allowSame: "同じものは次から許可",
-    allowAll: "すべて許可",
+    allowSame: "今回と同じものは次からも許可",
+    allowAll: "この会話ではすべて許可",
     readOnly: "見るだけ",
     deny: "許可しない",
-    sameHint: (label: string) => `ここでの同じリクエスト：${label}。それ以外は引き続き確認を求めます。`,
-    allHint: "「すべて許可」はこの会話だけに有効です。",
+    moreOptions: "その他のオプション",
+    sameHint: (label: string) => `同じリクエスト：${label}。この会話の中だけです。`,
+    allHint: "この会話の次からのリクエストは確認しません。ページを開くときは引き続き確認します。",
     allowed: "許可しました",
     denied: "許可しませんでした",
     thinking: "考え中",
@@ -239,6 +255,8 @@ const t = texts({
     copyDiagnostics: "診断情報をコピー",
     diagnosticsNote: "診断情報はクリップボードにコピーされるだけです。どこかに貼り付けない限り、PCの外には出ません。",
     reportProblem: "この問題を報告",
+    pcNow: "AIなしでPCを見る",
+    copyDetails: "詳細をコピー",
   },
 });
 
@@ -334,8 +352,13 @@ const MessageView = memo(function MessageView({ message, runId }: { message: Run
           <Alert tone="warning" title={message.title}>
             {message.detail}
           </Alert>
-          <div>
+          <div className={styles.errorActions}>
             <Button onClick={() => navigate(ctaRoute[message.cta])}>{message.ctaLabel}</Button>
+            {message.pcNow && (
+              <Button variant="secondary" onClick={() => navigate({ name: "pc" })}>
+                {t().pcNow}
+              </Button>
+            )}
           </div>
         </div>
       );
@@ -363,14 +386,22 @@ function ErrorView({ message, runId }: { message: Extract<RunMessage, { kind: "e
     else if (fix.kind === "route") navigate(ctaRoute[fix.to]);
     else openLink(fix.url);
   };
+  const raw = message.raw;
+  const details = raw ? async () => (diagnostics ? `${raw}\n\n${await diagnostics()}` : raw) : null;
   return (
     <div className={styles.limit}>
       <Alert tone="danger" title={message.title}>
         {message.detail}
       </Alert>
-      {((last && fixLabel) || desktop) && (
+      {((last && fixLabel) || desktop || details) && (
         <div className={styles.errorActions}>
           {last && fixLabel && <Button onClick={apply}>{fixLabel}</Button>}
+          {last && raw && (
+            <Button variant="secondary" onClick={() => navigate({ name: "connect" })}>
+              {s.fix("otherAi")}
+            </Button>
+          )}
+          {details && <CopyButton value={details} label={s.copyDetails} variant="ghost" />}
           {desktop && (
             <Button variant="ghost" onClick={() => setReporting(true)}>
               {s.reportProblem}
@@ -379,8 +410,9 @@ function ErrorView({ message, runId }: { message: Extract<RunMessage, { kind: "e
         </div>
       )}
       {desktop && <ReportDialog open={reporting} onClose={() => setReporting(false)} about={about} />}
-      {(message.reference || diagnostics) && (
+      {(message.reference || diagnostics || raw) && (
         <TechDetails>
+          {raw && <pre className={styles.approvalTech}>{raw}</pre>}
           {message.reference && <pre className={styles.approvalTech}>{s.reference(message.reference)}</pre>}
           {diagnostics && (
             <>
@@ -425,6 +457,8 @@ function ApprovalView({ message, runId }: { message: Extract<RunMessage, { kind:
   const titleId = useId();
   const detailId = useId();
   const pending = message.status === "pending";
+  const [more, setMore] = useState(false);
+  const moreId = useId();
   const s = t();
   // O foco vai para o cartão inteiro, não para o "Permitir": um Enter perdido não pode virar um sim.
   useEffect(() => {
@@ -485,22 +519,31 @@ function ApprovalView({ message, runId }: { message: Extract<RunMessage, { kind:
             >
               {s.allow}
             </Button>
-            {message.same && (
-              <Button variant="secondary" onClick={() => resolve(true, "same")}>
-                {s.allowSame}
-              </Button>
-            )}
-            {message.allowAll && (
-              <Button variant="secondary" onClick={() => resolve(true, "all")}>
-                {s.allowAll}
-              </Button>
-            )}
             <Button variant="secondary" onClick={() => resolve(false)}>
               {s.deny}
             </Button>
+            {(message.allowAll || message.same) && (
+              <Button variant="ghost" aria-expanded={more} aria-controls={moreId} onClick={() => setMore(open => !open)}>
+                {s.moreOptions}
+                <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" className={styles.moreChevron} data-open={more || undefined} />
+              </Button>
+            )}
           </div>
-          {(message.allowAll || message.same) && (
-            <p className={styles.approvalHint}>{[message.allowAll ? s.allHint : "", message.same ? s.sameHint(message.same.label) : ""].filter(Boolean).join(" ")}</p>
+          {more && (
+            <div id={moreId} className={styles.moreOptions}>
+              {message.same && (
+                <button type="button" className={styles.moreOption} onClick={() => resolve(true, "same")}>
+                  <span>{s.allowSame}</span>
+                  <span className={styles.approvalHint}>{s.sameHint(message.same.label)}</span>
+                </button>
+              )}
+              {message.allowAll && (
+                <button type="button" className={styles.moreOption} onClick={() => resolve(true, "all")}>
+                  <span>{s.allowAll}</span>
+                  <span className={styles.approvalHint}>{s.allHint}</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
       ) : (
@@ -514,9 +557,12 @@ function ApprovalView({ message, runId }: { message: Extract<RunMessage, { kind:
   );
 }
 
+const isUrl = (text: string) => /^https?:\/\//i.test(text.trim());
+
 function approvalItemParts(label: string): { title: string; effect?: string; tags: string[] } {
   const tags: string[] = [];
-  const named = label.replace(/`([^`\n]+)`/g, (_, path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path);
+  // Um endereço aparece inteiro: é ele que a pessoa está liberando.
+  const named = label.replace(/`([^`\n]+)`/g, (_, path: string) => (isUrl(path) ? path : (path.split(/[\\/]/).filter(Boolean).pop() ?? path)));
   const text = named.replace(/\s*\[([^\]]{2,32})\]/g, (_, tag: string) => {
     tags.push(tag.trim());
     return "";
@@ -532,7 +578,7 @@ function ApprovalItem({ label, meta }: { label: string; meta?: string }) {
   const below = meta && meta.length > 40 ? meta : undefined;
   const side = below ? undefined : meta;
   const effectText = [parts.effect, below].filter(Boolean).join(" ");
-  const effect = effectText ? capitalize(effectText) : undefined;
+  const effect = effectText ? (isUrl(effectText) ? effectText : capitalize(effectText)) : undefined;
   return (
     <li className={styles.approvalItem}>
       <span className={styles.approvalItemText}>

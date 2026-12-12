@@ -1,4 +1,4 @@
-//! Confere o download: sha512 do npm, sha256 do GitHub; a Cursor não publica hash, então vale o HTTPS.
+//! Confere o download: sha512 do npm, sha256 do GitHub. Sem um hash publicado pelo fabricante, nada é instalado.
 //! Nunca mexe no PATH nem numa instalação que a pessoa já tenha.
 
 use std::{
@@ -27,13 +27,12 @@ use crate::{
 const MANIFEST: &str = "current.json";
 const STAGING_PREFIX: &str = ".download-";
 const NPM: &str = "https://registry.npmjs.org";
-const CURSOR_REGISTRY: &str = "https://raw.githubusercontent.com/agentclientprotocol/registry/main/cursor/agent.json";
 const METADATA_TIMEOUT: Duration = Duration::from_secs(30);
 const SPACE_MARGIN: u64 = 300 * 1024 * 1024;
 const MAX_DOWNLOAD: u64 = 800 * 1024 * 1024;
 const MAX_UNPACKED: u64 = 3 * 1024 * 1024 * 1024;
 /// Vale também depois de um redirecionamento (o GitHub manda para `*.githubusercontent.com`).
-const ALLOWED_HOSTS: &[&str] = &["registry.npmjs.org", "api.github.com", "github.com", "downloads.cursor.com", "nodejs.org"];
+const ALLOWED_HOSTS: &[&str] = &["registry.npmjs.org", "api.github.com", "github.com", "nodejs.org"];
 const ALLOWED_HOST_SUFFIXES: &[&str] = &[".githubusercontent.com"];
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -140,13 +139,6 @@ impl Arch {
             Self::Arm64 => "arm64",
         }
     }
-
-    fn rust(self) -> &'static str {
-        match self {
-            Self::X64 => "x86_64",
-            Self::Arm64 => "aarch64",
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -165,8 +157,7 @@ enum Archive {
 pub(crate) struct Artifact {
     version: String,
     url: String,
-    /// `None` só para quem não publica hash (Cursor): aí vale o HTTPS do domínio oficial.
-    expected: Option<Expected>,
+    expected: Expected,
     size: Option<u64>,
     unpacked: Option<u64>,
     archive: Archive,
@@ -181,7 +172,8 @@ impl Artifact {
         Self {
             version: version.to_owned(),
             url,
-            expected: decode_hex(sha256).map(Expected::Sha256),
+            // Um hash ilegível vira um vazio, que nunca confere: falha fechado.
+            expected: Expected::Sha256(decode_hex(sha256).unwrap_or_default()),
             size: Some(size),
             unpacked: Some(unpacked),
             archive: Archive::Zip,
@@ -195,7 +187,7 @@ impl Artifact {
 pub(crate) fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(concat!("OpenDoo/", env!("CARGO_PKG_VERSION")))
-        // Vale nos redirecionamentos; no Cursor, sem hash, o HTTPS é tudo o que confere o arquivo.
+        // Vale nos redirecionamentos.
         .https_only(true)
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 10 {
@@ -413,7 +405,7 @@ async fn resolve_latest(client: &reqwest::Client, id: AgentId, arch: Arch) -> Re
         AgentId::Antigravity => {
             github(client, "google-antigravity/antigravity-cli", &format!("agy_cli_windows_{a}.zip"), &["agy.exe", "antigravity.exe"]).await
         }
-        AgentId::Cursor => cursor(client, arch).await,
+        AgentId::Cursor => Err(cursor_unverifiable()),
     }
 }
 
@@ -453,7 +445,7 @@ async fn npm(
     Ok(Artifact {
         version: version.to_owned(),
         url: url.to_owned(),
-        expected: Some(parse_integrity(integrity)?),
+        expected: parse_integrity(integrity)?,
         size: None,
         unpacked: meta.pointer("/dist/unpackedSize").and_then(Value::as_u64),
         archive: Archive::NpmTgz,
@@ -521,7 +513,7 @@ fn github_from_api(release: &Value, repo: &str, asset: &str, exe_names: &'static
     Ok(Artifact {
         version: version.to_owned(),
         url: url.to_owned(),
-        expected: Some(parse_github_digest(digest)?),
+        expected: parse_github_digest(digest)?,
         size: found["size"].as_u64(),
         unpacked: None,
         archive: Archive::Zip,
@@ -531,48 +523,17 @@ fn github_from_api(release: &Value, repo: &str, asset: &str, exe_names: &'static
     })
 }
 
-async fn cursor(client: &reqwest::Client, arch: Arch) -> Result<Artifact, String> {
-    let entry = get_json(client, CURSOR_REGISTRY, None).await?;
-    let version = entry["version"].as_str().filter(|v| valid_version(v)).ok_or(tr!(
-        "The registry didn't report the Cursor version.",
-        "O registro não informou a versão do Cursor.",
-        "El registro no informó la versión de Cursor.",
-        "Le registre n'a pas indiqué la version de Cursor.",
-        "注册表没有提供 Cursor 的版本。",
-        "レジストリが Cursor のバージョンを返しませんでした。"
-    ))?;
-    let key = format!("windows-{}", arch.rust());
-    let url = entry.pointer(&format!("/distribution/binary/{key}/archive")).and_then(Value::as_str).ok_or(tr!(
-        "Cursor has no version for this computer.",
-        "O Cursor não tem uma versão para este computador.",
-        "Cursor no tiene una versión para esta computadora.",
-        "Cursor n'a pas de version pour cet ordinateur.",
-        "Cursor 没有适用于这台电脑的版本。",
-        "Cursor にはこのコンピューター向けのバージョンがありません。"
-    ))?;
-    require_host(url, &["downloads.cursor.com"])?;
-    if !url.ends_with(".zip") {
-        return Err(tr!(
-            "Cursor changed the download format. Use the install page.",
-            "O Cursor mudou o formato do download. Use a página de instalação.",
-            "Cursor cambió el formato de la descarga. Usa la página de instalación.",
-            "Cursor a changé le format de téléchargement. Utilisez la page d'installation.",
-            "Cursor 更改了下载格式。请使用安装页面。",
-            "Cursor のダウンロード形式が変わりました。インストール ページを使ってください。"
-        )
-        .into());
-    }
-    Ok(Artifact {
-        version: version.to_owned(),
-        url: url.to_owned(),
-        expected: None,
-        size: None,
-        unpacked: None,
-        archive: Archive::Zip,
-        exe_names: &["cursor-agent.cmd"],
-        path_dirs: &[],
-        source: format!("cursor {version}"),
-    })
+/// A Cursor não publica hash nem assinatura do pacote: sem como conferir, o OpenDoo não o instala.
+fn cursor_unverifiable() -> String {
+    tr!(
+        "Cursor doesn't publish a checksum OpenDoo can verify, so OpenDoo doesn't install it. Install Cursor from cursor.com and OpenDoo will find it.",
+        "O Cursor não publica um código de conferência que o OpenDoo possa verificar, então o OpenDoo não o instala. Instale o Cursor pelo site cursor.com e o OpenDoo vai encontrá-lo.",
+        "Cursor no publica un código de verificación que OpenDoo pueda comprobar, así que OpenDoo no lo instala. Instala Cursor desde cursor.com y OpenDoo lo encontrará.",
+        "Cursor ne publie pas d'empreinte qu'OpenDoo puisse vérifier, donc OpenDoo ne l'installe pas. Installez Cursor depuis cursor.com et OpenDoo le trouvera.",
+        "Cursor 没有发布 OpenDoo 能核对的校验值，所以 OpenDoo 不会安装它。请从 cursor.com 安装 Cursor，OpenDoo 会找到它。",
+        "Cursor は OpenDoo が確認できるチェックサムを公開していないため、OpenDoo はインストールしません。cursor.com から Cursor をインストールすれば、OpenDoo が見つけます。"
+    )
+    .into()
 }
 
 fn require_host(url: &str, hosts: &[&str]) -> Result<(), String> {
@@ -683,7 +644,7 @@ async fn github_from_pages(client: &reqwest::Client, repo: &str, asset: &str, ex
     Ok(Artifact {
         version: version.to_owned(),
         url: format!("https://github.com/{repo}/releases/download/{tag}/{asset}"),
-        expected: Some(parse_github_digest(&digest)?),
+        expected: parse_github_digest(&digest)?,
         size: None,
         unpacked: None,
         archive: Archive::Zip,
@@ -1116,7 +1077,7 @@ async fn download(client: &reqwest::Client, artifact: &Artifact, file: &Path, ct
             format!("ダウンロードを保存できませんでした：{e}")
         )
     })?);
-    let mut hasher = Hasher::new(artifact.expected.as_ref());
+    let mut hasher = Hasher::new(&artifact.expected);
     let mut stream = resp.bytes_stream();
     let mut received = 0u64;
     let mut last = Instant::now();
@@ -1159,7 +1120,7 @@ async fn download(client: &reqwest::Client, artifact: &Artifact, file: &Path, ct
     }
 
     emit(InstallEvent::Verifying);
-    let (matches, digest) = hasher.finish(artifact.expected.as_ref());
+    let (matches, digest) = hasher.finish(&artifact.expected);
     if !matches {
         return Err(tr!(
             "The downloaded file doesn't match what the maker published, so it wasn't installed. Try again later.",
@@ -1203,10 +1164,10 @@ enum Hasher {
 }
 
 impl Hasher {
-    fn new(expected: Option<&Expected>) -> Self {
+    fn new(expected: &Expected) -> Self {
         match expected {
-            Some(Expected::Sha512(_)) => Self::Sha512(Sha512::new()),
-            _ => Self::Sha256(Sha256::new()),
+            Expected::Sha512(_) => Self::Sha512(Sha512::new()),
+            Expected::Sha256(_) => Self::Sha256(Sha256::new()),
         }
     }
 
@@ -1217,20 +1178,15 @@ impl Hasher {
         }
     }
 
-    fn finish(self, expected: Option<&Expected>) -> (bool, String) {
+    fn finish(self, expected: &Expected) -> (bool, String) {
         match self {
             Self::Sha512(h) => {
                 let got = h.finalize().to_vec();
-                (matches!(expected, Some(Expected::Sha512(e)) if *e == got), format!("sha512-{}", base64::engine::general_purpose::STANDARD.encode(&got)))
+                (matches!(expected, Expected::Sha512(e) if *e == got), format!("sha512-{}", base64::engine::general_purpose::STANDARD.encode(&got)))
             }
             Self::Sha256(h) => {
                 let got = h.finalize().to_vec();
-                let ok = match expected {
-                    Some(Expected::Sha256(e)) => *e == got,
-                    Some(Expected::Sha512(_)) => false,
-                    None => true,
-                };
-                (ok, format!("sha256:{}", encode_hex(&got)))
+                (matches!(expected, Expected::Sha256(e) if !e.is_empty() && *e == got), format!("sha256:{}", encode_hex(&got)))
             }
         }
     }
@@ -1466,16 +1422,16 @@ mod tests {
         let sha256 = Sha256::digest(data).to_vec();
         let sha512 = Sha512::digest(data).to_vec();
         for (expected, ok) in [
-            (Some(Expected::Sha256(sha256.clone())), true),
-            (Some(Expected::Sha256(vec![0; 32])), false),
-            (Some(Expected::Sha512(sha512)), true),
-            (Some(Expected::Sha512(vec![0; 64])), false),
-            (None, true),
+            (Expected::Sha256(sha256.clone()), true),
+            (Expected::Sha256(vec![0; 32]), false),
+            (Expected::Sha256(vec![]), false),
+            (Expected::Sha512(sha512), true),
+            (Expected::Sha512(vec![0; 64]), false),
         ] {
-            let mut h = Hasher::new(expected.as_ref());
+            let mut h = Hasher::new(&expected);
             h.update(&data[..3]);
             h.update(&data[3..]);
-            assert_eq!(h.finish(expected.as_ref()).0, ok, "{expected:?}");
+            assert_eq!(h.finish(&expected).0, ok, "{expected:?}");
         }
     }
 
@@ -1561,12 +1517,20 @@ mod tests {
         assert!(err.contains("more than"), "{err}");
     }
 
+    #[tokio::test]
+    async fn nothing_installs_without_a_published_hash() {
+        crate::install_tls();
+        let client = client().unwrap();
+        let err = resolve_latest(&client, AgentId::Cursor, Arch::X64).await.unwrap_err();
+        assert!(err.contains("cursor.com"), "{err}");
+    }
+
     #[test]
     fn redirects_stay_with_the_maker() {
-        for ok in ["registry.npmjs.org", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com", "downloads.cursor.com"] {
+        for ok in ["registry.npmjs.org", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"] {
             assert!(allowed_host(ok), "{ok}");
         }
-        for bad in ["evil.com", "downloads.cursor.com.evil.com", "githubusercontent.com.evil.com", "npmjs.org"] {
+        for bad in ["evil.com", "downloads.cursor.com", "downloads.cursor.com.evil.com", "githubusercontent.com.evil.com", "npmjs.org"] {
             assert!(!allowed_host(bad), "{bad}");
         }
     }

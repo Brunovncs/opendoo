@@ -16,6 +16,7 @@ const t = texts({
     timeout: "The response took too long. Try again in a moment.",
     offline: "No internet connection. Check your network and try again.",
     wrong: "Something went wrong: ",
+    unrecognized: "OpenDoo didn't recognize the reason. Trying again usually fixes it; if it happens again, use another AI.",
     rateWait: (s: number) => `The provider is limiting requests right now. Try again in ${s} s.`,
     usage: "The plan's usage limit has been reached.",
     usageBack: (time: string) => `The plan's usage limit has been reached. It comes back at ${time}.`,
@@ -29,6 +30,7 @@ const t = texts({
     interrupted: "The connection to the model dropped in the middle of the answer.",
     emptyAnswer: "The model didn't send any answer.",
     notInstalled: "The AI program isn't installed. Set it up again in Connect.",
+    blocked: "This version of the AI has a known problem, so OpenDoo won't use it. Update it in Connect.",
     storage: "Couldn't write to this computer's disk.",
     permission: "Windows denied access to this file or folder.",
   },
@@ -43,6 +45,7 @@ const t = texts({
     timeout: "A resposta demorou demais. Tente de novo em instantes.",
     offline: "Sem conexão com a internet. Confira a rede e tente de novo.",
     wrong: "Algo deu errado: ",
+    unrecognized: "O OpenDoo não reconheceu o motivo. Tentar de novo costuma resolver; se repetir, use outra IA.",
     rateWait: (s: number) => `O provedor está limitando os pedidos agora. Tente de novo em ${s} s.`,
     usage: "O limite de uso do plano foi atingido.",
     usageBack: (time: string) => `O limite de uso do plano foi atingido. Ele volta às ${time}.`,
@@ -56,6 +59,7 @@ const t = texts({
     interrupted: "A conexão com o modelo caiu no meio da resposta.",
     emptyAnswer: "O modelo não mandou nenhuma resposta.",
     notInstalled: "O programa da IA não está instalado. Prepare de novo em Conectar.",
+    blocked: "Esta versão da IA tem um problema conhecido, então o OpenDoo não a usa. Atualize em Conectar.",
     storage: "Não deu para gravar no disco deste computador.",
     permission: "O Windows negou o acesso a este arquivo ou pasta.",
   },
@@ -70,6 +74,7 @@ const t = texts({
     timeout: "La respuesta tardó demasiado. Inténtalo de nuevo en unos instantes.",
     offline: "Sin conexión a internet. Revisa la red e inténtalo de nuevo.",
     wrong: "Algo salió mal: ",
+    unrecognized: "OpenDoo no reconoció el motivo. Intentarlo de nuevo suele resolverlo; si se repite, usa otra IA.",
     rateWait: (s: number) => `El proveedor está limitando los pedidos ahora. Inténtalo de nuevo en ${s} s.`,
     usage: "Se alcanzó el límite de uso del plan.",
     usageBack: (time: string) => `Se alcanzó el límite de uso del plan. Vuelve a las ${time}.`,
@@ -83,6 +88,7 @@ const t = texts({
     interrupted: "La conexión con el modelo se cayó en medio de la respuesta.",
     emptyAnswer: "El modelo no envió ninguna respuesta.",
     notInstalled: "El programa de la IA no está instalado. Prepáralo de nuevo en Conectar.",
+    blocked: "Esta versión de la IA tiene un problema conocido, así que OpenDoo no la usa. Actualízala en Conectar.",
     storage: "No se pudo escribir en el disco de esta computadora.",
     permission: "Windows negó el acceso a este archivo o carpeta.",
   },
@@ -97,6 +103,7 @@ const t = texts({
     timeout: "La réponse a pris trop de temps. Réessayez dans un moment.",
     offline: "Pas de connexion à Internet. Vérifiez le réseau et réessayez.",
     wrong: "Quelque chose s'est mal passé : ",
+    unrecognized: "OpenDoo n'a pas reconnu la raison. Réessayer règle souvent le problème ; si ça recommence, utilisez une autre IA.",
     rateWait: (s: number) => `Le fournisseur limite les requêtes en ce moment. Réessayez dans ${s} s.`,
     usage: "La limite d'utilisation du forfait est atteinte.",
     usageBack: (time: string) => `La limite d'utilisation du forfait est atteinte. Elle revient à ${time}.`,
@@ -110,6 +117,7 @@ const t = texts({
     interrupted: "La connexion avec le modèle a été coupée au milieu de la réponse.",
     emptyAnswer: "Le modèle n'a envoyé aucune réponse.",
     notInstalled: "Le programme de l'IA n'est pas installé. Préparez-le à nouveau dans Votre IA.",
+    blocked: "Cette version de l'IA a un problème connu, donc OpenDoo ne l'utilise pas. Mettez-la à jour dans Votre IA.",
     storage: "Impossible d'écrire sur le disque de cet ordinateur.",
     permission: "Windows a refusé l'accès à ce fichier ou dossier.",
   },
@@ -124,6 +132,7 @@ const t = texts({
     timeout: "响应时间太长。请稍后再试。",
     offline: "没有网络连接。请检查网络后再试。",
     wrong: "出了点问题：",
+    unrecognized: "OpenDoo 没认出原因。再试一次通常就能解决；如果还出现，换一个 AI。",
     rateWait: (s: number) => `服务商现在正在限制请求。请在 ${s} 秒后再试。`,
     usage: "已达到套餐的使用上限。",
     usageBack: (time: string) => `已达到套餐的使用上限。将在 ${time} 恢复。`,
@@ -137,6 +146,7 @@ const t = texts({
     interrupted: "与模型的连接在回答中途断开了。",
     emptyAnswer: "模型没有发送任何回答。",
     notInstalled: "AI 程序没有安装。请在“你的 AI”中重新设置。",
+    blocked: "这个版本的 AI 有已知问题，所以 OpenDoo 不会使用它。请在“你的 AI”中更新。",
     storage: "无法写入这台电脑的磁盘。",
     permission: "Windows 拒绝访问这个文件或文件夹。",
   },
@@ -151,6 +161,7 @@ const t = texts({
     timeout: "応答に時間がかかりすぎました。少ししてから、もう一度お試しください。",
     offline: "インターネットに接続されていません。ネットワークを確認して、もう一度お試しください。",
     wrong: "問題が発生しました：",
+    unrecognized: "OpenDooは原因を特定できませんでした。もう一度試すとたいてい直ります。繰り返す場合は別のAIを使ってください。",
     rateWait: (s: number) => `プロバイダーが今リクエストを制限しています。${s} 秒後にもう一度お試しください。`,
     usage: "プランの使用量の上限に達しました。",
     usageBack: (time: string) => `プランの使用量の上限に達しました。${time} に戻ります。`,
@@ -164,12 +175,25 @@ const t = texts({
     interrupted: "回答の途中でモデルとの接続が切れました。",
     emptyAnswer: "モデルから回答が届きませんでした。",
     notInstalled: "AI のプログラムがインストールされていません。「あなたの AI」でもう一度セットアップしてください。",
+    blocked: "このバージョンの AI には既知の問題があるため、OpenDoo は使いません。「あなたの AI」で更新してください。",
     storage: "このコンピューターのディスクに書き込めませんでした。",
     permission: "Windows がこのファイルまたはフォルダーへのアクセスを拒否しました。",
   },
 });
 
 export function friendlyError(raw: unknown): string {
+  const known = explain(raw);
+  return known ?? legible(failureOf(raw).message.trim(), t().wrong);
+}
+
+/** A primeira linha legível de um erro que nenhuma regra reconheceu; `null` se alguma reconheceu. */
+export function unrecognizedError(raw: unknown): string | null {
+  return explain(raw) === null ? legible(failureOf(raw).message.trim(), "") : null;
+}
+
+export const unrecognizedText = () => t().unrecognized;
+
+function explain(raw: unknown): string | null {
   const s = t();
   const failure = failureOf(raw);
   const byCause = failure.cause ? causeText(failure.cause) : null;
@@ -189,7 +213,7 @@ export function friendlyError(raw: unknown): string {
   if (/enotfound|getaddrinfo|dns|network is unreachable|enetunreach|offline|no internet|failed to fetch|error sending request/i.test(text)) return s.offline;
   // Em inglês, o texto já traduzido pelo Rust não se distingue pelo idioma: vale a forma de frase.
   if (lang() === "en" && looksLikeSentence(text)) return plainMcp(text);
-  return legible(text, s.wrong);
+  return null;
 }
 
 export function isContextError(raw: unknown): boolean {
@@ -232,6 +256,8 @@ function causeText(cause: FailCause): string | null {
       return s.emptyAnswer;
     case "notInstalled":
       return s.notInstalled;
+    case "blocked":
+      return s.blocked;
     case "nodeMissing":
       return s.node;
     case "storage":
@@ -251,6 +277,7 @@ export function fixFor(kind: FailKind | undefined, target: FixTarget): ErrorFix 
   switch (kind) {
     case "auth":
     case "notInstalled":
+    case "blocked":
       return target.engine === "local" ? null : { kind: "route", to: "connect", label: "reconnect" };
     case "credits":
       return target.engine === "cloud" && target.provider === "openrouter" ? { kind: "link", url: OPENROUTER_CREDITS, label: "credits" } : null;

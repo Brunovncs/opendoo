@@ -254,38 +254,26 @@ export const mcps: Mcp[] = [
   },
   {
     id: "web-fetch",
-    name: "Fetch",
-    publisher: "zcaceres (comunidade)",
-    verified: false,
-    description: "Busca uma página da internet ou a legenda de um vídeo do YouTube e devolve o texto.",
-    tools: ["fetch_readable", "fetch_markdown", "fetch_txt", "fetch_youtube_transcript"],
-    // Sem o HTML cru e o JSON, que enchem o contexto de um modelo pequeno sem ajudar a ler a página.
-    runtime: {
-      kind: "npm",
-      package: "mcp-fetch-server@1.1.2",
-      node: 18,
-      env: { DEFAULT_LIMIT: "10000" },
-      offer: ["fetch_readable", "fetch_markdown", "fetch_txt", "fetch_youtube_transcript"],
-    },
-    readOnly: ["fetch_html", "fetch_markdown", "fetch_txt", "fetch_json", "fetch_readable", "fetch_youtube_transcript"],
-    labels: {
-      fetch_readable: "Lendo a página",
-      fetch_markdown: "Lendo a página",
-      fetch_txt: "Lendo a página",
-      fetch_youtube_transcript: "Buscando a legenda do vídeo",
-    },
+    name: "Ler páginas",
+    publisher: "OpenDoo",
+    verified: true,
+    description:
+      "Abre uma página da internet ou a legenda de um vídeo do YouTube e devolve o texto, sem rodar nada da página. Antes de cada uma, você vê o endereço e permite. Endereços da sua rede local são recusados.",
+    tools: ["web_read", "youtube_transcript"],
+    runtime: { kind: "builtin", group: "web" },
+    readOnly: [],
+    asks: ["web_read", "youtube_transcript"],
+    labels: { web_read: "Lendo a página", youtube_transcript: "Buscando a legenda do vídeo" },
   },
   {
     id: "open-meteo",
-    name: "Open-Meteo",
-    publisher: "comunidade",
-    verified: false,
-    description: "Previsão do tempo, chuva, qualidade do ar e busca de cidades pelo Open-Meteo, sem cadastro.",
-    tools: ["geocoding", "weather_forecast", "air_quality", "metno_forecast", "jma_forecast", "ecmwf_forecast", "gfs_forecast", "dwd_icon_forecast", "gem_forecast", "meteofrance_forecast", "ensemble_forecast"],
-    // O servidor anuncia 17 ferramentas; o modelo recebe estas três. Um agente vê todas e às vezes escolhe a previsão
-    // de um instituto (metno, jma...): mesma consulta, mesma resposta, então também só olham e viram o mesmo bloco.
-    runtime: { kind: "npm", package: "open-meteo-mcp-server@2.5.6", node: 22, offer: ["geocoding", "weather_forecast", "air_quality"] },
-    readOnly: ["geocoding", "weather_forecast", "air_quality", "metno_forecast", "jma_forecast", "ecmwf_forecast", "gfs_forecast", "dwd_icon_forecast", "gem_forecast", "meteofrance_forecast", "ensemble_forecast"],
+    name: "Previsão do tempo",
+    publisher: "OpenDoo",
+    verified: true,
+    description: "Previsão do tempo, chuva, qualidade do ar e busca de cidades pelo Open-Meteo, sem cadastro. Só a cidade e as coordenadas vão para o Open-Meteo.",
+    tools: ["geocoding", "weather_forecast", "air_quality"],
+    runtime: { kind: "builtin", group: "weather" },
+    readOnly: ["geocoding", "weather_forecast", "air_quality"],
     labels: { geocoding: "Procurando o lugar", weather_forecast: "Consultando a previsão", air_quality: "Consultando a qualidade do ar e o sol" },
   },
 ];
@@ -420,7 +408,7 @@ export const actions: Action[] = [
     mcps: ["web-fetch"],
     steps: [
       "Se eu ainda não mandei o link, peça o link.",
-      "Leia a página com fetch_readable. Se ela vier vazia ou sem o texto principal, tente fetch_markdown.",
+      'Leia a página com web_read. Se ela vier vazia ou sem o texto principal, tente web_read com formato "bruto".',
       "Resuma em até 5 itens, com uma frase final sobre o que fazer. Se a página não abrir, diga isso e não invente o conteúdo.",
     ],
     can: ["Abrir a página pela internet"],
@@ -478,7 +466,7 @@ export const actions: Action[] = [
     mcps: ["web-search", "web-fetch"],
     steps: [
       'Pesquise a minha pergunta com duckduckgo_web_search (region "br-pt", limit 5). Se os resultados não responderem, faça mais uma busca com outras palavras.',
-      "Abra com fetch_readable as 2 páginas mais confiáveis: sites oficiais, imprensa e instituições conhecidas antes de blogs e fóruns.",
+      "Abra com web_read as 2 páginas mais confiáveis: sites oficiais, imprensa e instituições conhecidas antes de blogs e fóruns.",
       "Responda à pergunta em poucas linhas, só com o que está nas páginas. Se as fontes discordarem ou não trouxerem a resposta, diga isso.",
       'Termine com "Onde eu li:" e o nome e o endereço de cada site usado.',
     ],
@@ -507,9 +495,9 @@ export const actions: Action[] = [
     verified: true,
     mcps: ["web-search", "web-fetch"],
     steps: [
-      "Se eu mandei um link, leia a página com fetch_readable. Diga em uma frase o que está sendo afirmado.",
+      "Se eu mandei um link, leia a página com web_read. Diga em uma frase o que está sendo afirmado.",
       'Procure essa afirmação com duckduckgo_news_search e com duckduckgo_web_search (region "br-pt"). Faça também uma busca com a palavra "boato" ou "é falso", para achar agências de checagem como Aos Fatos, Lupa, Estadão Verifica e Fato ou Fake.',
-      "Leia com fetch_readable até 2 resultados que tratem direto do assunto.",
+      "Leia com web_read até 2 resultados que tratem direto do assunto.",
       "Dê o veredito com uma destas palavras: confirmada, falsa, enganosa ou não deu para confirmar. Explique em até 3 itens o que as fontes dizem. Se não achar fonte confiável, o veredito é não deu para confirmar.",
       "Liste as fontes pelo nome do site e o endereço.",
     ],
@@ -567,8 +555,8 @@ export const actions: Action[] = [
     verified: true,
     mcps: ["web-fetch"],
     steps: [
-      'Busque a legenda do vídeo com fetch_youtube_transcript, primeiro com lang "pt". Se não vier, tente com lang "en".',
-      "Se a legenda vier cortada porque o vídeo é longo, busque a continuação com start_index, no máximo mais 2 vezes.",
+      'Busque a legenda do vídeo com youtube_transcript, com idioma "pt". Se o vídeo não tiver legenda em português, vem a que houver: resuma assim mesmo em português.',
+      "Se a resposta trouxer proximo_inicio, o vídeo é longo: busque a continuação passando esse valor em inicio, no máximo mais 2 vezes.",
       "Resuma em até 6 itens os pontos principais, na ordem em que aparecem, e termine com uma frase sobre para quem o vídeo vale a pena.",
       "Se você só leu parte da legenda, diga até onde o resumo cobre. Se o vídeo não tiver legenda, diga isso e não invente o conteúdo.",
     ],
@@ -598,7 +586,7 @@ export const actions: Action[] = [
     mcps: ["web-search", "web-fetch"],
     steps: [
       'Pesquise o produto com duckduckgo_web_search (region "br-pt", limit 6): uma busca com "análise" ou "review" e outra com "problemas" ou "defeito".',
-      "Leia com fetch_readable até 2 análises de sites conhecidos.",
+      "Leia com web_read até 2 análises de sites conhecidos.",
       "Responda: para quem vale a pena, 3 pontos fortes, 3 pontos fracos ou reclamações que se repetem, e a faixa de preço que as páginas citam, dizendo de quando é a informação.",
       "Não invente preço, nota nem especificação. O que as páginas não trazem, diga que não achou. Liste os sites lidos.",
     ],
@@ -629,8 +617,8 @@ export const actions: Action[] = [
     steps: [
       "Se eu mandei o endereço do site, analise primeiro com link_inspect, que não entra em contato com o site: idade do domínio, letras trocadas que imitam outra loja, encurtador de link.",
       'Pesquise a loja com duckduckgo_web_search (region "br-pt", limit 6): o nome com "é confiável", com "Reclame Aqui" e com "golpe".',
-      "Leia com fetch_readable até 2 páginas com relatos de clientes, de outros sites que não o da loja.",
-      "Entrar no site da loja avisa o dono dele de que alguém visitou. Só se eu quiser e aceitar depois de você explicar isso, use link_visit e leia a página inicial com fetch_readable para procurar CNPJ, endereço e canais de atendimento. Não preencha nem envie nada no site.",
+      "Leia com web_read até 2 páginas com relatos de clientes, de outros sites que não o da loja.",
+      "Entrar no site da loja avisa o dono dele de que alguém visitou. Só se eu quiser e aceitar depois de você explicar isso, use link_visit e leia a página inicial com web_read para procurar CNPJ, endereço e canais de atendimento. Não preencha nem envie nada no site.",
       "Dê o veredito com uma destas frases: parece confiável, tem sinais de alerta ou tem cara de golpe. Liste os sinais encontrados, como falta de CNPJ, só aceitar PIX, preço muito abaixo do normal, reclamações sem resposta ou site criado há pouco tempo. Nunca diga que é 100% segura.",
       "Diga como comprar com menos risco e liste os sites consultados.",
     ],
@@ -660,7 +648,7 @@ export const actions: Action[] = [
     mcps: ["web-search", "web-fetch", "step-guide"],
     steps: [
       "Pesquise a mensagem de erro entre aspas com duckduckgo_web_search (limit 6). Se vier pouco, pesquise de novo sem aspas, junto com o nome do programa.",
-      "Leia com fetch_readable até 2 páginas, dando preferência ao suporte oficial do fabricante.",
+      "Leia com web_read até 2 páginas, dando preferência ao suporte oficial do fabricante.",
       "Explique em uma frase o que o erro quer dizer.",
       "Mostre até 5 passos para resolver com show_steps, do mais simples e seguro para o mais trabalhoso, com a pergunta \"Resolveu?\". Não escreva os passos de novo no texto. Se eu responder que não resolveu, sugira o próximo caminho.",
       "Não mande baixar programas de conserto nem editar o Registro do Windows. Se a solução exigir isso ou parecer arriscada, diga para procurar um técnico. Liste os sites lidos.",
@@ -690,7 +678,7 @@ export const actions: Action[] = [
     mcps: ["web-search", "web-fetch"],
     steps: [
       'Pesquise receitas com os meus ingredientes com duckduckgo_web_search (region "br-pt", limit 6).',
-      "Escolha 3 receitas diferentes entre si que usem principalmente o que eu tenho. Leia com fetch_readable a que parecer melhor.",
+      "Escolha 3 receitas diferentes entre si que usem principalmente o que eu tenho. Leia com web_read a que parecer melhor.",
       "Mostre as 3 opções com o tempo de preparo e o que falta comprar em cada uma. Para a melhor, escreva os ingredientes e o modo de preparo resumido, como está na página.",
       "Não invente quantidades nem tempos. Diga de qual site veio cada receita.",
     ],
@@ -721,7 +709,7 @@ export const actions: Action[] = [
     steps: [
       findCity,
       'Consulte com weather_forecast (timezone "auto") a previsão dos dias do passeio. Se as datas estiverem a mais de 16 dias, diga que ainda não há previsão e siga sem ela.',
-      'Pesquise o que fazer no lugar com duckduckgo_web_search (region "br-pt", limit 6) e leia com fetch_readable 1 ou 2 páginas de roteiros.',
+      'Pesquise o que fazer no lugar com duckduckgo_web_search (region "br-pt", limit 6) e leia com web_read 1 ou 2 páginas de roteiros.',
       "Monte o roteiro por dia, com manhã, tarde e noite, pondo as atividades ao ar livre nos períodos sem chuva.",
       "Diga o que conferir antes de ir, porque horário de funcionamento e ingresso mudam, e de quais sites vieram as sugestões.",
     ],
@@ -1219,7 +1207,7 @@ export const actions: Action[] = [
     steps: [
       "Se o produto estiver vago (sem marca, modelo ou tamanho), pergunte antes de pesquisar.",
       'Pesquise com duckduckgo_web_search (region "br-pt", limit 8) o produto com "preço" e depois com "comprar". Fique com páginas de produto de lojas brasileiras conhecidas e descarte blogs, comparadores sem data e anúncios.',
-      "Abra com fetch_readable no máximo 4 páginas de produto, uma por loja. Em cada uma, confira se é exatamente o mesmo modelo e anote o preço à vista, o parcelado se houver, quem vende (a própria loja ou outro vendedor dentro dela) e o frete, se a página mostrar.",
+      "Abra com web_read no máximo 4 páginas de produto, uma por loja. Em cada uma, confira se é exatamente o mesmo modelo e anote o preço à vista, o parcelado se houver, quem vende (a própria loja ou outro vendedor dentro dela) e o frete, se a página mostrar.",
       "Cada preço precisa vir de uma página que você abriu agora, com o endereço dela. Nunca invente, estime ou arredonde um preço. Preço visto só no trecho da busca não conta como confirmado: se usar, marque como não confirmado. Se a página não mostrar o preço, diga que não achou.",
       "Mostre até 4 ofertas, da mais barata para a mais cara, com loja, vendedor, preço e endereço. Descarte preços bons demais para ser verdade e avise do risco. Termine dizendo que os preços são de agora e podem mudar.",
     ],
@@ -1250,7 +1238,7 @@ export const actions: Action[] = [
     steps: [
       "Se eu não disse o país ou o motivo da viagem (turismo, trabalho, estudo), pergunte.",
       'Pesquise com duckduckgo_web_search (region "br-pt", limit 6) as exigências de entrada do destino para brasileiros: uma busca com o país e "brasileiros visto passaporte site:gov.br" e outra com o país e "embaixada" ou "consulado". Para vacinas, pesquise o país com "vacina exigida" e "Certificado Internacional de Vacinação".',
-      "Abra com fetch_readable no máximo 3 páginas, de fontes oficiais: o portal consular do Itamaraty no gov.br, a embaixada ou o consulado do país, a Anvisa ou o Ministério da Saúde. Use blogs e agências de viagem só para saber o que procurar, nunca como fonte.",
+      "Abra com web_read no máximo 3 páginas, de fontes oficiais: o portal consular do Itamaraty no gov.br, a embaixada ou o consulado do país, a Anvisa ou o Ministério da Saúde. Use blogs e agências de viagem só para saber o que procurar, nunca como fonte.",
       "Monte a lista do que providenciar: passaporte (e quantos meses de validade o país pede), visto, vacinas, seguro viagem e outros documentos, cada item com o prazo e o endereço da página oficial de onde veio.",
       "Nunca invente uma regra, um prazo ou um valor de taxa. O que as páginas oficiais não confirmarem, diga que não achou e onde conferir. Termine lembrando que as regras mudam e que vale conferir no site oficial perto da viagem.",
     ],
@@ -1412,7 +1400,7 @@ export const actions: Action[] = [
       "Se eu indiquei um arquivo, ache com doc_list e leia com doc_read. Se o PDF não tiver texto (for uma foto), peça para eu digitar a linha digitável, o nome e o CNPJ de quem recebe.",
       "Anote o beneficiário (quem recebe), o CNPJ dele, o banco, o valor, o vencimento e a linha digitável.",
       "Confira a linha digitável com boleto_check, passando também o valor e o vencimento impressos no boleto: ele calcula os dígitos verificadores, o banco, o valor e o vencimento a partir dos números e diz se batem com o impresso. Use o resultado sem refazer as contas. Se um dígito não conferir, peça para eu digitar a linha de novo antes de concluir.",
-      'Pesquise o CNPJ do beneficiário com duckduckgo_web_search (o CNPJ entre aspas) e leia com fetch_readable uma página que mostre a quem ele pertence. Diga se o nome bate com a empresa que deveria cobrar e de qual site veio a informação.',
+      'Pesquise o CNPJ do beneficiário com duckduckgo_web_search (o CNPJ entre aspas) e leia com web_read uma página que mostre a quem ele pertence. Diga se o nome bate com a empresa que deveria cobrar e de qual site veio a informação.',
       "Se o boleto tiver links, analise cada um com link_inspect. Não visite os links.",
       "Dê o veredito com uma destas frases: não achei sinais de problema, tem sinais de alerta ou tem cara de golpe. Liste o que conferiu e o que não deu para conferir. Nunca diga que é 100% verdadeiro.",
       "Termine com como confirmar: pedir a segunda via no site ou app oficial da empresa, e na hora de pagar conferir no app do banco o nome e o CNPJ de quem recebe antes de confirmar. Nunca pague nem peça dados do banco.",
@@ -1427,7 +1415,7 @@ export const actions: Action[] = [
       label: "Boleto",
       placeholder: "Ex.: boleto-condominio-dezembro.pdf",
       submitLabel: "Conferir o boleto",
-      note: "O boleto é lido no seu computador. Só o CNPJ é pesquisado na internet.",
+      note: "O boleto é lido no seu computador. Só o CNPJ é pesquisado na internet. Cada página que a IA quiser abrir aparece antes para você permitir.",
     },
   },
   {
@@ -1444,7 +1432,7 @@ export const actions: Action[] = [
     steps: [
       "Use net_adapters para ver se o computador está no cabo ou no Wi-Fi. Se for Wi-Fi, use net_wifi e avise que o sinal fraco puxa a medição para baixo: o ideal é medir com o computador ligado no roteador por cabo.",
       "Use net_speedtest com vezes 3 e a velocidade contratada em contratado_mbps: o resultado traz cada medição, a média e, em comparado_ao_contratado, o % do contratado e a comparação com a regra da Anatel, já calculados. Use esses números; não calcule.",
-      'Confira se a regra continua valendo: pesquise com duckduckgo_web_search (region "br-pt") "Anatel velocidade mínima banda larga fixa percentual contratado" e leia com fetch_readable uma página do gov.br/anatel. O OpenDoo compara com no mínimo 40% da velocidade contratada a cada medição e 80% na média; se a página disser outros números, avise e diga de onde vieram.',
+      'Confira se a regra continua valendo: pesquise com duckduckgo_web_search (region "br-pt") "Anatel velocidade mínima banda larga fixa percentual contratado" e leia com web_read uma página do gov.br/anatel. O OpenDoo compara com no mínimo 40% da velocidade contratada a cada medição e 80% na média; se a página disser outros números, avise e diga de onde vieram.',
       "Diga em uma frase se está dentro ou abaixo. Explique que três medições de agora não são a média do mês, e que a prova mais forte para a Anatel é a medição feita com a ferramenta oficial que o site dela indica.",
       "Se estiver abaixo, escreva uma reclamação curta, educada e pronta para copiar, com a operadora, o plano, a velocidade contratada, as três medições com a data de hoje e o pedido de solução. Diga para registrar primeiro com a operadora e anotar o protocolo, e só depois, se não resolver, reclamar na Anatel (site, app Anatel Consumidor ou telefone 1331).",
     ],
@@ -1505,7 +1493,7 @@ export const actions: Action[] = [
     mcps: ["agenticdisk", "web-search", "web-fetch"],
     steps: [
       "Use pc_inspect (área apps) para achar o programa na lista de instalados e anotar o nome exato, o fabricante, o tamanho e a data de instalação, se vierem. Se não achar, diga isso e mostre os nomes parecidos.",
-      'Pesquise o nome exato e o fabricante com duckduckgo_web_search (region "br-pt", limit 6) e leia com fetch_readable uma página, de preferência do próprio fabricante.',
+      'Pesquise o nome exato e o fabricante com duckduckgo_web_search (region "br-pt", limit 6) e leia com web_read uma página, de preferência do próprio fabricante.',
       "Diga em poucas linhas o que é, quem faz e se é necessário: sim, não ou depende, e do quê. Avise para não desinstalar drivers e peças que outros programas usam, como Microsoft Visual C++, .NET, os da Intel, AMD, NVIDIA e Realtek.",
       "Se der para desinstalar, explique o caminho: Configurações, Aplicativos, Aplicativos instalados, os três pontinhos ao lado do programa e Desinstalar. Se for um programa que veio de fábrica, indique a ação Tirar programas que vieram com o PC. Não desinstale nada nesta ação.",
     ],
@@ -1519,7 +1507,7 @@ export const actions: Action[] = [
       label: "Programa",
       placeholder: "Ex.: McAfee WebAdvisor",
       submitLabel: "Explicar",
-      note: "A lista de programas é lida no seu computador. Só o nome do programa é pesquisado na internet.",
+      note: "A lista de programas é lida no seu computador. Só o nome do programa é pesquisado na internet. Cada página que a IA quiser abrir aparece antes para você permitir.",
     },
   },
   {
@@ -1536,7 +1524,7 @@ export const actions: Action[] = [
     steps: [
       "Use pc_overview para ler o processador, a memória, o espaço livre nos discos, a versão do Windows e as placas de vídeo (placas_de_video: nome, memória de vídeo, se é integrada e versão do driver).",
       "Se houver uma placa integrada e uma dedicada, compare com a dedicada. Se pc_overview não trouxer nenhuma placa, pergunte qual é e explique como ver: Ctrl, Shift e Esc, aba Desempenho, GPU.",
-      'Pesquise os requisitos com duckduckgo_web_search (limit 6) o nome com "requisitos mínimos e recomendados" e leia com fetch_readable a página oficial: a da loja (como a Steam) ou a do fabricante.',
+      'Pesquise os requisitos com duckduckgo_web_search (limit 6) o nome com "requisitos mínimos e recomendados" e leia com web_read a página oficial: a da loja (como a Steam) ou a do fabricante.',
       "Compare item por item (processador, memória, placa de vídeo, espaço livre e Windows) e dê o veredito: roda bem, roda no mínimo ou não roda. Diga o que mais limita.",
       "Se não tiver certeza de como um processador ou uma placa se compara com o pedido, diga isso em vez de chutar. Não invente números de desempenho. Diga de qual página vieram os requisitos.",
     ],
@@ -1550,7 +1538,7 @@ export const actions: Action[] = [
       label: "Jogo ou programa",
       placeholder: "Ex.: EA Sports FC 26",
       submitLabel: "Comparar",
-      note: "As peças do computador são lidas aqui. Só o nome do jogo ou programa é pesquisado na internet.",
+      note: "As peças do computador são lidas aqui. Só o nome do jogo ou programa é pesquisado na internet. Cada página que a IA quiser abrir aparece antes para você permitir.",
     },
   },
   {
@@ -1566,7 +1554,7 @@ export const actions: Action[] = [
     mcps: ["web-search", "web-fetch", "calendar"],
     steps: [
       "Se eu não disse o estado, o final da placa e a data de validade da CNH, pergunte. A validade da CNH é opcional.",
-      'Pesquise com duckduckgo_web_search (region "br-pt") o calendário do IPVA e o do licenciamento do meu estado para o próximo vencimento (o ano que vem, se o deste ano já passou), com "Sefaz" e "Detran". Leia com fetch_readable a página oficial do governo do estado.',
+      'Pesquise com duckduckgo_web_search (region "br-pt") o calendário do IPVA e o do licenciamento do meu estado para o próximo vencimento (o ano que vem, se o deste ano já passou), com "Sefaz" e "Detran". Leia com web_read a página oficial do governo do estado.',
       "Mostre as datas do meu final de placa: IPVA em cota única ou primeira parcela, e o licenciamento, com o endereço da página de onde vieram. Se a página oficial não confirmar uma data, diga isso e não invente.",
       'Depois que eu confirmar, use calendar_reminder para cada data: IPVA e licenciamento com repetir "anual" e aviso_dias 7, e na descrição o endereço da página e o lembrete de conferir a data exata todo ano. Para a CNH, um lembrete na data de validade, sem repetir, com aviso_dias 30.',
       "Diga como abrir os lembretes no calendário.",
@@ -1581,7 +1569,7 @@ export const actions: Action[] = [
       label: "Estado e placa",
       placeholder: "Ex.: SP, placa final 7, CNH vale até 15/03/2028",
       submitLabel: "Procurar as datas",
-      note: "Só o estado é pesquisado na internet. A placa e a CNH ficam nos lembretes, no seu computador.",
+      note: "Só o estado é pesquisado na internet. Cada página que a IA quiser abrir aparece antes para você permitir. A placa e a CNH ficam nos lembretes, no seu computador.",
     },
   },
   {

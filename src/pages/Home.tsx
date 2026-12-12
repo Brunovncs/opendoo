@@ -52,6 +52,10 @@ const t = texts({
     allow: "Allow",
     working: "Working",
     more: (n: number) => `and ${n} more`,
+    noAi: "No AI connected",
+    noAiText: "The overview of your PC works without AI. To fix what shows up, connect one.",
+    seePc: "See my PC",
+    connectAi: "Connect an AI",
   },
   "pt-BR": {
     example1: "Meu computador está lento",
@@ -81,6 +85,10 @@ const t = texts({
     allow: "Permitir",
     working: "Trabalhando",
     more: (n: number) => `e mais ${n}`,
+    noAi: "Nenhuma IA conectada",
+    noAiText: "O panorama do PC funciona sem IA. Para resolver o que aparecer, conecte uma.",
+    seePc: "Ver meu PC",
+    connectAi: "Conectar uma IA",
   },
   es: {
     example1: "Mi computadora está lenta",
@@ -110,6 +118,10 @@ const t = texts({
     allow: "Permitir",
     working: "Trabajando",
     more: (n: number) => `y ${n} más`,
+    noAi: "Ninguna IA conectada",
+    noAiText: "El panorama de la PC funciona sin IA. Para resolver lo que aparezca, conecta una.",
+    seePc: "Ver mi PC",
+    connectAi: "Conectar una IA",
   },
   fr: {
     example1: "Mon ordinateur est lent",
@@ -139,6 +151,10 @@ const t = texts({
     allow: "Autoriser",
     working: "En cours",
     more: (n: number) => `et ${n} de plus`,
+    noAi: "Aucune IA connectée",
+    noAiText: "L'aperçu du PC marche sans IA. Pour régler ce qui apparaît, connectez-en une.",
+    seePc: "Voir mon PC",
+    connectAi: "Connecter une IA",
   },
   "zh-CN": {
     example1: "我的电脑很慢",
@@ -168,6 +184,10 @@ const t = texts({
     allow: "允许",
     working: "处理中",
     more: (n: number) => `还有 ${n} 个`,
+    noAi: "还没连接 AI",
+    noAiText: "电脑概况不用 AI 也能看。要解决发现的问题，请连接一个 AI。",
+    seePc: "查看我的电脑",
+    connectAi: "连接 AI",
   },
   ja: {
     example1: "パソコンが遅い",
@@ -197,6 +217,10 @@ const t = texts({
     allow: "許可",
     working: "作業中",
     more: (n: number) => `ほか${n}件`,
+    noAi: "AIがつながっていません",
+    noAiText: "PCの概要はAIなしで見られます。見つかった問題を解決するにはAIをつないでください。",
+    seePc: "PCを見る",
+    connectAi: "AIをつなぐ",
   },
 });
 
@@ -227,11 +251,16 @@ export function Home() {
   const installedById = useStoreSelector(s => s.installed);
   const name = useStoreSelector(s => s.settings.name).trim();
   const external = useStoreSelector(s => (s.connection.mode === "external" ? s.connection.external : null));
+  const noAi = useStoreSelector(s => s.connection.mode === null);
   const dispatch = useDispatch();
   const { askAgent, runAction } = useCommands();
   const { hour } = useClock();
   const s = t();
-  const examples = [s.example1, s.example2, s.example3];
+  const examples = [
+    { label: s.example1, actionId: "analisar-pc" },
+    { label: s.example2, actionId: "golpe" },
+    { label: s.example3, actionId: "diagnosticar-internet" },
+  ];
 
   const quick = useMemo(() => favorites.map(id => actionById.get(id)).filter((a): a is Action => Boolean(a && installedById[a.id]?.enabled)), [favorites, installedById]);
   useNumberKeys(quick, runAction);
@@ -270,13 +299,30 @@ export function Home() {
           )}
           <div className={styles.examples} role="group" aria-label={s.examples}>
             {examples.map(example => (
-              <button key={example} type="button" className={`${keycap.key} ${styles.example}`} onClick={() => askAgent(example)}>
-                {example}
+              <button key={example.actionId} type="button" className={`${keycap.key} ${styles.example}`} onClick={() => runAction(example.actionId)}>
+                {example.label}
               </button>
             ))}
           </div>
         </div>
       </header>
+
+      {noAi && (
+        <section className={styles.noAi} aria-labelledby="no-ai">
+          <h2 id="no-ai" className={styles.noAiTitle}>
+            {s.noAi}
+          </h2>
+          <p className={styles.noAiText}>{s.noAiText}</p>
+          <div className={styles.noAiActions}>
+            <Button variant="secondary" onClick={() => navigate({ name: "pc" })}>
+              {s.seePc}
+            </Button>
+            <Button variant="secondary" onClick={() => navigate({ name: "connect" })}>
+              {s.connectAi}
+            </Button>
+          </div>
+        </section>
+      )}
 
       <ResumeCard />
 

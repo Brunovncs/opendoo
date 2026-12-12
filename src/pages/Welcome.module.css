@@ -60,6 +60,27 @@
   font-weight: 500;
 }
 
+.pcButton {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.or {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.or::before,
+.or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
 .firstSummary {
   color: var(--text-secondary);
   font-size: var(--text-sm);

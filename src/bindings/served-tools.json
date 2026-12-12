@@ -52,5 +52,14 @@
     "printer_list",
     "printer_queue",
     "printer_clear_queue"
+  ],
+  "weather": [
+    "geocoding",
+    "weather_forecast",
+    "air_quality"
+  ],
+  "web": [
+    "web_read",
+    "youtube_transcript"
   ]
 }

@@ -43,6 +43,9 @@ ring = "0.17"
 # MCPs embutidos (opendoo --mcp): as pastas do usuário como o Windows as vê (OneDrive incluso) e o texto dos PDFs.
 dirs = "7"
 pdf-extract = "0.12"
+# Ler páginas da internet (opendoo --mcp web): o texto principal, como o modo leitura do navegador.
+dom_smoothie = "0.20"
+encoding_rs = "0.8"
 
 [dev-dependencies]
 # Os tipos que o webview recebe, gerados em src/bindings pelos testes (bindings.rs): o TS não espelha mais à mão.

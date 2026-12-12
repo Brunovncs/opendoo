@@ -1,7 +1,7 @@
 {
   "flag": "exactOptionalPropertyTypes",
   "files": {
-    "src/agent/agentRunner.ts": 5,
+    "src/agent/agentRunner.ts": 4,
     "src/agent/control.ts": 2,
     "src/agent/mcps.ts": 2,
     "src/agent/modelRunner.ts": 9,

@@ -9,7 +9,8 @@ export type Route =
   | { name: "library" }
   | { name: "history" }
   | { name: "settings" }
-  | { name: "connect" };
+  | { name: "connect" }
+  | { name: "pc" };
 
 /** Um trecho malformado ("%E0") faz `decodeURIComponent` lançar: fica como veio. */
 function decode(part: string): string {
@@ -39,6 +40,8 @@ export function parse(hash: string): Route {
       return { name: "settings" };
     case "conectar":
       return { name: "connect" };
+    case "meu-pc":
+      return { name: "pc" };
     // Os planos do OpenDoo saíram; um link antigo cai nas opções.
     case "planos":
       return { name: "connect" };
@@ -67,6 +70,8 @@ export function href(route: Route): string {
       return "#/configuracoes";
     case "connect":
       return "#/conectar";
+    case "pc":
+      return "#/meu-pc";
   }
 }
 

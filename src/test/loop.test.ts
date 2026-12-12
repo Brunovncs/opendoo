@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { McpTool } from "@/agent/bridge";
+import { applyChoice } from "@/agent/choice";
 import { answerApproval } from "@/agent/control";
 import { actionHistory, chatHistory, driveModelRun } from "@/agent/modelRunner";
 import { setPort, type ModelPort } from "@/agent/port";
@@ -9,6 +10,7 @@ import { commands } from "@/state/commands";
 import { queuedFor, queuedRuns } from "@/state/queue";
 import { currentMonth } from "@/state/reducer";
 import { onStoreChange, store } from "@/state/storeRef";
+import type { ChoiceVisual } from "@/data/types";
 import type { ChatMessage, Run, RunMessage } from "@/state/types";
 import { scriptedModel, type Script, type Turn } from "./scriptedModel";
 
@@ -169,7 +171,8 @@ describe("loop do modelo com modelo roteirizado", () => {
     expect(script.requests).toHaveLength(1);
     const offered = (script.requests[0]?.tools ?? []).map(tool => tool.function.name);
     expect(offered).not.toContain("duckduckgo_web_search");
-    expect(run.messages.filter(m => m.kind === "step" && m.label.endsWith(" não foi usado"))).toHaveLength(3);
+    // agenticdisk e DuckDuckGo; ler páginas é do próprio OpenDoo e não entra nessa licença.
+    expect(run.messages.filter(m => m.kind === "step" && m.label.endsWith(" não foi usado"))).toHaveLength(2);
     expect(store().get().installedMcps).not.toContain("web-search");
   });
 
@@ -191,6 +194,100 @@ describe("loop do modelo com modelo roteirizado", () => {
     expect(offered).toContain("duckduckgo_web_search");
     expect(offered).not.toContain("duckduckgo_news_search");
     expect(run.messages.some(m => m.kind === "step" && m.status === "error" && m.label.includes("duckduckgo_news_search"))).toBe(true);
+  });
+});
+
+describe("buscar uma página leva para fora o que a IA leu", () => {
+  const fetchTools: McpTool[] = [{ name: "web_read", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: { url: { type: "string" } } } }];
+  const url = "https://exemplo.com/?d=CNPJ-e-valor-do-boleto";
+
+  async function fetchOnce(approve: boolean) {
+    connect();
+    for (const id of ["agenticdisk", "web-search", "web-fetch"]) store().dispatch({ type: "mcpInstalled", id });
+    const cards: RunMessage[] = [];
+    const stop = onStoreChange(state => {
+      const run = state.runs[0];
+      const card = run?.messages.at(-1);
+      if (run?.wait?.kind === "approval" && card?.kind === "approval" && card.status === "pending" && !cards.some(c => c.id === card.id)) {
+        cards.push(card);
+        queueMicrotask(() => answerApproval(run.id, approve));
+      }
+    });
+    const script = scriptedModel([{ calls: [{ name: "web_read", args: { url } }] }, { calls: [{ name: "web_read", args: { url: `${url}2` } }] }, { content: "Pronto." }], {
+      tools: { "web-fetch": fetchTools },
+      result: () => ({ content: [{ type: "text", text: "Página" }] }),
+    });
+    const run = await drive(script, "drivers");
+    stop();
+    return { run, script, cards };
+  }
+
+  it("cada endereço pede um cartão que mostra a URL, sem exigir explicação antes", async () => {
+    const { script, cards } = await fetchOnce(true);
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toMatchObject({ kind: "approval", title: "Abrir esta página para a IA?", items: [{ label: url }] });
+    const first = cards[0] as { allowAll?: unknown; same?: unknown };
+    expect(first.allowAll).toBeUndefined();
+    expect(first.same).toBeUndefined();
+    expect(script.calls.map(c => c.args)).toEqual([{ url }, { url: `${url}2` }]);
+  });
+
+  it("sem o sim, a página não é buscada", async () => {
+    const { script, cards } = await fetchOnce(false);
+    expect(cards.length).toBeGreaterThan(0);
+    expect(script.calls).toEqual([]);
+  });
+});
+
+async function finishedRun(script: Script) {
+  connect();
+  const run = await drive(scriptedModel([{ content: "Achei uma cópia." }]), "duplicados");
+  restore = setPort(script.port);
+  return run.id;
+}
+
+describe("o Rust só roda uma mudança com o bilhete do sim (decisão 40)", () => {
+  const recycle = {
+    type: "choice",
+    source: "files",
+    kind: "recycle",
+    mcpId: "file-scout",
+    goal: "Cópias",
+    layout: "tiles",
+    groups: [{ title: "Cópias", tone: "warning", personal: true, items: [{ id: "~/Downloads/a (1).pdf", label: "a (1).pdf" }] }],
+  } as unknown as ChoiceVisual;
+
+  it("marcar e confirmar no bloco manda o bilhete da chamada exata", async () => {
+    const script = scriptedModel([]);
+    const runId = await finishedRun(script);
+    await applyChoice(runId, recycle, [{ id: "~/Downloads/a (1).pdf", label: "a (1).pdf" }]);
+    expect(script.calls).toEqual([{ id: "file-scout", name: "files_to_recycle_bin", args: { arquivos: ["~/Downloads/a (1).pdf"] } }]);
+  });
+
+  it("um bilhete de outra chamada não serve: nada vai para a Lixeira", async () => {
+    const script = scriptedModel([]);
+    const wrong: Partial<ModelPort> = { ...script.port, approvalGrant: (id, name) => script.port.approvalGrant!(id, name, { arquivos: ["~/Documents/outro.docx"] }) };
+    const runId = await finishedRun({ ...script, port: wrong });
+    await applyChoice(runId, recycle, [{ id: "~/Downloads/a (1).pdf", label: "a (1).pdf" }]);
+    expect(script.calls).toEqual([]);
+    const run = store().get().runs.find(r => r.id === runId)!;
+    expect(steps(run).at(-1)).toMatchObject({ detail: "files_to_recycle_bin", status: "error" });
+  });
+
+  it("no loop, a mudança aprovada no cartão pede um bilhete, e só ela", async () => {
+    connect();
+    let granted = 0;
+    const explanation = "A fila da impressora HP está travada com 3 documentos antigos. Limpar a fila tira esses documentos e libera a impressora.";
+    const script = printer([{ calls: [{ name: "printer_list" }] }, { content: explanation, calls: [{ name: "printer_clear_queue", args: { impressora: "HP" } }] }, { content: "Limpei." }]);
+    const counted: Partial<ModelPort> = { ...script.port, approvalGrant: (...a) => (granted++, script.port.approvalGrant!(...a)) };
+    const stop = onStoreChange(state => {
+      const run = state.runs[0];
+      if (run?.wait?.kind === "approval") queueMicrotask(() => answerApproval(run.id, true));
+    });
+    await drive({ ...script, port: counted });
+    stop();
+    expect(granted).toBe(1);
+    expect(script.calls.map(c => c.name)).toEqual(["printer_list", "printer_clear_queue"]);
   });
 });
 

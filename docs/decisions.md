@@ -104,7 +104,9 @@ choice blocks (`mcpId`, `plan`) and conversations missing from the index; an unr
 ([decision 5](#5-nothing-is-lost)). Keys live in `src/state/storageKeys.ts` (a test rejects literals elsewhere).
 `schema: N` (now 2) drives the migrations in `src/state/storage.ts`; a newer schema opens but is never saved over.
 
-**Revisit if** history outgrows localStorage even with trimming: a file in the data folder, written by Rust.
+**Revisit if** history outgrows localStorage even with trimming: a file in the data folder, written by Rust. Done in
+[decision 41](#41-conversations-are-saved-in-files): the keys and the format stay; only where a conversation lives
+changed.
 
 ## 14. The catalog lists what the built-in tools serve
 
@@ -296,3 +298,171 @@ the box checked, the diagnostics report, only when they press Send. Both go to `
 `/admin/`.
 
 **Revisit if** the counts are never looked at: then the signal is cost without use, and goes.
+
+## 33. Opening a web page asks every time, and an agent's permission lasts one turn
+
+A page read by the AI (a PDF, an e-mail, a site) can carry instructions; an address the AI then fetches can carry what
+it read to someone else's server, or reach a machine on the local network. So the catalog has a third kind of tool,
+`asks`: it only reads, but it contacts an address the AI chooses. The web-fetch tools are `asks`, never `readOnly`.
+
+- **OpenDoo's own loop.** Every fetch shows a card with the whole address (`approvalFor`), without "allow all" or "the
+  same again", and without the "explain first" rule that changes have ([decision 12](#12-a-plan-is-answered-by-marking-not-by-chatting)).
+- **Agents.** Before a card is confirmed they get only the reads: ACP agents open npm servers through
+  `--npx --read-only` (`npx_filter.rs`, which hides and refuses the rest), Codex through `enabled_tools`, Claude Code
+  through `--allowedTools`; Rust intersects with its own list. To open a page, the agent lists it under "Proposed
+  changes" with the address between backticks. ACP still asks for each fetch in the approved turn and lets through only
+  an address the person saw ([decision 28](#28-a-confirmed-change-releases-only-paths-written-in-full)).
+- **One turn.** `grant` and `elevated` apply to the turn the card approved and are dropped after it, also from saved
+  conversations. Claude Code never gets `Bash`, `PowerShell`, `Write`, `Edit` or `WebFetch` whole: only
+  `Bash(<the denied command>)` or `Edit(//c/<the denied file>)`, rebuilt from the call it denied; a rule that doesn't
+  match makes it ask again.
+- **npm servers.** Only the packages and versions in `NPM_PACKAGES` (`mcp.rs`) start, with an exact version and
+  `npm_config_ignore_scripts`; a contract test keeps the catalog equal to it. `--npx` takes only the Node.js OpenDoo
+  downloaded and checked ([decision 30](#30-opendoo-brings-its-own-nodejs)).
+
+Known gap: in the approved turn, Codex and Claude Code can fetch addresses beyond the ones listed, since they have no
+per-call question. **Revisit when** the approval is checked in Rust (a token issued by the card) or fetching moves into a
+built-in tool that refuses private addresses. Fetching moved in [decision 39](#39-web-pages-are-read-by-opendoo-not-by-a-community-server):
+the local network is refused in every path; a public address in the approved turn is still open.
+
+## 34. A blocked agent version doesn't run
+
+This replaces the part of [24](#24-known-bad-agent-versions-are-skipped-never-forced) that only marked a
+person-installed agent and blocked nothing offline. A run checks the agent's version against the list and stops with
+the `blocked` cause, whose fix is Connect. The list is the one in the app (`agent-blocklist.json`, built in) plus the
+last one downloaded, kept in the runtime folder, so offline the last known list still holds. The copy OpenDoo
+downloaded and checked is preferred over one found in `PATH`.
+
+**Revisit if** checking the version before every run makes starting slow: cache it by the program's modification time,
+as the scan already does.
+
+## 35. OpenDoo installs an agent only with a checksum from its maker
+
+npm packages carry a sha512 and GitHub releases a sha256; Cursor publishes neither for its agent, only a community
+JSON with the download link. OpenDoo no longer installs Cursor: the person installs it from cursor.com and OpenDoo finds
+it, as with any agent already on the computer ([decision 3](#3-the-person-brings-their-own-ai)).
+
+**Revisit if** Cursor publishes a hash or signs the package.
+
+## 36. A script that needs an administrator runs through Windows' own prompt
+
+Some agenticdisk changes come back as a `.ps1` to run as administrator. Asking a person to paste
+`powershell -ExecutionPolicy Bypass -File …` into an elevated terminal contradicts the promise that nobody copies
+commands. "Run as administrator" (`admin_script_run`, `src-tauri/src/elevate.rs`) runs it instead, with three yeses:
+the button in OpenDoo, the Windows UAC prompt and the script's own question before each step.
+
+- Only a `.ps1` straight inside agenticdisk's `scripts` folder, with a plain name; the webview passes a path, never a
+  command. The block reads the script once (`admin_script_read`, shown under "See the script") and the run sends that
+  SHA-256 back: a file changed in between is refused. The checked bytes are copied to the app's `elevated` folder and
+  that copy runs, from the full path of Windows PowerShell, in a visible window that waits for Enter at the end.
+- Saying no to UAC changes nothing and says so. The command stays under "See the script" for whoever prefers to run it.
+
+The case against: it's one click less to run, as administrator, a script a community tool wrote. The person already
+ran that same script as administrator before; what changes is the terminal, not the trust, and the hash keeps it the
+script they could read.
+
+**Revisit if** agenticdisk's changes move into Rust, or a script ever needs to run without a window.
+
+## 37. The PC overview works without an AI
+
+The first screen used to demand an AI before showing anything, and every action, even one that only reads the PC,
+stopped at "Connect an AI". "See my PC now" (Welcome, Home without an AI, and the blocked-action card) calls the
+built-in `pc_overview`, `pc_startup` and `pc_stability` directly (`src/agent/pcNow.ts`) and draws them with the same
+blocks as the actions. It's real data ([decision 2](#2-nothing-is-simulated)) and only reads; the next-action keys are
+left out, since without an AI they would stop at the same card. The invitation to connect an AI comes after, about what
+showed up.
+
+Only OpenDoo's own read-only tools run this way. A community tool still needs its consent, and anything that changes
+the PC still needs an AI and a confirmation.
+
+**Revisit if** more built-in readings (network, disk) prove useful without an AI: they can join the same screen.
+
+## 38. A collection is shared as a link to the site
+
+`opendoo-colecao:<base64>` looked like a scam in a chat and opened nowhere. "Share" now copies
+`https://opendoo.app/<language>/c/#<base64url of {name, actions}>`
+(`src/lib/collectionLink.ts`). The list rides after the "#", which browsers never send, so the site's server never
+sees it; the page draws it from the action list it already has and shows how to install OpenDoo. "Import collection"
+takes the link, the old code and the Doable one; ids this version lacks are dropped.
+
+The link is only text the app writes: the app opens nothing and calls no host
+([CSP](../AGENTS.md#non-negotiables) unchanged). The collection's name is the sender's text: the page shows it in
+quotes as "Name given by the sender", capped at 60 characters, since it sits on OpenDoo's domain.
+
+**Revisit if** the site moves to another domain (old links then need a redirect), or if opening the link should open
+the app directly, which needs a registered `opendoo://` scheme.
+
+## 39. Web pages are read by OpenDoo, not by a community server
+
+`mcp-fetch-server` (npm) read pages for 17 actions. Only the card kept it from the router or this computer, it needed
+Node.js and a third-party package, and it carried the "not reviewed" consent. Reading moved into the built-in group
+`web` (`OpenDoo.exe --mcp web`, `src-tauri/src/tools/web.rs`), under the same catalog id `web-fetch`, so actions and
+consents keep working:
+
+- `web_read {url, formato: texto | markdown | bruto, inicio}` goes through `link::fetch`, the code behind `link_visit`:
+  DNS checked and pinned, local and private addresses refused at every redirect, at most 5 redirects, 20 s and 2 MB,
+  text types only. The main text comes from `dom_smoothie` (a Readability port, MIT, no `unsafe`), which also drops
+  text hidden by inline styles; that is cleanup, not a boundary.
+- `youtube_transcript {url, idioma, inicio}` talks only to `www.youtube.com`, and the caption address it follows must
+  be on that host.
+- Each call returns at most 12,000 characters; `proximo_inicio` says where to continue.
+- Both are `write` in Rust (left out by `--read-only`) and `asks` in the catalog, so each address still shows a card
+  ([decision 33](#33-opening-a-web-page-asks-every-time-and-an-agents-permission-lasts-one-turn)).
+
+Captions come from YouTube's internal player API (the Android client), which YouTube can change without notice.
+**Revisit if** captions stop coming: update the client in `web.rs`, or retire the video action.
+
+## 40. Rust runs a change only with the grant of that call
+
+`mcp_call` used to run any tool the webview named; every check lived in TypeScript. Now each running server keeps the
+list of tools that only read, taken from Rust's own lists (`read_only_tools` of a built-in group, `NPM_PACKAGES`),
+never from what the server announces. Any other tool runs only with a grant (`approval.rs`):
+
+- The webview asks `approval_grant` right after the person's yes (a card in the loop, a choice block confirmed with
+  marks) and passes the grant to `mcp_call`.
+- A grant is 32 random bytes bound to the SHA-256 of server, tool and arguments, valid once and for 2 minutes. Another
+  file, tool or server, a second use or a late one is refused with "a change only runs after you allow it".
+- A tool missing from the lists counts as a change, so a wrong catalog fails closed.
+
+The grant is asked for by the webview itself: this stops a wrong list or a path that forgot to ask, not a compromised
+webview, which the CSP guards ([AGENTS.md](../AGENTS.md#non-negotiables)). ACP needs no grant: Rust already decides
+what passes alone (`acp_passes_alone`) and answers only permission requests it created. Codex and Claude Code start
+their MCP servers themselves and never go through `mcp_call`, so decision 33's gap for them stays.
+
+**Revisit if** the person's yes can be shown by Rust itself (a native prompt), which would also cover a compromised
+webview.
+
+## 41. Conversations are saved in files
+
+`localStorage` holds about 5 MB; full, it forced the history to be cut. Each conversation is now a file,
+`%LOCALAPPDATA%\<identifier>\history\runs\<id>.json` (`src-tauri/src/history.rs`), written to a `.tmp` beside it
+and renamed, so a crash leaves the previous version, never half of one. Settings, favorites and the index (`opendoo:v2`)
+stay in `localStorage`: they are small, and the old version still reads them.
+
+- `RunFiles` (`src/agent/history.ts`) answers like `localStorage`: `persist.ts` and `load()` didn't change, nor did
+  decision 13's keys and format. Reads come from memory, which mirrors the disk; writes go to Rust in order, and one
+  that failed is sent again and shows the "couldn't save" warning.
+- `openHistory` runs before the first screen. A conversation found only in `localStorage` (the first launch of this
+  version, or one made after going back to an older version) is written, read back and compared; with any difference
+  or error, the app stays on `localStorage`, as before.
+- The `localStorage` copy stays, so going back a version loses nothing. Deleting a conversation deletes both copies,
+  so it doesn't return. If `localStorage` fills up, the copies already in files go first.
+- Before the updater's installer closes the app, `saveNow` writes what is pending. Closing the window still saves on
+  `beforeunload`, as before: waiting for the disk there would need the window-event permission.
+
+**Revisit** one release after this ships: delete the `localStorage` copies once they are in files.
+
+## 42. What else moves into Rust, and what stays on npm
+
+After [decision 39](#39-web-pages-are-read-by-opendoo-not-by-a-community-server), four npm servers remain:
+
+| Server | Actions | Verdict |
+|---|---|---|
+| `open-meteo-mcp-server` (weather) | 5 | **Done**: the built-in `weather` group (`src-tauri/src/tools/weather.rs`) keeps the catalog id `open-meteo` and the tool names `geocoding`, `weather_forecast` and `air_quality`, so prompts and `fromOpenMeteo.ts` stay as they are. It talks only to three fixed `*.open-meteo.com` hosts, sends only allow-listed query keys with plain values, and returns Open-Meteo's JSON as it comes. The institute-specific forecasts (`metno_forecast`...) are gone: same data, and fewer tools for the model. |
+| DuckDuckGo search | 17 | **Stays, for now.** A Rust port of the same path was written (session code from the search page, then `links.duckduckgo.com/d.js` and `duckduckgo.com/news.js`) but not shipped: on the day it was tried, DuckDuckGo refused automated searches from the test PC, the pinned npm package included, so it couldn't be seen working. Getting past that refusal would mean dodging bot detection, which OpenDoo won't do. The lasting fix is a search source with a real API, which is a product choice (a key, a quota, a privacy policy). Until then the package stays pinned and `blockedSearch` tells the person when DuckDuckGo refuses. |
+| `@modelcontextprotocol/server-filesystem` | 1 | Into the built-in `files` group when that action is next touched. |
+| `agenticdisk` (disk, settings, undo) | 11 | **Stays.** Plans, preview tokens, a journal that undoes settings and admin scripts: rewriting it is a second product, not a port. It stays pinned and behind its own preview and grant. |
+
+Node.js stays as long as `agenticdisk` is in the catalog; the others only shrink what runs on it.
+
+**Revisit when** a search source with an API is chosen, DuckDuckGo blocks the package for good, or `agenticdisk` stops being maintained.

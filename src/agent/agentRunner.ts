@@ -316,7 +316,7 @@ export async function driveAgentRun(runId: string, first: AgentTurn): Promise<vo
   const info = agentById.get(run.agent.id);
   const name = agentName(run.agent.id);
   const { stats, snapshot } = trackStats(run.stats, run.agent.model ? `${name} · ${run.agent.model}` : name);
-  let state: AgentRunState = { ...run.agent };
+  let state: AgentRunState = readOnlyAgain(run.agent);
   let persist: (() => void) | null = null;
 
   await runLoop(
@@ -336,7 +336,8 @@ export async function driveAgentRun(runId: string, first: AgentTurn): Promise<vo
         const resumed = Boolean(state.session);
         const result = await runTurn(control, info, state, sent, provided);
         addTurnStats(stats, { ms: result.outcome.ms, promptTokens: result.outcome.inputTokens, completionTokens: result.outcome.outputTokens });
-        state = { ...state, session: result.outcome.session ?? state.session, lost: resumed && result.outcome.sessionLost ? true : undefined };
+        // A permissão do cartão vale só para o turno que ele aprovou.
+        state = { ...readOnlyAgain(state), session: result.outcome.session ?? state.session, lost: resumed && result.outcome.sessionLost ? true : undefined };
         persist?.();
         if (!alive(control) || result.outcome.cancelled) break;
         if (result.outcome.signInAgain) {
@@ -359,6 +360,12 @@ export async function driveAgentRun(runId: string, first: AgentTurn): Promise<vo
     },
     { settle: () => persist?.() },
   );
+}
+
+/** Sem `grant` nem `elevated`: uma conversa salva de uma versão antiga também volta só para leitura. */
+export function readOnlyAgain(state: AgentRunState): AgentRunState {
+  const { grant: _grant, elevated: _elevated, ...rest } = state;
+  return rest;
 }
 
 function earlier(runId: string): RunMessage[] {
@@ -445,7 +452,13 @@ function stop(control: Control, text: string): null {
 interface TurnResult {
   outcome: AgentOutcome;
   text: string;
-  denied: { tool: string; detail: string }[];
+  denied: Denial[];
+}
+
+interface Denial {
+  tool: string;
+  detail: string;
+  target?: string;
 }
 
 async function runTurn(control: Control, info: AgentInfo, state: AgentRunState, prompt: string, provided: Mcp[]): Promise<TurnResult> {
@@ -474,7 +487,7 @@ async function runTurn(control: Control, info: AgentInfo, state: AgentRunState, 
         pending.push(permission(control, info, event, provided));
         break;
       case "denied":
-        denied.push({ tool: event.tool, detail: event.detail });
+        denied.push({ tool: event.tool, detail: event.detail, ...(event.target ? { target: event.target } : {}) });
         break;
       case "limits":
         noteLimits(info, event);
@@ -515,15 +528,34 @@ function writeGrants(provided: Mcp[]): string[] {
 type PermissionEvent = Extract<AgentEvent, { type: "permission" }>;
 
 async function permission(control: Control, info: AgentInfo, event: PermissionEvent, provided: Mcp[]) {
+  const approved = trustOf(control.runId).approved ?? [];
+  // Buscar um endereço nunca entra em "permitir tudo" nem "o mesmo de novo": cada endereço é visto antes.
+  const fetch = fetchesUrl(event, provided);
   const allowed =
-    matchesApproved(trustOf(control.runId).approved ?? [], event) ||
+    (fetch ? matchesApprovedUrls(approved, event) : matchesApproved(approved, event)) ||
     (await askApproval(control, t().wants(info.name, verbPhrase(event.kind)), permissionTitle(event, provided), {
       ...permissionExtra(event),
       readOnly: readsOnly(event, provided),
-      allowAll: true,
-      same: sameScope(event),
+      ...(fetch ? {} : { allowAll: true, same: sameScope(event) }),
     }));
   await answerAgentPermission(control.runId, event.request, allowed && alive(control)).catch(() => undefined);
+}
+
+function fetchesUrl(event: PermissionEvent, provided: Mcp[]): boolean {
+  if (event.kind === "fetch") return true;
+  const known = catalogTool(event, provided);
+  return Boolean(known && known.mcp.asks?.includes(known.tool));
+}
+
+const URL_PATTERN = /https?:\/\/[^\s`'"<>]+/gi;
+const urlsIn = (text: string) => [...text.matchAll(URL_PATTERN)].map(m => m[0].replace(/[),.;:]+$/, ""));
+
+/** Só endereços que a pessoa viu, inteiros e entre crases, num item que ela confirmou. */
+export function matchesApprovedUrls(labels: string[], event: PermissionEvent): boolean {
+  const asked = urlsIn([event.title, event.detail].filter(Boolean).join("\n"));
+  if (!asked.length) return false;
+  const seen = new Set(labels.flatMap(backticked).flatMap(urlsIn));
+  return asked.every(url => seen.has(url));
 }
 
 function catalogTool(event: PermissionEvent, provided: Mcp[]): { mcp: Mcp; tool: string } | null {
@@ -773,10 +805,11 @@ async function refreshLimits(info: AgentInfo) {
 
 async function afterTurn(control: Control, info: AgentInfo, state: AgentRunState, result: TurnResult, provided: Mcp[]): Promise<{ state: AgentRunState; prompt: string | null }> {
   const proposal = parseProposal(result.text);
-  const blocked = [...new Map(result.denied.map(d => [d.detail, d])).values()];
+  // O que não dá para liberar com escopo nem entra no cartão: aprovar não mudaria nada.
+  const blocked = [...new Map(result.denied.filter(d => scopedGrant(d)).map(d => [`${d.detail}\n${d.target ?? ""}`, d])).values()];
   if (!proposal.length && !blocked.length) return { state, prompt: takeTyped(control) };
 
-  const labels = [...new Set([...proposal, ...blocked.map(d => deniedLabel(d.tool, d.detail))])];
+  const labels = [...new Set([...proposal, ...blocked.map(deniedLabel)])];
   const items = labels.map(label => ({ label }));
   const paths = [...new Set(labels.flatMap(backticked))];
   const approved = await askApproval(
@@ -793,13 +826,16 @@ async function afterTurn(control: Control, info: AgentInfo, state: AgentRunState
     return { state, prompt: null };
   }
 
-  const grant = new Set(state.grant ?? []);
+  const grant = new Set<string>();
   if (info.approvals === "allowedTools") {
-    for (const d of blocked) grant.add(d.tool);
+    for (const d of blocked) {
+      const rule = scopedGrant(d);
+      if (rule) grant.add(rule);
+    }
     if (proposal.length) for (const tool of writeGrants(provided)) grant.add(tool);
   }
   if (info.approvals === "live") trust(control.runId, { approved: labels });
-  const next: AgentRunState = { ...state, grant: [...grant], elevated: info.approvals === "elevate" || info.approvals === "live" ? true : state.elevated };
+  const next: AgentRunState = { ...state, grant: [...grant], elevated: info.approvals === "elevate" || info.approvals === "live" };
   const list = items.map(i => `- ${i.label}`).join("\n");
   return {
     state: next,
@@ -873,8 +909,25 @@ function friendlyFailure(detail: string | null, kind: AgentToolKind): string | n
   return detail;
 }
 
-function deniedLabel(tool: string, detail: string): string {
+const NEVER_WHOLE = new Set(["bash", "powershell", "write", "edit", "multiedit", "notebookedit", "webfetch"]);
+
+/** Claude Code: `--allowedTools` só com o comando ou o arquivo exato que foi negado; nunca a ferramenta inteira. */
+export function scopedGrant(d: Denial): string | null {
+  const { tool, target } = d;
+  if (/^mcp__[\w-]+__\w+$/.test(tool)) return tool;
+  if (!NEVER_WHOLE.has(tool.toLowerCase())) return /^[A-Za-z][\w-]{0,60}$/.test(tool) ? tool : null;
+  if (!target) return null;
+  if (tool === "Bash" || tool === "PowerShell") return `${tool}(${target.trim()})`;
+  if (tool === "WebFetch") return null;
+  const drive = /^([a-z]):[\\/]+(.+)$/i.exec(target.trim());
+  if (!drive?.[1] || !drive[2]) return null;
+  return `Edit(//${drive[1].toLowerCase()}/${drive[2].replace(/[\\/]+/g, "/")})`;
+}
+
+function deniedLabel({ tool, detail, target }: Denial): string {
   const s = t();
+  if (target && (tool === "Bash" || tool === "PowerShell")) return `${s.runCommand}: ${target}`;
+  if (target) return s.write(`\`${target}\``);
   const write = /permissions? to write to (.+?), but/i.exec(detail)?.[1];
   if (write) return s.write(`\`${write}\``);
   const run = /permissions? to (?:use|run) (.+?), but/i.exec(detail)?.[1];

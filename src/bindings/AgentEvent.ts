@@ -2,4 +2,8 @@
 import type { ToolKind } from "./ToolKind";
 import type { ToolStatus } from "./ToolStatus";
 
-export type AgentEvent = { "type": "session", id: string, } | { "type": "text", text: string, } | { "type": "thought", text: string, } | { "type": "tool", id: string, title: string, kind: ToolKind, status: ToolStatus, detail: string | null, name?: string, output?: string, } | { "type": "permission", request: number, title: string, kind: ToolKind, detail: string | null, } | { "type": "denied", tool: string, detail: string, } | { "type": "limits", fiveHour: number | null, sevenDay: number | null, fiveHourResetsAt?: number, sevenDayResetsAt?: number, } | { "type": "notice", text: string, };
+export type AgentEvent = { "type": "session", id: string, } | { "type": "text", text: string, } | { "type": "thought", text: string, } | { "type": "tool", id: string, title: string, kind: ToolKind, status: ToolStatus, detail: string | null, name?: string, output?: string, } | { "type": "permission", request: number, title: string, kind: ToolKind, detail: string | null, } | { "type": "denied", tool: string, detail: string, 
+/**
+ * O comando ou o arquivo exato que foi negado: é o único que pode ser liberado no turno aprovado.
+ */
+target?: string, } | { "type": "limits", fiveHour: number | null, sevenDay: number | null, fiveHourResetsAt?: number, sevenDayResetsAt?: number, } | { "type": "notice", text: string, };

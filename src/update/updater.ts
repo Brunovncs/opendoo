@@ -7,6 +7,7 @@ import { texts } from "@/i18n";
 import { createSignal } from "@/lib/signal";
 import { useAgentInstalling } from "@/agent/useAgents";
 import { useStoreSelector } from "@/state/context";
+import { saveNow } from "@/state/persist";
 import { isActive } from "@/state/runMachine";
 import { storageKeys } from "@/state/storageKeys";
 
@@ -217,6 +218,7 @@ export async function installUpdate() {
   if (state.get() === before) return;
   if (before.status === "ready") markPending(before.version);
   try {
+    await saveNow();
     await pending.install();
     await relaunch();
   } catch (error) {

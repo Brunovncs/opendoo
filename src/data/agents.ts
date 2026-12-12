@@ -26,7 +26,7 @@ export interface AgentInfo {
   notice?: { title: string; text: string };
   modelHint?: string;
   install: { page: string; command?: string };
-  /** `checked`: a fonte publica um hash para conferir. A Cursor não publica: vale o HTTPS dela. */
+  /** `checked`: a fonte publica um hash para conferir. Sem ele o OpenDoo não baixa (decisão 35) e manda para o site. */
   download: { from: string; checked: boolean };
   approvals: "live" | "allowedTools" | "elevate";
   featured?: boolean;
@@ -46,9 +46,9 @@ const t = texts({
     claudePlan: "Claude Pro, Max or API",
     claudeSignIn: "Sign in with Claude",
     claudeApi: "Use an API account",
-    claudeNoticeTitle: "About using your Claude subscription",
+    claudeNoticeTitle: "Subscription or API account",
     claudeNoticeText:
-      "Anthropic lets you sign in to Claude Code with your subscription, but hasn't confirmed its use through other apps, and already changed how that use is billed in 2026. With an API account there's no doubt: you pay Anthropic only for what you use.",
+      "You can use your Claude subscription here. Anthropic may change the rules for that use outside its own app, as it already changed the billing in 2026. With an API account, you pay only for what you use and that question goes away.",
     claudeFrom: "from Anthropic's npm",
     copilotBy: "from GitHub",
     copilotPlan: "GitHub account",
@@ -76,9 +76,9 @@ const t = texts({
     claudePlan: "Claude Pro, Max ou API",
     claudeSignIn: "Entrar com Claude",
     claudeApi: "Usar uma conta da API",
-    claudeNoticeTitle: "Sobre usar a assinatura do Claude",
+    claudeNoticeTitle: "Assinatura ou conta da API",
     claudeNoticeText:
-      "A Anthropic deixa você entrar no Claude Code com a sua assinatura, mas não confirmou o uso por outros apps, e já mudou a cobrança desse uso em 2026. Com uma conta da API não há dúvida: você paga à Anthropic só o que usar.",
+      "Dá para usar a sua assinatura do Claude aqui. A Anthropic pode mudar as regras desse uso fora do app dela, como já mudou a cobrança em 2026. Com uma conta da API, você paga só o que usar e essa dúvida não existe.",
     claudeFrom: "do npm da Anthropic",
     copilotBy: "do GitHub",
     copilotPlan: "Conta GitHub",
@@ -106,9 +106,9 @@ const t = texts({
     claudePlan: "Claude Pro, Max o API",
     claudeSignIn: "Iniciar sesión con Claude",
     claudeApi: "Usar una cuenta de la API",
-    claudeNoticeTitle: "Sobre usar la suscripción de Claude",
+    claudeNoticeTitle: "Suscripción o cuenta de la API",
     claudeNoticeText:
-      "Anthropic te deja iniciar sesión en Claude Code con tu suscripción, pero no confirmó su uso desde otras apps, y ya cambió el cobro de ese uso en 2026. Con una cuenta de la API no hay duda: le pagas a Anthropic solo lo que uses.",
+      "Puedes usar tu suscripción de Claude aquí. Anthropic puede cambiar las reglas de ese uso fuera de su propia app, como ya cambió el cobro en 2026. Con una cuenta de la API, pagas solo lo que uses y esa duda desaparece.",
     claudeFrom: "del npm de Anthropic",
     copilotBy: "de GitHub",
     copilotPlan: "Cuenta de GitHub",
@@ -136,9 +136,9 @@ const t = texts({
     claudePlan: "Claude Pro, Max ou API",
     claudeSignIn: "Se connecter avec Claude",
     claudeApi: "Utiliser un compte API",
-    claudeNoticeTitle: "À propos de votre abonnement Claude",
+    claudeNoticeTitle: "Abonnement ou compte API",
     claudeNoticeText:
-      "Anthropic vous laisse vous connecter à Claude Code avec votre abonnement, mais n'a pas confirmé son usage depuis d'autres applications, et a déjà changé la facturation de cet usage en 2026. Avec un compte API, aucun doute : vous payez à Anthropic seulement ce que vous utilisez.",
+      "Vous pouvez utiliser votre abonnement Claude ici. Anthropic peut changer les règles de cet usage en dehors de sa propre application, comme elle a déjà changé la facturation en 2026. Avec un compte API, vous ne payez que ce que vous utilisez et la question ne se pose plus.",
     claudeFrom: "depuis le npm d'Anthropic",
     copilotBy: "de GitHub",
     copilotPlan: "Compte GitHub",
@@ -166,9 +166,9 @@ const t = texts({
     claudePlan: "Claude Pro、Max 或 API",
     claudeSignIn: "用 Claude 登录",
     claudeApi: "使用 API 账号",
-    claudeNoticeTitle: "关于使用 Claude 订阅",
+    claudeNoticeTitle: "订阅还是 API 账号",
     claudeNoticeText:
-      "Anthropic 允许你用订阅登录 Claude Code，但没有确认能否通过其他应用使用，而且在 2026 年已经改过这种用法的计费方式。用 API 账号就没有疑问：用多少，付给 Anthropic 多少。",
+      "这里可以用你的 Claude 订阅。Anthropic 可能会改变在它自己应用之外使用订阅的规则，2026 年它已经改过一次计费方式。用 API 账号的话，你只为实际用量付费，也就没有这个疑问。",
     claudeFrom: "来自 Anthropic 的 npm",
     copilotBy: "GitHub 出品",
     copilotPlan: "GitHub 账号",
@@ -196,9 +196,9 @@ const t = texts({
     claudePlan: "Claude Pro、Max、API",
     claudeSignIn: "Claudeでサインイン",
     claudeApi: "APIアカウントを使う",
-    claudeNoticeTitle: "Claudeのサブスクリプションの利用について",
+    claudeNoticeTitle: "サブスクリプションかAPIアカウントか",
     claudeNoticeText:
-      "AnthropicはサブスクリプションでのClaude Codeへのサインインを認めていますが、ほかのアプリからの利用は確認しておらず、2026年にはその利用の課金方法をすでに変更しています。APIアカウントなら迷いはありません。使った分だけAnthropicに支払います。",
+      "ここではClaudeのサブスクリプションを使えます。ただしAnthropicは、自社アプリ以外での利用ルールを変えることがあり、2026年には料金のしくみをすでに変えています。APIアカウントなら使った分だけの支払いで、この心配はありません。",
     claudeFrom: "Anthropicのnpmから",
     copilotBy: "GitHub",
     copilotPlan: "GitHubアカウント",
